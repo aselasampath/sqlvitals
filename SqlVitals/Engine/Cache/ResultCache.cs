@@ -85,15 +85,16 @@ public sealed class ResultCache(ResultCacheStore store, Func<CacheSettings> sett
 
         var asOf  = _time.GetUtcNow().UtcDateTime;
         var limit = settings().SizeLimitBytes;
-        // Turned off, or made stricter, while it read: not kept.
-        if (settings().Allows(key.Kind))
-            await Task.Run(() => store.Put(key, fresh.Value, fresh.Validator, asOf, limit), CancellationToken.None);
+        // Turned off, or made stricter, while it read: not kept. Asked again inside the store's
+        // lock, so a Clear that ran meanwhile isn't undone by this write.
+        await Task.Run(() => store.Put(key, fresh.Value, fresh.Validator, asOf, limit, () => settings().Allows(key.Kind)),
+                       CancellationToken.None);
         scope?.Record(new CacheRead(key.Kind, CacheSource.Live, asOf));
         return fresh.Value;
     }
 
-    /// <summary>Forgets one result, for example once its validator is known to be out of date.</summary>
-    public Task ForgetAsync(CacheKey key) => Task.Run(() => store.Delete(key));
+    /// <summary>Forgets one result now, for example once the login's permissions may have changed.</summary>
+    public void Forget(CacheKey key) => store.Delete(key);
 
     /// <summary>A connection was deleted, or its server or database changed: its results are no longer its.</summary>
     public Task ForgetConnectionAsync(Guid connectionId) => Task.Run(() => store.DeleteConnection(connectionId));

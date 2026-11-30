@@ -132,8 +132,10 @@ public sealed class CacheServiceTests : IDisposable
     [Theory]
     [InlineData("server")]
     [InlineData("database")]
+    [InlineData("login")]
+    [InlineData("authentication")]
     [InlineData("removed")]
-    public async Task AConnectionRemoved_OrPointedAtAnotherServerOrDatabase_LosesItsResults(string change)
+    public async Task AConnectionRemoved_OrPointedAtAnotherServerDatabaseOrLogin_LosesItsResults(string change)
     {
         var other = new ConnectionSettings { Server = "sql02", Name = "HR", Authentication = SqlAuthMode.Windows };
         _settings.Upsert(other);
@@ -146,11 +148,27 @@ public sealed class CacheServiceTests : IDisposable
         {
             case "server":   edited.Server = "sql01-new"; _settings.Upsert(edited); break;
             case "database": edited.Database = "Sales2";  _settings.Upsert(edited); break;
+            case "login":    edited.Authentication = SqlAuthMode.SqlServer; edited.UserName = "reporting"; _settings.Upsert(edited); break;
+            case "authentication": edited.Authentication = SqlAuthMode.EntraMfa; _settings.Upsert(edited); break;
             default:         _settings.Remove(_sales.Id); break;
         }
 
         await WaitFor(() => !Has(service, _sales.Id, Sizes));
         Assert.True(Has(service, other.Id, Sizes));
+    }
+
+    [Fact]
+    public void AFailingChangedHandler_StillForgetsTheRemovedConnection()
+    {
+        var service = Service();
+        Put(service, _sales.Id, Sizes);
+        _settings.Changed += _ => throw new InvalidOperationException("a subscriber failed");
+
+        Assert.Throws<InvalidOperationException>(() => _settings.Remove(_sales.Id));
+
+        for (var i = 0; i < 300 && Has(service, _sales.Id, Sizes); i++)
+            Thread.Sleep(10);
+        Assert.False(Has(service, _sales.Id, Sizes));
     }
 
     [Fact]
@@ -212,8 +230,10 @@ public sealed class CacheServiceTests : IDisposable
         Put(crashed, _sales.Id, Sizes);
         // No Close: the app was killed.
 
-        await Service().StartAsync();
+        // Gone before StartAsync returns, so no page can read the crashed session's results.
+        var start = Service().StartAsync();
         Assert.False(File.Exists(CachePath));
+        await start;
     }
 
     [Fact]

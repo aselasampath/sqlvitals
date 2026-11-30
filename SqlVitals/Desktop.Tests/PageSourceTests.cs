@@ -195,6 +195,58 @@ public sealed class PageSourceTests : IDisposable
     }
 
     [Fact]
+    public async Task F5PressedThrice_DuringACachedRead_ReadsLiveOnceAfterIt()
+    {
+        var page = Page();
+        await page.OnNavigatedToAsync();
+        var hold = page.HoldLoad = new TaskCompletionSource();
+        var reread = page.RereadAsync();
+
+        var presses = new[] { page.RefreshAsync(), page.RefreshAsync(), page.RefreshAsync() };
+        hold.SetResult();
+        await reread;
+        await Task.WhenAll(presses);
+        await page.WhenIdle();
+
+        Assert.Equal(2, page.LiveReads);
+        Assert.Equal(3, page.Loads);
+        Assert.Equal(PageSourceState.Live, page.DataSource.State);
+    }
+
+    [Fact]
+    public async Task F5DuringTheFirstLoad_WhichUsedTheCache_ReadsLiveAfterIt()
+    {
+        await Page().OnNavigatedToAsync();
+        var page = Page();
+        var hold = page.HoldLoad = new TaskCompletionSource();
+        var open = page.OnNavigatedToAsync();
+
+        var refresh = page.RefreshAsync();
+        hold.SetResult();
+        await open;
+        await refresh;
+
+        Assert.Equal(1, page.LiveReads);
+        Assert.Equal(PageSourceState.Live, page.DataSource.State);
+    }
+
+    [Fact]
+    public async Task F5DuringAReadThatUsedNoCache_JustJoinsIt_AsBefore()
+    {
+        var page = Page();
+        page.Uncached = true;
+        var hold = page.HoldLoad = new TaskCompletionSource();
+        var open = page.OnNavigatedToAsync();
+
+        var refresh = page.RefreshAsync();
+        hold.SetResult();
+        await open;
+        await refresh;
+
+        Assert.Equal(1, page.Loads);
+    }
+
+    [Fact]
     public async Task TheChip_GetsLiveData_ThroughItsCommand()
     {
         var page = Page();
@@ -285,9 +337,19 @@ public sealed class PageSourceTests : IDisposable
         public TaskCompletionSource? Hold { get; set; }
         public Exception? Fails { get; set; }
         public bool Uncached { get; set; }
+        public int Loads { get; private set; }
+
+        /// <summary>Holds the next read, whatever it reads, until it is set; once.</summary>
+        public TaskCompletionSource? HoldLoad { get; set; }
 
         protected override async Task LoadAsync(CancellationToken cancel)
         {
+            Loads++;
+            if (HoldLoad is { } held)
+            {
+                HoldLoad = null;
+                await held.Task;
+            }
             if (Uncached)
             {
                 Rows = Value;

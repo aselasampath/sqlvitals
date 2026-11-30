@@ -240,6 +240,20 @@ public sealed class ResultCacheTests : IDisposable
     }
 
     [Fact]
+    public async Task TurnedOffWhileItRead_ItsResultIsntKept()
+    {
+        var result = await _cache.ReadAsync(new CacheKey(Sales, Sizes), _ =>
+        {
+            // Settings → Cache turned off (and cache.db cleared) while the server was being read.
+            _settings = new CacheSettings(Enabled: false);
+            return Task.FromResult(new Fresh<string>("rows", null));
+        }, null, CancellationToken.None);
+
+        Assert.Equal("rows", result);
+        Assert.Equal(0, _cache.Store.Count);
+    }
+
+    [Fact]
     public async Task TurningItOff_DeletesCacheDb()
     {
         await Read(Sizes);

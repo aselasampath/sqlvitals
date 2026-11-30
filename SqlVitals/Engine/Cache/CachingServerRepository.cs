@@ -1,3 +1,4 @@
+using SqlVitals.Engine.Errors;
 using SqlVitals.Engine.Permissions;
 using SqlVitals.Engine.Repositories;
 
@@ -33,7 +34,9 @@ public sealed class CachingServerRepository : IServerRepository
         _cache  = cache;
         _shared = shared;
         _key    = new CacheKey(connectionId, CacheKind.ServerInfo);
-        shared.Forgotten += () => _ = _cache.ForgetAsync(_key);
+        // Deleted before Forget returns: a read straight after it (a page after Check permissions)
+        // must not find the old copy.
+        shared.Forgotten += () => _cache.Forget(_key);
     }
 
     public async Task<ServerCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default)
@@ -44,23 +47,52 @@ public sealed class CachingServerRepository : IServerRepository
         if (!_cache.Settings.Allows(_key.Kind))
             return await _inner.GetCapabilitiesAsync(cancellationToken);
 
-        var info = await _cache.ReadAsync(_key, ReadLiveAsync, ReadValidatorAsync, cancellationToken);
-        var capabilities = info.ToCapabilities();
-        _shared.Seed(capabilities);
-        return _shared.Known ?? capabilities;
+        // The identity is read at most once per call, whether to check the entry or to keep with a new one.
+        var identity = new IdentityRead(_inner);
+        var info = await _cache.ReadAsync(_key,
+                                          readLive: async c =>
+                                          {
+                                              var validator    = await identity.ValidatorAsync(c);
+                                              var capabilities = await _inner.GetCapabilitiesAsync(c);
+                                              // Permissions that couldn't be listed (a passing failure, perhaps) are
+                                              // kept without a validator, so the next session reads them again.
+                                              return new Fresh<ServerInfo>(ServerInfo.From(capabilities),
+                                                                           capabilities.PermissionsKnown ? validator : null);
+                                          },
+                                          readValidator: identity.ValidatorAsync,
+                                          cancellationToken);
+        var read = info.ToCapabilities();
+        _shared.Seed(read);
+        return _shared.Known ?? read;
     }
 
-    private async Task<Fresh<ServerInfo>> ReadLiveAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// The server's identity for one capabilities read. A query error reading it (a timeout, an
+    /// engine without the view) is no validator: the capabilities are read and used as without the
+    /// cache, and not reused. A failure to reach the server is thrown, so it isn't waited for twice.
+    /// </summary>
+    private sealed class IdentityRead(IServerRepository server)
     {
-        var identity     = await _inner.GetServerIdentityAsync(cancellationToken);
-        var capabilities = await _inner.GetCapabilitiesAsync(cancellationToken);
-        // Permissions that couldn't be listed (a passing failure, perhaps) are kept without a
-        // validator, so the next session never matches it and reads them again.
-        return new Fresh<ServerInfo>(ServerInfo.From(capabilities), capabilities.PermissionsKnown ? identity.Validator : null);
+        private Task<string?>? _read;
+
+        public Task<string?> ValidatorAsync(CancellationToken cancellationToken) => _read ??= ReadAsync(cancellationToken);
+
+        private async Task<string?> ReadAsync(CancellationToken cancellationToken)
+        {
+            try
+            {
+                return (await server.GetServerIdentityAsync(cancellationToken)).Validator;
+            }
+            catch (WaitStatsException ex) when (!cancellationToken.IsCancellationRequested && !IsConnectionFailure(ex.Failure.Number))
+            {
+                return null;
+            }
+        }
     }
 
-    private async Task<string?> ReadValidatorAsync(CancellationToken cancellationToken) =>
-        (await _inner.GetServerIdentityAsync(cancellationToken)).Validator;
+    // SqlClient's errors for a server it couldn't reach or sign in to: the next query would fail the same way.
+    internal static bool IsConnectionFailure(int number) =>
+        number is -1 or 2 or 53 or 64 or 121 or 233 or 4060 or 10053 or 10054 or 10060 or 10061 or 11001 or 18456 or 40613 or 0;
 
     public Task<ServerIdentity> GetServerIdentityAsync(CancellationToken cancellationToken = default) =>
         _inner.GetServerIdentityAsync(cancellationToken);

@@ -84,6 +84,10 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
     private IPageCachePolicy? _cache;
     private bool _runLive;
     private bool _sourceTicks;
+    // The last read that finished used the cache; Refresh pressed during a read waits for it, and
+    // reads live once afterwards, shared by every press meanwhile.
+    private bool _lastReadUsedCache;
+    private Task? _liveAfter;
 
     protected PageViewModel()
     {
@@ -220,13 +224,31 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
     /// <summary>
     /// Reads again, as the top bar's Refresh and F5 do, and the source chip (#257): from the server,
     /// bypassing the cache and replacing what it holds. While a read runs, it waits for that one
-    /// instead; if that one may have used the cache, it then reads live.
+    /// instead; if that one used the cache, one live read follows, however often it was pressed.
     /// </summary>
     [ReportsItsErrors]
     public Task RefreshAsync() =>
-        IsBusy && !_runLive && _cache is not null && DataSource.IsVisible
-            ? ReadAfterAsync(PageRead.Refresh, live: true)
+        IsBusy && !_runLive && _cache is not null
+            ? _liveAfter ??= LiveIfCachedAfterAsync()
             : ReadAsync(PageRead.Refresh, live: true);
+
+    // Joins the read in progress as Refresh always has (the loading bar shows it from now on),
+    // then reads the server if what it showed came from the cache.
+    private async Task LiveIfCachedAfterAsync()
+    {
+        try
+        {
+            await ReadAsync(PageRead.Refresh);
+            while (IsBusy)
+                await _reading;
+        }
+        finally
+        {
+            _liveAfter = null;
+        }
+        if (_lastReadUsedCache)
+            await ReadAsync(PageRead.Refresh, live: true);
+    }
 
     /// <summary>
     /// What the page reads changed (a filter, a range): reads again, after the read in progress if
@@ -455,6 +477,7 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
         var alwaysLive = _cache?.IsAlwaysLive(Tag) == true;
         DataSource.ShowAlwaysLive(alwaysLive);
         _runLive = live || alwaysLive;
+        _lastReadUsedCache = false;
         using var scope = CacheScope.Begin(_runLive);
         if (_runLive)
             DataSource.BeginLive();
@@ -466,6 +489,7 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
                 Status    = null;
                 _hasRead  = true;
                 LoadState = PageLoadState.Ready;
+                _lastReadUsedCache = scope.Summary.OldestCachedUtc is not null;
                 ShowSource(scope.Summary);
                 _barRead.Done();
                 _shell?.ReportRead(this, _runRead);

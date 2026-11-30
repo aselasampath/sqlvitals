@@ -16,7 +16,7 @@ public interface IPayloadProtector
 /// <summary>
 /// DPAPI for the current Windows user (#257), with SqlVitals' own entropy: only the same Windows
 /// user on the same PC can decrypt a payload, and another program's DPAPI blob doesn't decrypt as
-/// one of ours. A process running as that user can still call DPAPI itself; see docs/Security.md.
+/// one of ours. A process running as that user can still call DPAPI itself; see docs/Security-and-Privacy.md.
 /// </summary>
 [SupportedOSPlatform("windows")]
 public sealed class UserPayloadProtector(string entropy = UserPayloadProtector.DefaultEntropy) : IPayloadProtector

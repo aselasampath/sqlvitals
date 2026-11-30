@@ -60,8 +60,8 @@ public class ConnectionSettingsService : ISectionFolds
     public event Action<IReadOnlyList<ActivityEntry>>? Changed;
 
     /// <summary>
-    /// Raised after a save that removed a connection, or changed the server or database it reads
-    /// (#257): what was cached for it is no longer its.
+    /// Raised after a save that removed a connection, or changed the server or database it reads or
+    /// the login it signs in as (#257): what was cached for it is no longer its.
     /// </summary>
     public event Action<Guid>? ConnectionTargetChanged;
 
@@ -389,26 +389,36 @@ public class ConnectionSettingsService : ISectionFolds
         var before = SettingsActivity.Snapshot(store);
         _targetsChanged.Clear();
         change(store);
-        Save(store);
-
-        var changes = SettingsDiff.Between(before, SettingsActivity.Snapshot(store), source, DateTime.UtcNow,
-                                           SettingsActivity.Describe(store));
-        if (changes.Count > 0)
-            Changed?.Invoke(changes);
-
         var targets = _targetsChanged.ToList();
         _targetsChanged.Clear();
-        foreach (var id in targets)
-            ConnectionTargetChanged?.Invoke(id);
+        Save(store);
+
+        try
+        {
+            var changes = SettingsDiff.Between(before, SettingsActivity.Snapshot(store), source, DateTime.UtcNow,
+                                               SettingsActivity.Describe(store));
+            if (changes.Count > 0)
+                Changed?.Invoke(changes);
+        }
+        finally
+        {
+            // Saved: what was cached for a removed or retargeted connection goes, whatever a Changed handler did.
+            foreach (var id in targets)
+                ConnectionTargetChanged?.Invoke(id);
+        }
     }
 
     // The connections whose server or database the change in progress changed, or that it removed (#257).
     private readonly HashSet<Guid> _targetsChanged = [];
 
-    // The same server and database: what was cached for one is still the other's.
+    // The same server and database, signed in to as the same login: what was cached for one is
+    // still the other's. A new name or password changes nothing that was read.
     private static bool SameTarget(ConnectionSettings a, ConnectionSettings b) =>
         string.Equals(a.Server.Trim(), b.Server.Trim(), StringComparison.OrdinalIgnoreCase) &&
-        string.Equals(a.Database.Trim(), b.Database.Trim(), StringComparison.OrdinalIgnoreCase);
+        string.Equals(a.Database.Trim(), b.Database.Trim(), StringComparison.OrdinalIgnoreCase) &&
+        a.Authentication == b.Authentication &&
+        string.Equals(a.UserName.Trim(), b.UserName.Trim(), StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(a.AdditionalParameters.Trim(), b.AdditionalParameters.Trim(), StringComparison.Ordinal);
 
     /// <summary>
     /// Masks passwords, access and bearer tokens and webhook URLs in a message before it is

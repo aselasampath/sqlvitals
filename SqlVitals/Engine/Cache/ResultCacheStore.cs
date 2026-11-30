@@ -110,7 +110,8 @@ public sealed class ResultCacheStore
 
     /// <summary>Saves a result, replacing the one before, then keeps the file under <paramref name="sizeLimitBytes"/>.</summary>
     /// <param name="validator">What the server says now that tells whether it changed; kept only as a hash.</param>
-    public void Put<T>(CacheKey key, T value, string? validator, DateTime asOfUtc, long sizeLimitBytes)
+    /// <param name="stillAllowed">Asked under the lock, just before writing: false writes nothing (the cache was turned off meanwhile).</param>
+    public void Put<T>(CacheKey key, T value, string? validator, DateTime asOfUtc, long sizeLimitBytes, Func<bool>? stillAllowed = null)
     {
         byte[] payload;
         try
@@ -123,6 +124,15 @@ public sealed class ResultCacheStore
             return;
         }
 
+        lock (_gate)
+        {
+            if (stillAllowed is not null && !stillAllowed())
+                return;
+            Write(key, payload, validator, asOfUtc, sizeLimitBytes);
+        }
+    }
+
+    private void Write(CacheKey key, byte[] payload, string? validator, DateTime asOfUtc, long sizeLimitBytes) =>
         Run(conn =>
         {
             conn.Execute(
@@ -141,7 +151,6 @@ public sealed class ResultCacheStore
             TrimTo(conn, sizeLimitBytes);
             return true;
         }, fallback: false);
-    }
 
     // ── Invalidation ──────────────────────────────────────────────────────
 

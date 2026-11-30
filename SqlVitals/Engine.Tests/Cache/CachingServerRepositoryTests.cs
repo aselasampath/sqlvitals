@@ -1,4 +1,5 @@
 using SqlVitals.Engine.Cache;
+using SqlVitals.Engine.Errors;
 using SqlVitals.Engine.Permissions;
 using SqlVitals.Engine.Repositories;
 using SqlVitals.Engine.Tests.History;
@@ -106,9 +107,9 @@ public sealed class CachingServerRepositoryTests : IDisposable
         var (repo, shared) = Session();
         await repo.GetCapabilitiesAsync();
 
-        // What BaseRepository does when a query fails for a permission.
+        // What BaseRepository does when a query fails for a permission: gone before Forget returns.
         shared.Forget();
-        await WaitFor(() => _cache.Store.Count == 0);
+        Assert.Equal(0, _cache.Store.Count);
 
         await Session().Repo.GetCapabilitiesAsync();
         Assert.Equal(2, _server.CapabilityReads);
@@ -120,7 +121,8 @@ public sealed class CachingServerRepositoryTests : IDisposable
         var (repo, _) = Session();
         await repo.GetCapabilitiesAsync();
         await repo.CheckPermissionsAsync();
-        await WaitFor(() => _cache.Store.Count == 0);
+        // Straight after the check, another session doesn't find the old copy.
+        Assert.Equal(0, _cache.Store.Count);
 
         _server.Capabilities = _server.Capabilities with { Permissions = new HashSet<string>(["VIEW SERVER STATE", "VIEW ANY DEFINITION"]) };
         Assert.True((await repo.GetCapabilitiesAsync()).Has("VIEW ANY DEFINITION"));
@@ -163,12 +165,40 @@ public sealed class CachingServerRepositoryTests : IDisposable
         Assert.IsType<CachingServerRepository>(made);
     }
 
-    private static async Task WaitFor(Func<bool> done)
+    [Fact]
+    public async Task AQueryErrorReadingTheIdentity_ReadsTheCapabilitiesAsWithoutTheCache_AndDoesntReuseThem()
     {
-        for (var i = 0; i < 200 && !done(); i++)
-            await Task.Delay(10);
-        Assert.True(done());
+        _server.IdentityFails = Failure(-2, "Execution Timeout Expired.");
+        Assert.True(await Session().Repo.IsAzureSqlDatabaseAsync());
+
+        _server.IdentityFails = null;
+        await Session().Repo.GetCapabilitiesAsync();
+        Assert.Equal(2, _server.CapabilityReads);
     }
+
+    [Fact]
+    public async Task AServerThatCantBeReached_FailsOnce_WithoutWaitingForTheCapabilitiesToo()
+    {
+        _server.IdentityFails = Failure(53, "A network-related or instance-specific error occurred.");
+        await Assert.ThrowsAsync<WaitStatsException>(() => Session().Repo.GetCapabilitiesAsync());
+        Assert.Equal(0, _server.CapabilityReads);
+    }
+
+    [Fact]
+    public async Task AFailedIdentityCheck_OnAHit_ReadsTheServerOnce()
+    {
+        await Session().Repo.GetCapabilitiesAsync();
+        _server.IdentityFails = Failure(-2, "Execution Timeout Expired.");
+
+        await Session().Repo.GetCapabilitiesAsync();
+
+        Assert.Equal(2, _server.CapabilityReads);
+        // Checked once, not again for the read that follows.
+        Assert.Equal(2, _server.IdentityReads);
+    }
+
+    private static WaitStatsException Failure(int number, string message) =>
+        new("ServerRepository", "GetServerIdentityAsync", new InvalidOperationException(message), SqlFailure.Classify(number, message));
 
     /// <summary>The server: its identity and capabilities, and how often each was asked.</summary>
     private sealed class FakeServer : IServerRepository
@@ -180,11 +210,14 @@ public sealed class CachingServerRepositoryTests : IDisposable
         public ServerCapabilitiesCache? Shared { get; set; }
         public int IdentityReads { get; private set; }
         public int CapabilityReads { get; private set; }
+        public WaitStatsException? IdentityFails { get; set; }
 
         public Task<ServerIdentity> GetServerIdentityAsync(CancellationToken cancellationToken = default)
         {
             IdentityReads++;
-            return Task.FromResult(new ServerIdentity(Version, StartedAt));
+            return IdentityFails is { } failure
+                ? Task.FromException<ServerIdentity>(failure)
+                : Task.FromResult(new ServerIdentity(Version, StartedAt));
         }
 
         // As ServerRepository does: through the connection's shared capabilities.

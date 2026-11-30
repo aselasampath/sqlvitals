@@ -37,7 +37,7 @@ A page that shows data that can be cached has a chip beside its title:
 1. **Refresh** on its page (or the chip, or F5) reads it again and replaces it.
 2. **It changed on the server**: each kind checks its own sign first, cheaply (server info: the version string and start time).
 3. **It's older than its kind's maximum age** (see [Freshness](#freshness)). An expired result is never shown as if current: the page reads the server, as it would without a cache.
-4. **The connection is deleted, or its server or database is changed.** Renaming it, or a new password, keeps its results.
+4. **The connection is deleted, or its server, database or login is changed** (the user name, the sign-in type, or its additional parameters). Renaming it, or a new password, keeps its results.
 5. **A query fails for a missing permission**: that connection's results of that kind are dropped, so a GRANT is seen. A [permission check](Connections.md#check-permissions) drops the connection's server info too.
 6. **The privacy settings get stricter** (see [Privacy](#privacy)): what they no longer allow is deleted straight away.
 7. **A new version of SqlVitals** changes how a kind is stored: the older entries are ignored and deleted.

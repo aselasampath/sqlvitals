@@ -66,24 +66,31 @@ public sealed class CacheService : IPageCachePolicy
 
     /// <summary>
     /// SqlVitals started (#257): with the cache off, or only kept while SqlVitals is open (the
-    /// last run may have crashed before deleting it), <c>cache.db</c> is deleted; otherwise what
-    /// has expired is purged. In the background; it never stops the app from starting.
+    /// last run may have crashed before deleting it), <c>cache.db</c> is deleted now, before any
+    /// page can read it; otherwise what has expired is purged, in the background. Never stops the
+    /// app from starting.
     /// </summary>
-    public Task StartAsync() => Task.Run(() =>
+    public Task StartAsync()
     {
-        try
+        var settings = Settings;
+        if (!settings.Enabled || settings.Keep == CacheKeep.WhileOpen)
         {
-            var settings = Settings;
-            if (!settings.Enabled || settings.Keep == CacheKeep.WhileOpen)
-                Store.Clear();
-            else if (Cache.Purge(Kinds) is var purged and > 0)
-                _log.Info($"Cache: {purged} expired or unusable results deleted at start.");
+            Store.Clear();
+            return Task.CompletedTask;
         }
-        catch (Exception ex)
+        return Task.Run(() =>
         {
-            _log.Error("Cache: couldn't tidy the cache at start", ex);
-        }
-    });
+            try
+            {
+                if (Cache.Purge(Kinds) is var purged and > 0)
+                    _log.Info($"Cache: {purged} expired or unusable results deleted at start.");
+            }
+            catch (Exception ex)
+            {
+                _log.Error("Cache: couldn't tidy the cache at start", ex);
+            }
+        });
+    }
 
     /// <summary>The last window closed: with Only while SqlVitals is open, the cache goes with it.</summary>
     public void Close()
