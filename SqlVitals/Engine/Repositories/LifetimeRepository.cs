@@ -18,6 +18,9 @@ public sealed class LifetimeRepository(IWaitStatsRepository inner, Func<Cancella
     public Task<ServerCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default) =>
         Run(c => inner.GetCapabilitiesAsync(cancellationToken: c), cancellationToken);
 
+    public Task<ServerIdentity> GetServerIdentityAsync(CancellationToken cancellationToken = default) =>
+        Run(c => inner.GetServerIdentityAsync(cancellationToken: c), cancellationToken);
+
     public Task<bool> IsAzureSqlDatabaseAsync(CancellationToken cancellationToken = default) =>
         Run(c => inner.IsAzureSqlDatabaseAsync(cancellationToken: c), cancellationToken);
 

@@ -96,14 +96,22 @@ public static class CompositionRoot
 
     /// <summary>
     /// The app's own services (#166), one each for the app: the saved settings, the local history,
-    /// monitoring, the chat channels, when each Overview was last opened, export, and the
-    /// repositories over appsettings.json. The main window starts and stops them.
+    /// monitoring, the chat channels, when each Overview was last opened, export, the cache (#257),
+    /// and the repositories over appsettings.json and the cache. The main window starts and stops them.
     /// </summary>
     public static IServiceCollection AddAppServices(this IServiceCollection services) =>
         services
             .AddSingleton<IConfiguration>(_ => RepositoryFactory.ReadAppSettings())
-            .AddSingleton<IRepositoryFactory, RepositoryFactory>()
+            .AddSingleton<IRepositoryFactory>(s => new RepositoryFactory(s.GetRequiredService<IConfiguration>(), s.GetRequiredService<CacheService>()))
             .AddSingleton(s => new ConnectionSettingsService(log: s.GetRequiredService<ILogger<ConnectionSettingsService>>()))
+            // The cache of slow results (#257): cache.db, encrypted for this Windows user.
+            .AddSingleton(s =>
+            {
+                var log = s.GetRequiredService<ILogger<CacheService>>();
+                return new CacheService(s.GetRequiredService<ConnectionSettingsService>(), CacheService.DefaultStore(log),
+                                        s.GetRequiredService<TimeProvider>(), log);
+            })
+            .AddSingleton<IPageCachePolicy>(s => s.GetRequiredService<CacheService>())
             // The first-run and Settings permission check (#177).
             .AddSingleton(s => PermissionCheckers.From(s.GetRequiredService<IRepositoryFactory>(), s.GetRequiredService<ConnectionSettingsService>()))
             .AddSingleton(s =>

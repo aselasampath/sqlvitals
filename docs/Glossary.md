@@ -14,6 +14,7 @@ Plain-language definitions of the terms used in SqlVitals and this wiki.
 | **Blocking** | One session waiting for a lock held by another. A **blocking chain** is a session and everything waiting behind it; the **head blocker** is the session at its root, blocking others and waiting on nothing. See [Processes](Live-Monitoring.md#processes-blocking-chains). |
 | **Buffer cache hit ratio** | % of page reads served from memory instead of disk. Should be close to 100 %. |
 | **Called by / Level** | From 0.84.0, two columns of [SP Trace](SP-Trace.md#called-by-and-level)'s Live Calls: the procedure that called each call, or *(client)* for a call the application made, and how deep it ran (1 for the client's call, 2 for a procedure it called, and so on). A nested call's time is in its caller's too. |
+| **Cache** | From 0.90.0, SqlVitals' local store of slow, rarely changing results, `cache.db`, encrypted for your Windows user, so pages open fast. A page showing cached data says so in its **source chip**. See [Cache](Cache.md). |
 | **Cardinality estimate** | The optimizer's guess of how many rows an operation returns. Bad guesses lead to bad plans. |
 | **Clustered index / heap** | A clustered index stores the table in key order. A heap is a table without one. |
 | **Collector** | SqlVitals' background task that reads Live Metrics for one monitored connection at an interval. |
@@ -91,6 +92,7 @@ Plain-language definitions of the terms used in SqlVitals and this wiki.
 | **Sidebar** | The menu at the left: the global screens, then the open server's under their groups' captions, every one in view from 0.89.0, with a filter box at the top, and Settings. From 0.58.0 it is **pinned** (232 px, with names), **collapsed** (56 px, icons, a group's screens in a fly-out beside it) or **hidden** (slid in over the screen when needed); **Ctrl+B** or ☰ goes from one to the next. See [Pin, collapse or hide the sidebar](Getting-Started.md#pin-collapse-or-hide-the-sidebar). |
 | **Signal wait** | The part of a wait spent waiting for a CPU after the resource became available. A high share means CPU pressure. |
 | **Snapshot** | In the top bar, a screen read once, when it was opened or last refreshed, rather than one that updates on its own (**Live**) or shows a time window (**History**). Its age is shown, in amber after 15 minutes. See [Live, Snapshot or History](Getting-Started.md#live-snapshot-or-history). |
+| **Source chip** | From 0.90.0, the chip beside a page's title that says whether what the page shows came from the [cache](Cache.md) or the server, and how old it is: *Cached · 2 h ago*, *Live · just now*, *Live read failed · showing cached…*. Clicking it reads the server. |
 | **SPID / session ID** | The number identifying a connection on the server |
 | **SQL Server Agent** | The Windows service that runs scheduled **jobs** (backups, maintenance, ETL), each made of one or more **steps**. Not in Express or Azure SQL Database. See [Agent Jobs](Agent-Jobs.md). |
 | **SSMS** | SQL Server Management Studio, Microsoft's free management tool |

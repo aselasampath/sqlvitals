@@ -41,6 +41,16 @@ SqlVitals is a **WPF desktop app (.NET 10)** that queries SQL Server's DMVs **di
 - Every repository method takes a `CancellationToken` and passes it on. A page's reads are cancelled when the page is left.
 - `IWaitStatsRepository` is the sum of the area interfaces (`IWaitsRepository`, `IMemoryRepository`, …). A view model takes only the area interface it needs.
 
+### Caching
+
+From 0.90.0 ([#257](https://github.com/aselasampath/sqlvitals/issues/257)) slow, rarely changing results can be read through a local cache, `%LocalAppData%\SqlVitals\cache.db`. The view models and the `.sql` files don't know it is there.
+
+- **`Engine/Cache`:** `ResultCacheStore` is the SQLite file (plain key columns, a payload of compressed JSON encrypted by `IPayloadProtector`: DPAPI, current user). `ResultCache` decides between the cache and the server for one result: the settings (`CacheSettings`), the read's `CacheScope`, the entry's validator and its kind's maximum age (`CacheKind`, `CacheAges`). It never throws for the file: a problem is a miss.
+- **Decorators:** a caching repository wraps an area's repository and reads through `ResultCache`; `CachingServerRepository : IServerRepository` is the first. `WaitStatsRepository` takes `RepositoryDecorators`, and the app's `RepositoryFactory` passes them for a saved connection (its id keys the entries).
+- **Where the data came from:** `PageViewModel` begins a `CacheScope` (an `AsyncLocal`) around each read. Refresh, F5 and the chip begin a live one, which bypasses the cache; a page set to always show live data too. The decorators record in it what came from the cache, and the page's `DataSource` (`PageSource`) turns that into the chip `PageShell` shows beside the title. A kind no page shows (server info) isn't recorded.
+- **Desktop:** `CacheService` owns the store, follows Settings → Cache (a stricter setting applies straight away), forgets a connection's entries when it's removed or points elsewhere, purges at start, and deletes the file on exit with *Only while SqlVitals is open*.
+- **A new cached kind:** add a `CacheKind` to `CacheKind.All` (its name, schema version, age class, sensitivity), a decorator for its area, and its validator if the server has a cheap one.
+
 ### Where the SQL lives
 
 Every query is a `.sql` file under `Engine/Sql/<Area>/`, embedded in the assembly and read with `SqlScripts.Get("Waits/ActiveWaits")`. Open the file in SSMS to try it by hand.
@@ -127,6 +137,7 @@ The window's logic is `ViewModels/Shell/ShellViewModel`, the window's `DataConte
 | `Verdict`, `ShowError` | What the page says; a failed read says what couldn't be read |
 | `LoadState` | Whether it has read anything yet: *Loading…* in its empty grids during the first read (#117) |
 | `StopReading()`, `ShowReading(…)`, `LongestQuery` | The loading bar's Stop; a part of the page read on its own, on the bar; a read whose queries have a longer limit of their own |
+| `DataSource` | Where what the page shows came from: the [cache](#caching) or the server, its age, and *Always show live data* (#257) |
 
 ### Adding a page
 

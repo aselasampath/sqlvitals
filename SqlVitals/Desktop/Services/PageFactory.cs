@@ -47,7 +47,8 @@ public sealed class PageFactory(IServiceProvider services, IShellStatus shell, I
         // Every query the page starts ends when the page is left (#167).
         var lifetime = new PageLifetime();
         var page = registration.Create(services, args with { Repo = new LifetimeRepository(args.Repo, () => lifetime.Token) });
-        page.ViewModel.Connect(tag, shell, scheduler, lifetime);
+        // The source chip (#257): whether the page always reads live, and the connection's name for its tooltip.
+        page.ViewModel.Connect(tag, shell, scheduler, lifetime, services.GetService<IPageCachePolicy>(), args.ConnectionName);
         page.View.DataContext = page.ViewModel;
         // Its empty grids and its verdict say "Loading…" until it has read (#117).
         page.View.SetBinding(LoadingPlaceholder.StateProperty,

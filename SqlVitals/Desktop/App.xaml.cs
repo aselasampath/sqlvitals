@@ -63,6 +63,11 @@ public partial class App : System.Windows.Application
         var services = Services.CompositionRoot.Start(s => s.AddSingleton<MainWindow>());
 
         Services.FileLog.DeleteExpiredFiles();
+
+        // The cache (#257): expired results purged, or cache.db deleted when it is only kept while
+        // SqlVitals is open and the last run didn't close cleanly. In the background, never failing the start.
+        _cache = services.GetRequiredService<Services.CacheService>();
+        _ = _cache.StartAsync();
         DispatcherUnhandledException += OnDispatcherUnhandledException;
 
         // Failures off the UI thread never reach DispatcherUnhandledException.
@@ -80,6 +85,17 @@ public partial class App : System.Windows.Application
         if (!Services.EntraSignIn.Install())
             Services.AppLog.Info("Entra MFA sign-in: SqlClient's provider isn't registered, so sign-in prompts may fail.");
         mainWindow.Show();
+    }
+
+    // Set once the app's services are built: a second copy that only hands over has none.
+    private Services.CacheService? _cache;
+
+    /// <summary>The last window closed: with Only while SqlVitals is open, the cache goes too (#257).</summary>
+    protected override void OnExit(System.Windows.ExitEventArgs e)
+    {
+        try { _cache?.Close(); }
+        catch (System.Exception ex) { Services.AppLog.Error("Cache: couldn't delete the cache on exit", ex); }
+        base.OnExit(e);
     }
 
     private const int AsfwAny = -1;

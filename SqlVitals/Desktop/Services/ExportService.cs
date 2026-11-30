@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Text;
+using SqlVitals.Engine.Cache;
 using SqlVitals.Engine.Errors;
 using SqlVitals.Engine.Models;
 using SqlVitals.Engine.QueryStore;
@@ -44,6 +45,8 @@ public class ExportService(IWaitStatsRepository repo)
     {
         var groups = selectedGroups.ToHashSet();
         var sb = new StringBuilder();
+        // The caching repositories say here what came from the cache (#257), so the report can.
+        using var scope = CacheScope.Begin(live: false);
 
         WriteHeader(sb);
 
@@ -66,6 +69,9 @@ public class ExportService(IWaitStatsRepository repo)
         if (groups.Contains(GroupSpTrace))          tasks.Add((GroupSpTrace,          FetchSpActivity()));
 
         await Task.WhenAll(tasks.Select(t => t.Work));
+
+        if (CacheNote(scope.Summary) is { } note)
+            sb.AppendLine(note);
 
         foreach (var (group, task) in tasks)
         {
@@ -92,6 +98,23 @@ public class ExportService(IWaitStatsRepository repo)
         sb.AppendLine("  'Analyse this SQL Server diagnostic report and identify the");
         sb.AppendLine("   top performance issues with recommended actions.'");
         sb.AppendLine();
+    }
+
+    /// <summary>
+    /// What came from SqlVitals' cache rather than the server (#257), with when it was read: a
+    /// report must never pass off cached figures as current. Null when everything was read live.
+    /// </summary>
+    internal static string? CacheNote(CacheReadSummary summary)
+    {
+        var cached = summary.Reads.Where(r => r.FromCache).ToList();
+        if (cached.Count == 0)
+            return null;
+        var sb = new StringBuilder();
+        sb.AppendLine("DATA SOURCE: some of these results came from SqlVitals' local cache, not from the server just now:");
+        foreach (var read in cached)
+            sb.AppendLine(CultureInfo.InvariantCulture,
+                          $"  {read.Kind.Title}: read from the server {read.AsOfUtc:yyyy-MM-dd HH:mm} UTC{(read.Note is { } n ? $" ({n})" : "")}");
+        return sb.ToString();
     }
 
     private static void WriteFooter(StringBuilder sb)

@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Markup;
 using SqlVitals.Desktop.Services;
+using SqlVitals.Desktop.ViewModels;
 using SqlVitals.Engine.Verdicts;
 
 namespace SqlVitals.Desktop.Controls;
@@ -13,7 +14,8 @@ namespace SqlVitals.Desktop.Controls;
 /// The page template (#146): every page on it is laid out the same way, top to bottom: its title
 /// and page actions, a verdict saying whether something is wrong, summary sections that fold to a
 /// one-line header, then the detail. The verdict and the sections remember their fold per page
-/// in <see cref="Folds"/>. Built in code, like <see cref="WorkspaceShell"/>; a page's own elements
+/// in <see cref="Folds"/>. Beside the title, the source chip says whether the page's data came
+/// from the cache or the server (#257). Built in code, like <see cref="WorkspaceShell"/>; a page's own elements
 /// keep their names and resources wherever they are placed.
 /// </summary>
 [ContentProperty(nameof(Detail))]
@@ -60,7 +62,10 @@ public sealed class PageShell : Decorator
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 12), LastChildFill = true };
         DockPanel.SetDock(_actions, Dock.Right);
         header.Children.Add(_actions);
-        header.Children.Add(_title);
+        var titled = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        titled.Children.Add(_title);
+        titled.Children.Add(SourceChip);
+        header.Children.Add(titled);
 
         VerdictView = new VerdictView();
         VerdictView.FoldChanged += folded => Remember(VerdictKey, folded);
@@ -166,6 +171,16 @@ public sealed class PageShell : Decorator
     }
 
     public VerdictView VerdictView { get; }
+
+    /// <summary>Where the page's data came from (#257), beside its title.</summary>
+    public SourceChip SourceChip { get; } = new();
+
+    /// <summary>The page's <see cref="PageViewModel.DataSource"/>; <see cref="PageViewModel.Attach"/> sets it.</summary>
+    public PageSource? DataSource
+    {
+        get => SourceChip.Source;
+        set => SourceChip.Source = value;
+    }
 
     /// <summary>What the verdict's place says before the page has read; empty once it has, or once it has a verdict.</summary>
     internal string PlaceholderText => _placeholder.Visibility == Visibility.Visible ? _placeholderText.Text : string.Empty;

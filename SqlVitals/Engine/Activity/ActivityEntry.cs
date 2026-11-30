@@ -53,6 +53,8 @@ public static class ActivityEvents
     public const string HistoryCleared     = "History cleared";
     /// <summary>Clear stored query text (#175): the text of every query deleted, the rest of the history kept.</summary>
     public const string QueryTextCleared   = "Query text cleared";
+    /// <summary>Clear cache now (#257): cache.db deleted. Changes to the cache's settings are Setting changed.</summary>
+    public const string CacheCleared       = "Cache cleared";
     public const string ChatChannelAdded   = "Chat channel added";
     public const string ChatChannelEdited  = "Chat channel edited";
     public const string ChatChannelRemoved = "Chat channel removed";
@@ -61,7 +63,7 @@ public static class ActivityEvents
     public static IReadOnlyList<string> All { get; } =
     [
         AppStarted, AppExited, MonitoringStarted, MonitoringStopped,
-        SettingChanged, ConnectionAdded, ConnectionEdited, ConnectionRemoved, HistoryCleared, QueryTextCleared,
+        SettingChanged, ConnectionAdded, ConnectionEdited, ConnectionRemoved, HistoryCleared, QueryTextCleared, CacheCleared,
         ChatChannelAdded, ChatChannelEdited, ChatChannelRemoved,
     ];
 

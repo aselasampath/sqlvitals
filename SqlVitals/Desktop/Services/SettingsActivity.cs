@@ -1,5 +1,6 @@
 using System.Globalization;
 using SqlVitals.Engine.Activity;
+using SqlVitals.Engine.Cache;
 using SqlVitals.Engine.ChatNotifications;
 using SqlVitals.Engine.History;
 using SqlVitals.Engine.Monitoring;
@@ -16,6 +17,9 @@ internal static class SettingsActivity
 {
     /// <summary>The query text setting's name (#175): a change of it applies to the collector service too.</summary>
     public const string QueryTextSetting = "Store query text in history";
+
+    /// <summary>The pages that always show live data (#257): set on each page's chip, listed in Settings → Cache.</summary>
+    public const string AlwaysLiveSetting = "Always show live data";
 
     public static SettingsSnapshot Snapshot(ConnectionStore store)
     {
@@ -49,6 +53,15 @@ internal static class SettingsActivity
                 _                   => "Ask",
             }),
             new("Collector history from another PC", store.CollectorHistoryPath.Length == 0 ? "None" : store.CollectorHistoryPath),
+            // Settings → Cache (#257).
+            new("Cache slow results", OnOff(store.CacheEnabled)),
+            new("Keep cached results", CacheKeepText(store.CacheKeep)),
+            new("Cache freshness", store.CacheFreshness.ToString()),
+            new("Cache query text, plans and statistics values", OnOff(store.CacheSensitive)),
+            new("Cache size limit", $"{store.CacheSizeLimitMb} MB"),
+            new(AlwaysLiveSetting, store.AlwaysLivePages.Count == 0
+                ? "No page"
+                : string.Join(", ", store.AlwaysLivePages.Select(PageName).Order(StringComparer.OrdinalIgnoreCase))),
             // Not the page last open (#141), or the sidebar pinned, collapsed or hidden (#142): layout
             // preferences, which would flood the log.
         };
@@ -131,4 +144,12 @@ internal static class SettingsActivity
     private static string Minutes(TimeSpan span) =>
         string.Format(CultureInfo.InvariantCulture, "{0:0} min", span.TotalMinutes);
 
-    private static string OnOff(bool value) => value ? "On" : "Off";}
+    private static string OnOff(bool value) => value ? "On" : "Off";
+
+    /// <summary>"Between sessions, until they expire", as Settings → Cache says it.</summary>
+    public static string CacheKeepText(CacheKeep keep) => keep == CacheKeep.WhileOpen
+        ? "Only while SqlVitals is open"
+        : "Between sessions, until they expire";
+
+    /// <summary>A page's name in the sidebar, by its tag: "Index Health"; the tag for one no longer there.</summary>
+    public static string PageName(string tag) => NavMenu.AllPages.FirstOrDefault(p => p.Tag == tag)?.Label ?? tag;}

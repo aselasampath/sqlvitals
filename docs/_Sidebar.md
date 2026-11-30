@@ -38,6 +38,7 @@
 - [Working with Grids](Working-with-Grids.md)
 - [Export for AI](Export-for-AI.md)
 - [Settings](Settings.md)
+- [Cache](Cache.md)
 
 **Help**
 - [Troubleshooting and FAQ](Troubleshooting-and-FAQ.md)

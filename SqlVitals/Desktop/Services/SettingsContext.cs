@@ -63,6 +63,9 @@ internal sealed class SettingsContext(
     // The dispatcher of the thread that made it, if it has one; looked up, never made here.
     private readonly Dispatcher? _thread = Dispatcher.FromThread(Thread.CurrentThread);
 
+    /// <summary>The cache (#257): Settings → Cache, and the size it shows. Null in tests that don't need it.</summary>
+    public CacheService? Cache { get; init; }
+
     /// <summary>The app's clock for the history file's size, re-read while Monitoring &amp; history is shown (#169).</summary>
     public IRefreshScheduler? Scheduler { get; init; }
 
