@@ -25,12 +25,15 @@ public sealed partial class QueryStoreQueryViewModel : ObservableObject
     private readonly IDialogService _dialogs;
     private readonly IClipboard _clipboard;
     private readonly TimeProvider _clock;
+    private readonly bool _live;
 
     private QueryStoreQueryDetails? _details;
 
+    /// <param name="live">Read from the server, bypassing the cache (#259): its page always shows live data, or was just refreshed.</param>
     public QueryStoreQueryViewModel(IWaitStatsRepository repo, long queryId, QueryStorePeriod period, QueryStoreStatus status,
-                                    IDialogService dialogs, IClipboard clipboard, TimeProvider? clock = null)
+                                    IDialogService dialogs, IClipboard clipboard, TimeProvider? clock = null, bool live = false)
     {
+        _live      = live;
         _repo      = repo;
         _queryId   = queryId;
         _period    = period;
@@ -93,7 +96,7 @@ public sealed partial class QueryStoreQueryViewModel : ObservableObject
         try
         {
             // Its own scope, to say whether its intervals came partly from the cache (#259).
-            using var scope = CacheScope.Begin(live: false);
+            using var scope = CacheScope.Begin(_live);
             _details = await _repo.GetQueryStoreQueryDetailsAsync(_queryId, _period);
             used = scope.Summary;
         }

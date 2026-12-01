@@ -17,9 +17,11 @@ namespace SqlVitals.Engine.Cache;
 /// checks that it still holds: the database's create date (a restore), Query Store's interval
 /// length and state, and that the newest kept interval is still there (QUERY_STORE CLEAR deletes
 /// them all). A plan is checked against its own identity, so a plan Query Store no longer has is
-/// forgotten. What changes often (the settings, top queries, variation, waits, forced plans and
-/// hints) is always read live. Refresh (<see cref="CacheScope.Live"/>) reads the whole period again.
-/// Query Store's own cleanup of a query's rows in an ended interval isn't seen until Refresh.
+/// forgotten; a query's intervals are checked against its plans too, so a plan removed is seen.
+/// What changes often (the settings, top queries, variation, waits, forced plans and hints) is
+/// always read live. A live read (<see cref="CacheScope.Live"/>: the page's Refresh, a query's
+/// window opened after it) reads the whole period again, and replaces that part of what was kept.
+/// Query Store's own cleanup, or a reset of a plan's stats, in an ended interval isn't seen until then.
 /// </remarks>
 /// <param name="inner">The connection's Query Store repository, which reads the server.</param>
 /// <param name="connectionId">The saved connection's id: the entries' key, never its server's name.</param>
@@ -34,12 +36,12 @@ public sealed class CachingQueryStoreRepository(IQueryStoreRepository inner, Res
         if (!cache.Settings.Allows(key.Kind))
             return await inner.GetQueryStoreOverTimeAsync(period, slotLength, origin, cancellationToken);
 
-        return await cache.ReadMergedAsync<ClosedIntervals<QueryStoreIntervalTotals>, QueryStoreRows<QueryStoreSlot>>(key, async (entry, c) =>
+        return await cache.ReadMergedAsync<ClosedIntervals<QueryStoreIntervalTotals>, QueryStoreRows<QueryStoreSlot>>(key, async (entry, live, c) =>
         {
             if (await StateAsync(null, entry?.Value.NewestStartUtc, c) is not { IsReadable: true } state)
                 return new(await inner.GetQueryStoreOverTimeAsync(period, slotLength, origin, c), CacheSource.Live);
 
-            var read = await MergeAsync(entry, state, state.IntervalsValidator, period, inner.GetQueryStoreIntervalTotalsAsync,
+            var read = await MergeAsync(entry, live, state, state.IntervalsValidator, period, inner.GetQueryStoreIntervalTotalsAsync,
                                         i => i.StartUtc, i => i.EndUtc, c);
             var slots = read.Value.Unavailable is { } why
                 ? QueryStoreRows<QueryStoreSlot>.Missing(why)
@@ -68,7 +70,7 @@ public sealed class CachingQueryStoreRepository(IQueryStoreRepository inner, Res
         if (!cache.Settings.Allows(key.Kind))
             return await inner.GetQueryStoreQueryDetailsAsync(queryId, period, cancellationToken);
 
-        return await cache.ReadMergedAsync<ClosedIntervals<QueryStorePlanInterval>, QueryStoreQueryDetails>(key, async (entry, c) =>
+        return await cache.ReadMergedAsync<ClosedIntervals<QueryStorePlanInterval>, QueryStoreQueryDetails>(key, async (entry, live, c) =>
         {
             if (await StateAsync(queryId, entry?.Value.NewestStartUtc, c) is not { IsReadable: true } state)
                 return new(await inner.GetQueryStoreQueryDetailsAsync(queryId, period, c), CacheSource.Live);
@@ -78,13 +80,16 @@ public sealed class CachingQueryStoreRepository(IQueryStoreRepository inner, Res
             if (state.QueryTextId is not { } textId)
                 return new(none, CacheSource.Live, Forget: entry is not null);
 
-            var read = await MergeAsync(entry, state, state.QueryValidator(queryId), period,
+            // Its plans, read live, are part of the check: a plan removed (sp_query_store_remove_plan)
+            // takes its rows with it, so what was kept no longer holds.
+            var plans = await inner.GetQueryStoreQueryPlansAsync(queryId, c);
+            var validator = string.Join(',', [state.QueryValidator(queryId), .. plans.Select(p => p.PlanId).Order()]);
+            var read = await MergeAsync(entry, live, state, validator, period,
                                         async (p, cc) => new QueryStoreRows<QueryStorePlanInterval>(await inner.GetQueryStoreQueryIntervalsAsync(queryId, p, cc)),
                                         i => i.StartUtc, i => i.EndUtc, c);
             if (await TextAsync(state, textId, c) is not { } text)
                 return new(none, CacheSource.Live, Forget: entry is not null);
 
-            var plans = await inner.GetQueryStoreQueryPlansAsync(queryId, c);
             return With(read, new QueryStoreQueryDetails(new QueryStoreQueryInfo(queryId, state.ObjectId, state.ObjectName, text), read.Value.Rows, plans));
         }, cancellationToken);
     }
@@ -157,9 +162,10 @@ public sealed class CachingQueryStoreRepository(IQueryStoreRepository inner, Res
         }
     }
 
-    // A period's rows: those kept, when they still hold, and the rest read live.
+    // A period's rows: those kept, when they still hold, and the rest read live. A live read
+    // (Refresh) reads the whole period, and what it read replaces that part of what was kept.
     private static async Task<MergedRead<ClosedIntervals<T>, QueryStoreRows<T>>> MergeAsync<T>(
-        CacheEntry<ClosedIntervals<T>>? entry, QueryStoreCacheState state, string validator, QueryStorePeriod period,
+        CacheEntry<ClosedIntervals<T>>? entry, bool live, QueryStoreCacheState state, string validator, QueryStorePeriod period,
         Func<QueryStorePeriod, CancellationToken, Task<QueryStoreRows<T>>> read, Func<T, DateTime> start, Func<T, DateTime?> end,
         CancellationToken cancellationToken)
     {
@@ -167,10 +173,12 @@ public sealed class CachingQueryStoreRepository(IQueryStoreRepository inner, Res
         var cached = holds ? entry!.Value : null;
 
         var (fromUtc, toUtc) = period.Resolve(state.ServerNowUtc);
-        var plan = ClosedIntervalMerge.Plan(cached, fromUtc, toUtc, toIsNow: !period.IsCustom);
+        var plan = ClosedIntervalMerge.Plan(live ? null : cached, fromUtc, toUtc, toIsNow: !period.IsCustom);
+        // Each span is read from exactly where it starts on the state's clock, never from the
+        // server's own later now: what is kept starts there, and an interval between the two
+        // would otherwise be kept as if nothing ran in it.
         var head = plan.Head is { } h ? await read(PeriodOf(h), cancellationToken) : null;
-        // The whole period is read as the page asked for it, so a preset ends at the server's now.
-        var tail = plan.Tail is { } t ? await read(plan.UsesCache ? PeriodOf(t) : period, cancellationToken) : null;
+        var tail = plan.Tail is { } t ? await read(PeriodOf(t), cancellationToken) : null;
         if ((head?.Unavailable ?? tail?.Unavailable) is { } why)
             return new(QueryStoreRows<T>.Missing(why), CacheSource.Live);
 

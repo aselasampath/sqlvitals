@@ -58,7 +58,10 @@ public static class ClosedIntervalMerge
     /// nothing recorded yet isn't read at all, everything that started within one interval length of
     /// it is read again next time.
     /// </summary>
-    /// <param name="cached">The cached span, when it still holds; null otherwise.</param>
+    /// <param name="cached">
+    /// The cached span, when it still holds; null otherwise. A live read (Refresh), planned without
+    /// it, is merged into it: what it read again replaces what was kept of the same span.
+    /// </param>
     /// <param name="serverNowUtc">The server's clock before the live reads.</param>
     public static IntervalMerge<T> Merge<T>(ClosedIntervals<T>? cached, IntervalPlan plan, DateTime fromUtc, DateTime toUtc,
                                             IReadOnlyList<T> headRows, IReadOnlyList<T> tailRows,
@@ -77,11 +80,19 @@ public static class ClosedIntervalMerge
         {
             var whole = tailRows.OrderBy(start).ToList();
             var keep = Kept(whole, Max(fromUtc, keepFrom), Min(toUtc, final), start);
-            // A period apart from the cached span replaces it only when it covers as long: opening
-            // the last hour after a day away keeps the 30 days read before, not the hour.
-            if (cached is not null && keep is not null
-                && (toUtc <= cached.FromUtc || keep.ToUtc - keep.FromUtc < cached.ToUtc - Max(cached.FromUtc, keepFrom)))
-                keep = null;
+            if (cached is not null && keep is not null)
+            {
+                if (keep.FromUtc <= cached.ToUtc && keep.ToUtc >= cached.FromUtc)
+                {
+                    // Read again over the cached span (Refresh): what it read replaces that part.
+                    var rows2 = cached.Rows.Where(r => start(r) < keep.FromUtc || start(r) >= keep.ToUtc).Concat(keep.Rows).OrderBy(start).ToList();
+                    keep = Kept(rows2, Max(Min(cached.FromUtc, keep.FromUtc), keepFrom), Max(cached.ToUtc, keep.ToUtc), start);
+                }
+                // A period apart from the cached span replaces it only when it covers as long:
+                // opening the last hour after a day away keeps the 30 days read before, not the hour.
+                else if (keep.ToUtc - keep.FromUtc < cached.ToUtc - Max(cached.FromUtc, keepFrom))
+                    keep = null;
+            }
             return new IntervalMerge<T>(whole, keep, null);
         }
 

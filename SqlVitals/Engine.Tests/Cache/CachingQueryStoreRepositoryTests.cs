@@ -84,7 +84,7 @@ public sealed class CachingQueryStoreRepositoryTests : IDisposable
         // The first read (at 00:30): the whole period. The second: since 23:30, one interval length
         // before the first read, so the interval open then (00:00) and any that started after are read again.
         Assert.Equal(2, _server.IntervalReads.Count);
-        Assert.Same(QueryStorePeriod.Last7Days, _server.IntervalReads[0]);
+        Assert.Equal((QueryStorePeriodKind.Since, Now.AddHours(-2).AddDays(-7)), (_server.IntervalReads[0].Kind, _server.IntervalReads[0].FromUtc));
         var since = _server.IntervalReads[1];
         Assert.Equal(QueryStorePeriodKind.Since, since.Kind);
         Assert.Equal(new DateTime(2026, 11, 28, 0, 0, 0, DateTimeKind.Utc) - TimeSpan.FromMinutes(30), since.FromUtc);
@@ -127,8 +127,7 @@ public sealed class CachingQueryStoreRepositoryTests : IDisposable
         }
         // The long periods were never read whole: only what started since, or before what was kept.
         // A short one is, when it starts after the newest interval kept.
-        Assert.DoesNotContain(_server.IntervalReads, p => p == QueryStorePeriod.Last7Days || p == QueryStorePeriod.Last30Days);
-        Assert.True(_server.IntervalReads.Count(p => p.Kind == QueryStorePeriodKind.Since) >= 25);
+        Assert.DoesNotContain(_server.IntervalReadsAt, r => r.Period.Kind == QueryStorePeriodKind.Since && r.At - r.Period.FromUtc >= TimeSpan.FromDays(7));
     }
 
     [Fact]
@@ -165,8 +164,8 @@ public sealed class CachingQueryStoreRepositoryTests : IDisposable
         var merged  = await OverTime(Session(), QueryStorePeriod.Last7Days);
         var details = await Session().GetQueryStoreQueryDetailsAsync(1, QueryStorePeriod.Last7Days);
 
-        Assert.Same(QueryStorePeriod.Last7Days, _server.IntervalReads[^1]);
-        Assert.Same(QueryStorePeriod.Last7Days, _server.QueryIntervalReads[^1]);
+        Assert.True(Whole(_server.IntervalReads[^1], TimeSpan.FromDays(7)));
+        Assert.True(Whole(_server.QueryIntervalReads[^1], TimeSpan.FromDays(7)));
         Assert.All(scope.Summary.Reads.Where(r => r.Kind != CacheKind.QueryStoreText), r => Assert.Equal(CacheSource.Live, r.Source));
         Assert.Equal((await _server.GetQueryStoreOverTimeAsync(QueryStorePeriod.Last7Days, Hourly, Utc)).Rows, merged.Rows);
         Assert.Equal((await _server.GetQueryStoreQueryDetailsAsync(1, QueryStorePeriod.Last7Days)).Intervals, details.Intervals);
@@ -183,11 +182,59 @@ public sealed class CachingQueryStoreRepositoryTests : IDisposable
             await OverTime(Session(), QueryStorePeriod.Last7Days);
             Assert.Equal(CacheSource.Live, Assert.Single(live.Summary.Reads).Source);
         }
-        Assert.Same(QueryStorePeriod.Last7Days, _server.IntervalReads[^1]);
+        Assert.True(Whole(_server.IntervalReads[^1], TimeSpan.FromDays(7)));
 
         // What it read replaced what was kept: the next read starts after it.
         await OverTime(Session(), QueryStorePeriod.Last7Days);
         Assert.Equal(QueryStorePeriodKind.Since, _server.IntervalReads[^1].Kind);
+    }
+
+    [Fact]
+    public async Task AnIntervalStartingWhileTheStateIsRead_IsntKeptAsIfNothingRanInIt()
+    {
+        // The period's start on the state's clock falls 100 ms before an interval starts (01:00 a
+        // week ago), and the server's clock moves on 200 ms before the intervals are read.
+        _time.Advance(TimeSpan.FromMinutes(30) - TimeSpan.FromMilliseconds(100));
+        _server.LagAfterState = TimeSpan.FromMilliseconds(200);
+        await OverTime(Session(), QueryStorePeriod.Last7Days);
+        _server.LagAfterState = TimeSpan.Zero;
+        Work(TimeSpan.FromHours(1));
+
+        var merged = await OverTime(Session(), QueryStorePeriod.Last30Days);
+
+        Assert.Equal((await _server.GetQueryStoreOverTimeAsync(QueryStorePeriod.Last30Days, SlotFor(QueryStorePeriod.Last30Days), Utc)).Rows, merged.Rows);
+    }
+
+    [Fact]
+    public async Task RefreshingAShorterPeriod_KeepsTheLongerSpanKept()
+    {
+        await OverTime(Session(), QueryStorePeriod.Last30Days);
+        Work(TimeSpan.FromHours(1));
+        using (CacheScope.Begin(live: true))
+            await OverTime(Session(), QueryStorePeriod.Last24Hours);
+        var reads = _server.IntervalReads.Count;
+
+        var merged = await OverTime(Session(), QueryStorePeriod.Last30Days);
+
+        // Only what started since the Refresh: the 30 days kept before it are still kept.
+        var since = Assert.Single(_server.IntervalReads.Skip(reads));
+        Assert.Equal(QueryStorePeriodKind.Since, since.Kind);
+        Assert.True(Now - since.FromUtc <= TimeSpan.FromHours(1), $"read since {since.FromUtc:O}");
+        Assert.Equal((await _server.GetQueryStoreOverTimeAsync(QueryStorePeriod.Last30Days, SlotFor(QueryStorePeriod.Last30Days), Utc)).Rows, merged.Rows);
+    }
+
+    [Fact]
+    public async Task APlanRemovedFromAQuery_ReadsItsIntervalsAgain()
+    {
+        await Session().GetQueryStoreQueryDetailsAsync(2, QueryStorePeriod.Last7Days);
+        // sp_query_store_remove_plan: the plan goes, and its runtime stats with it.
+        _server.Runs.RemoveAll(r => r.PlanId == 21);
+
+        var details = await Session().GetQueryStoreQueryDetailsAsync(2, QueryStorePeriod.Last7Days);
+
+        Assert.True(Whole(_server.QueryIntervalReads[^1], TimeSpan.FromDays(7)));
+        Assert.Equal((await _server.GetQueryStoreQueryDetailsAsync(2, QueryStorePeriod.Last7Days)).Intervals, details.Intervals);
+        Assert.DoesNotContain(details.Intervals, i => i.PlanId == 21);
     }
 
     [Fact]
@@ -322,7 +369,10 @@ public sealed class CachingQueryStoreRepositoryTests : IDisposable
         var merged = await OverTime(Session(), custom);
 
         Assert.Single(_server.IntervalReads);
-        Assert.Equal(CacheSource.Verified, Assert.Single(scope.Summary.Reads).Source);
+        var read = Assert.Single(scope.Summary.Reads);
+        Assert.Equal(CacheSource.Verified, read.Source);
+        // Nothing was read live, so the chip has no "the rest read live" to say.
+        Assert.Null(read.CachedThroughUtc);
         Assert.Equal((await _server.GetQueryStoreOverTimeAsync(custom, Hourly, Utc)).Rows, merged.Rows);
     }
 
@@ -382,6 +432,9 @@ public sealed class CachingQueryStoreRepositoryTests : IDisposable
 
     // ── Helpers ───────────────────────────────────────────────────────────
 
+    // A read of a whole preset of this length, from the server's now: what isn't merged with anything kept.
+    private bool Whole(QueryStorePeriod read, TimeSpan length) => read.Kind == QueryStorePeriodKind.Since && read.FromUtc == Now - length;
+
     // Every payload in cache.db, decompressed, and the file itself: what a scan of the file finds.
     private string CacheFileText()
     {
@@ -420,6 +473,12 @@ public sealed class CachingQueryStoreRepositoryTests : IDisposable
         public Dictionary<long, string> Texts { get; } = new() { [101] = SecretText, [102] = "SELECT 2", [103] = "SELECT 3" };
         public Dictionary<long, (string Identity, string Xml)> Plans { get; } = new() { [11] = ("5|2025-03-14|1|0xABCD|2026-11-20", PlanXml) };
         public Exception? StateFails { get; set; }
+
+        /// <summary>How far the server's clock moves on after the state is read, before the next query.</summary>
+        public TimeSpan LagAfterState { get; set; }
+
+        /// <summary>Each interval read, and the server's clock when it ran.</summary>
+        public List<(QueryStorePeriod Period, DateTime At)> IntervalReadsAt { get; } = [];
 
         public List<QueryStorePeriod> IntervalReads { get; } = [];
         public List<QueryStorePeriod> QueryIntervalReads { get; } = [];
@@ -469,6 +528,7 @@ public sealed class CachingQueryStoreRepositoryTests : IDisposable
         public Task<QueryStoreRows<QueryStoreIntervalTotals>> GetQueryStoreIntervalTotalsAsync(QueryStorePeriod period, CancellationToken cancellationToken = default)
         {
             IntervalReads.Add(period);
+            IntervalReadsAt.Add((period, Now));
             return Task.FromResult(new QueryStoreRows<QueryStoreIntervalTotals>(InPeriod(period)
                 .GroupBy(r => (r.Start, r.End))
                 .OrderBy(g => g.Key.Start)
@@ -508,9 +568,11 @@ public sealed class CachingQueryStoreRepositoryTests : IDisposable
             if (StateFails is { } failure)
                 return Task.FromException<QueryStoreCacheState>(failure);
             (long TextId, string Handle)? query = queryId is { } id && Queries.TryGetValue(id, out var q) ? q : null;
-            return Task.FromResult(new QueryStoreCacheState(5, Created, "READ_WRITE", IntervalMinutes, Now,
+            var state = new QueryStoreCacheState(5, Created, "READ_WRITE", IntervalMinutes, Now,
                 intervalStartUtc is { } start ? Runs.Any(r => r.Start == start) : null,
-                query?.TextId, 0, null, query?.Handle));
+                query?.TextId, 0, null, query?.Handle);
+            time.Advance(LagAfterState);
+            return Task.FromResult(state);
         }
 
         public Task<string?> GetQueryStoreQueryTextAsync(long queryTextId, CancellationToken cancellationToken = default)

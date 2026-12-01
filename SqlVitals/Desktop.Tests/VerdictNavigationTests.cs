@@ -145,7 +145,8 @@ public sealed class VerdictNavigationTests
         await Press(model, QueryStoreVerdict.OpenQuery, id: 42);
         await Press(model, QueryStoreVerdict.Regressions);
 
-        Assert.Equal(["Query Store query 42"], dialogs.Shown);
+        // Opened after a Refresh, the window reads live too (#259).
+        Assert.Equal(["Query Store query 42 (live)"], dialogs.Shown);
         Assert.Equal(["QueryRegressions"], _navigator.Moves);
         try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
     }

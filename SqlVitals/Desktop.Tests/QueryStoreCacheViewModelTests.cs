@@ -28,7 +28,10 @@ public sealed class QueryStoreCacheViewModelTests : IDisposable
     private readonly ResultCache _cache;
     private readonly FakeRepository _server = new();
     private readonly List<QueryStorePeriod> _intervalReads = [];
+    private readonly List<QueryStorePeriod> _queryIntervalReads = [];
+    private readonly FakeDialogService _dialogs = new();
     private readonly QueryStoreStatus _status;
+    private TaskCompletionSource<QueryStoreStatus>? _holdStatus;
 
     public QueryStoreCacheViewModelTests()
     {
@@ -45,8 +48,12 @@ public sealed class QueryStoreCacheViewModelTests : IDisposable
             _intervalReads.Add(period);
             return Task.FromResult(new QueryStoreRows<QueryStoreIntervalTotals>(Intervals(period).ToList()));
         };
-        _server.GetQueryStoreQueryIntervalsAsync = (_, period) => Task.FromResult<IReadOnlyList<QueryStorePlanInterval>>(
-            Intervals(period).Select(i => new QueryStorePlanInterval(i.StartUtc, 11, 0, i.Totals, null, null, i.EndUtc)).ToList());
+        _server.GetQueryStoreQueryIntervalsAsync = (_, period) =>
+        {
+            _queryIntervalReads.Add(period);
+            return Task.FromResult<IReadOnlyList<QueryStorePlanInterval>>(
+                Intervals(period).Select(i => new QueryStorePlanInterval(i.StartUtc, 11, 0, i.Totals, null, null, i.EndUtc)).ToList());
+        };
         _server.GetQueryStoreQueryTextAsync  = _ => Task.FromResult<string?>("SELECT 1");
         _server.GetQueryStoreQueryPlansAsync = _ => Task.FromResult<IReadOnlyList<QueryStorePlanState>>([new(11, false, 0, null)]);
     }
@@ -73,12 +80,12 @@ public sealed class QueryStoreCacheViewModelTests : IDisposable
         var caching = new CachingQueryStoreRepository(_server, _cache, Sales);
         var repo = new FakeRepository
         {
-            GetQueryStoreStatusAsync          = () => Task.FromResult(_status),
+            GetQueryStoreStatusAsync          = () => _holdStatus?.Task ?? Task.FromResult(_status),
             GetQueryStoreTopQueriesAsync      = (_, _, _, _) => Task.FromResult(new QueryStoreRows<QueryStoreQueryRow>([])),
             GetQueryStoreRegressionStatsAsync = _ => Task.FromResult(new QueryStoreRegressionStats("SalesDb", "READ_WRITE", true, [])),
             GetQueryStoreOverTimeAsync        = (period, slot, origin) => caching.GetQueryStoreOverTimeAsync(period, slot, origin),
         };
-        var model = new QueryStoreViewModel(repo, new ConnectionSettingsService(_dir), new FakeNavigator(), new FakeDialogService(), new FakeClipboard(), _time)
+        var model = new QueryStoreViewModel(repo, new ConnectionSettingsService(_dir), new FakeNavigator(), _dialogs, new FakeClipboard(), _time)
         {
             SourceClock = _time,
         };
@@ -158,8 +165,72 @@ public sealed class QueryStoreCacheViewModelTests : IDisposable
 
         await page.RefreshAsync();
 
-        Assert.Same(QueryStorePeriod.Last7Days, _intervalReads[^1]);
+        Assert.Equal((QueryStorePeriodKind.Since, ServerNow.AddDays(-7)), (_intervalReads[^1].Kind, _intervalReads[^1].FromUtc));
         Assert.Equal(PageSourceState.Live, page.DataSource.State);
+    }
+
+    [Fact]
+    public async Task AQuerysWindow_ReadsLive_AfterARefresh_OrWhenThePageAlwaysShowsLiveData()
+    {
+        var page = Page();
+        await page.OnNavigatedToAsync();
+
+        page.OpenQuery(1);
+        await page.RefreshAsync();
+        page.OpenQuery(1);
+        await page.RereadAsync();   // a read that isn't live: the cache again
+        page.OpenQuery(1);
+        page.DataSource.ShowAlwaysLive(true);
+        page.OpenQuery(1);
+
+        Assert.Equal(["Query Store query 1", "Query Store query 1 (live)", "Query Store query 1", "Query Store query 1 (live)"], _dialogs.Shown);
+    }
+
+    [Fact]
+    public async Task AQuerysWindowOpenedLive_ReadsTheWholePeriod()
+    {
+        var caching = new CachingQueryStoreRepository(_server, _cache, Sales);
+        var repo = new FakeRepository { GetQueryStoreQueryDetailsAsync = (id, period) => caching.GetQueryStoreQueryDetailsAsync(id, period) };
+        await new QueryStoreQueryViewModel(repo, 1, QueryStorePeriod.Last24Hours, _status, new FakeDialogService(), new FakeClipboard(), _time).LoadAsync();
+        _time.Advance(TimeSpan.FromHours(2));
+
+        var live = new QueryStoreQueryViewModel(repo, 1, QueryStorePeriod.Last24Hours, _status, new FakeDialogService(), new FakeClipboard(), _time, live: true);
+        await live.LoadAsync();
+
+        Assert.Equal((QueryStorePeriodKind.Since, ServerNow.AddDays(-1)), (_queryIntervalReads[^1].Kind, _queryIntervalReads[^1].FromUtc));
+        Assert.DoesNotContain("from the cache", live.Status, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ATabReadOnItsOwnWhileThePageReads_IsShownWhenThatReadFails()
+    {
+        await OverTimeOpenedTwoHoursAgo();
+        var page = Page();
+        await page.OnNavigatedToAsync();
+        Assert.Equal(PageSourceState.None, page.DataSource.State);
+
+        // The page reads again, held on Query Store's settings; meanwhile Over Time is opened and read.
+        _holdStatus = new TaskCompletionSource<QueryStoreStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reading = page.RereadAsync();
+        page.SelectedTab = (int)QueryStoreViewModel.Tab.OverTime;
+        await page.TabLoaded;
+        Assert.Equal(PageSourceState.None, page.DataSource.State);
+
+        _holdStatus.SetException(new InvalidOperationException("Execution Timeout Expired."));
+        await reading;
+
+        Assert.Equal(PageSourceState.PartlyCached, page.DataSource.State);
+    }
+
+    [Fact]
+    public void AReadAllFromTheCache_DoesntSayTheRestWasReadLive()
+    {
+        var source = new PageSource(() => new DateTimeOffset(Now));
+        source.Show(new Engine.Cache.CacheReadSummary(
+            [new CacheRead(CacheKind.QueryStoreIntervals, CacheSource.Verified, Now.AddHours(-2), Now, CachedThroughUtc: Now.AddHours(-1))]));
+
+        Assert.Contains("Over Time from cache", source.ToolTip, StringComparison.Ordinal);
+        Assert.DoesNotContain("the rest read live", source.ToolTip, StringComparison.Ordinal);
     }
 
     [Fact]

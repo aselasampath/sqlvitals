@@ -135,6 +135,8 @@ public sealed partial class QueryStoreViewModel : PageViewModel
     /// <summary>Reads the settings again, and the tab on screen; the others are read when next opened.</summary>
     protected override async Task LoadAsync(CancellationToken cancel)
     {
+        // A Refresh (a live read) asks for live data: a query's window opened after it reads live too (#259).
+        _readLive = CacheScope.Current is { Live: true };
         NoteDataTo();
         var status = await _repo.GetQueryStoreStatusAsync(cancel);
         _storeStatus = status;
@@ -1086,10 +1088,14 @@ public sealed partial class QueryStoreViewModel : PageViewModel
     }
 
     /// <summary>A window per query, so several can be open side by side; once the settings are read.</summary>
+    /// <remarks>It reads live when the page always shows live data, or its last read was live (Refresh, F5, the chip).</remarks>
     public void OpenQuery(long queryId)
     {
         if (_storeStatus is not { IsSupported: true } status)
             return;
-        _dialogs.ShowQueryStoreQuery(_repo, queryId, _period, status);
+        _dialogs.ShowQueryStoreQuery(_repo, queryId, _period, status, live: _readLive || DataSource.AlwaysLive);
     }
+
+    // Whether the page's last read was live.
+    private bool _readLive;
 }

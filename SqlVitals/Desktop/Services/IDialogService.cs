@@ -49,7 +49,8 @@ public interface IDialogService
     Engine.History.QueryTextStorage? AskQueryTextStorage();
 
     /// <summary>One Query Store query (#111): its text, a metric per interval per plan, and its plans.</summary>
-    void ShowQueryStoreQuery(IWaitStatsRepository repo, long queryId, QueryStorePeriod period, QueryStoreStatus status);
+    /// <param name="live">Read it from the server, bypassing the cache (#259): the page always shows live data, or was just refreshed.</param>
+    void ShowQueryStoreQuery(IWaitStatsRepository repo, long queryId, QueryStorePeriod period, QueryStoreStatus status, bool live = false);
 }
 
 /// <summary>What <see cref="IDialogService.AskToSave"/> was answered.</summary>

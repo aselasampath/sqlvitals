@@ -111,31 +111,28 @@ public sealed class ResultCache(ResultCacheStore store, Func<CacheSettings> sett
 
     /// <summary>
     /// A result made of a cached part and a live one (#259: Query Store's closed intervals and the
-    /// rest). <paramref name="read"/> is given the cached entry (null when there is none, the read is
-    /// live, or it is past its kind's maximum age), checks it, reads what it lacks, and says where
-    /// the result came from and what to keep. A permission failure drops the connection's entries of
-    /// the kind, as <see cref="ReadAsync{T}"/> does.
+    /// rest). <paramref name="read"/> is given the cached entry (null when there is none, or it is
+    /// past its kind's maximum age) and whether the read is live, checks the entry, reads what it
+    /// lacks, and says where the result came from and what to keep. A live read (Refresh) reads
+    /// everything from the server, and is given the entry only to merge what it read into it. A
+    /// permission failure drops the connection's entries of the kind, as <see cref="ReadAsync{T}"/> does.
     /// </summary>
     /// <remarks>Ask <see cref="CacheSettings.Allows"/> first: this reads the cache whatever the settings.</remarks>
-    public async Task<T> ReadMergedAsync<TPart, T>(CacheKey key, Func<CacheEntry<TPart>?, CancellationToken, Task<MergedRead<TPart, T>>> read,
+    public async Task<T> ReadMergedAsync<TPart, T>(CacheKey key, Func<CacheEntry<TPart>?, bool, CancellationToken, Task<MergedRead<TPart, T>>> read,
                                                    CancellationToken cancellationToken)
     {
         var scope = CacheScope.Current;
-        CacheEntry<TPart>? entry = null;
-        if (scope is not { Live: true })
+        var entry = await Task.Run(() => store.Get<TPart>(key), CancellationToken.None);
+        if (entry is not null && settings().MaxAge(key.Kind) is { } age && _time.GetUtcNow().UtcDateTime - entry.AsOfUtc > age)
         {
-            entry = await Task.Run(() => store.Get<TPart>(key), CancellationToken.None);
-            if (entry is not null && settings().MaxAge(key.Kind) is { } age && _time.GetUtcNow().UtcDateTime - entry.AsOfUtc > age)
-            {
-                await Task.Run(() => store.Delete(key), CancellationToken.None);
-                entry = null;
-            }
+            await Task.Run(() => store.Delete(key), CancellationToken.None);
+            entry = null;
         }
 
         MergedRead<TPart, T> result;
         try
         {
-            result = await read(entry, cancellationToken);
+            result = await read(entry, scope is { Live: true }, cancellationToken);
         }
         catch (WaitStatsException ex) when (ex.Failure.IsPermission)
         {
@@ -157,7 +154,8 @@ public sealed class ResultCache(ResultCacheStore store, Func<CacheSettings> sett
 
         scope?.Record(result.Source == CacheSource.Live || entry is null
             ? new CacheRead(key.Kind, CacheSource.Live, now)
-            : new CacheRead(key.Kind, result.Source, entry.AsOfUtc, now, CachedThroughUtc: result.CachedThroughUtc));
+            : new CacheRead(key.Kind, result.Source, entry.AsOfUtc, now,
+                            CachedThroughUtc: result.Source == CacheSource.Partly ? result.CachedThroughUtc : null));
         return result.Value;
     }
 
