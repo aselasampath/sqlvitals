@@ -76,6 +76,19 @@ public sealed record ServerIdentity(string Version, DateTime? StartedAt)
 }
 
 /// <summary>
+/// What says the connection's database was replaced (#258), the fragmentation cache's validator: a
+/// restore gives it a new <paramref name="CreatedAt"/>, a restart changes nothing here.
+/// </summary>
+/// <param name="DatabaseId">DB_ID(): another database behind the same connection (a new default database) differs.</param>
+/// <param name="CreatedAt">sys.databases.create_date, server time: changes when the database is restored.</param>
+public sealed record DatabaseIdentity(int DatabaseId, string Name, DateTime CreatedAt)
+{
+    /// <summary>The three as one string. The cache keeps only its hash, so the name isn't in the file.</summary>
+    public string Validator =>
+        $"{DatabaseId.ToString(CultureInfo.InvariantCulture)}|{Name}|{CreatedAt.ToString("O", CultureInfo.InvariantCulture)}";
+}
+
+/// <summary>
 /// One connection's <see cref="ServerCapabilities"/>, read once and shared by its repositories
 /// (#167). A permission failure forgets them, so a GRANT made meanwhile is seen on the next read.
 /// </summary>

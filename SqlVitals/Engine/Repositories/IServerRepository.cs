@@ -13,6 +13,12 @@ public interface IServerRepository
     /// </summary>
     Task<ServerIdentity> GetServerIdentityAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// What says the connection's database was replaced (#258): its id, name and create date, in
+    /// one cheap query. The cache checks a fragmentation scan against it.
+    /// </summary>
+    Task<DatabaseIdentity> GetDatabaseIdentityAsync(CancellationToken cancellationToken = default);
+
     Task<bool> IsAzureSqlDatabaseAsync(CancellationToken cancellationToken = default);
     Task<bool> SupportsOnlineIndexRebuildAsync(CancellationToken cancellationToken = default);
 

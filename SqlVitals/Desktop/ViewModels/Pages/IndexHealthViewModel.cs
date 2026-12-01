@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SqlVitals.Desktop.Services;
+using SqlVitals.Engine.Cache;
 using SqlVitals.Engine.Models;
 using SqlVitals.Engine.Repositories;
 using SqlVitals.Engine.Scripting;
@@ -19,6 +20,11 @@ namespace SqlVitals.Desktop.ViewModels.Pages;
 /// indexes asked for most, and the unused ones. An unused or fragmented row links to its table on
 /// Table Statistics (#244).
 /// </summary>
+/// <remarks>
+/// Through the cache (#258), every list may come from an earlier read: the chip says so for the
+/// page, and the fragmentation's status says how long ago it was scanned. The fragmentation's own
+/// Refresh always scans the server.
+/// </remarks>
 public sealed partial class IndexHealthViewModel(IIndexRepository repo, IServerRepository server, IDialogService dialogs,
                                                  INavigator navigator, TimeProvider? time = null) : PageViewModel
 {
@@ -264,7 +270,10 @@ public sealed partial class IndexHealthViewModel(IIndexRepository repo, IServerR
     internal const string MinFragField = nameof(MinFragText), MinPagesField = nameof(MinPagesText),
                           ReorganizeField = nameof(ReorganizeText), RebuildField = nameof(RebuildText);
 
-    /// <summary>"12 indexes with ≥ 10% fragmentation and ≥ 1,000 pages · updated 09:41:12", or what's wrong. The loading bar says it is checking (#117).</summary>
+    /// <summary>
+    /// "12 indexes with ≥ 10% fragmentation and ≥ 1,000 pages · updated 09:41:12", "· scanned 3 h
+    /// ago" when the scan came from the cache (#258), or what's wrong. The loading bar says it is checking (#117).
+    /// </summary>
     [ObservableProperty]
     private string _fragmentationStatus = string.Empty;
 
@@ -333,13 +342,14 @@ public sealed partial class IndexHealthViewModel(IIndexRepository repo, IServerR
     private bool CanRefreshFragmentation() => !ReadingFragmentation;
 
     // The page's own read is cancelled when the page is left; a failure is said in the status only.
-    // The loading bar says it is checking, and its Stop stops only this read (#117).
+    // The loading bar says it is checking, and its Stop stops only this read (#117). It scans the
+    // server, bypassing the cache (#258): it is this part's Refresh.
     private async Task ReadFragmentationOnItsOwnAsync(double minFrag, long minPages)
     {
         using var reading = ShowReading("Checking fragmentation", "Fragmentation checked", StopFragmentation);
         try
         {
-            await ReadFragmentationAsync(minFrag, minPages, CancellationToken.None);
+            await ReadFragmentationAsync(minFrag, minPages, CancellationToken.None, live: true);
             reading.Done();
         }
         catch (Exception ex)
@@ -365,25 +375,45 @@ public sealed partial class IndexHealthViewModel(IIndexRepository repo, IServerR
     /// Reads only the fragmentation: the other tabs don't depend on these criteria, so they keep
     /// their rows. Says how it went in the status, and throws what failed for the caller.
     /// </summary>
-    private async Task ReadFragmentationAsync(double minFrag, long minPages, CancellationToken cancel)
+    /// <param name="live">
+    /// Scan the server, bypassing the cache (#258). Within the page's read the page's own choice is
+    /// used whatever this says: Refresh scans, opening the page may not.
+    /// </param>
+    private async Task ReadFragmentationAsync(double minFrag, long minPages, CancellationToken cancel, bool live = false)
     {
         _fragmentationRead?.Cancel();
         using var read = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         _fragmentationRead    = read;
         _fragmentationStopped = false;
         ReadingFragmentation  = true;
+        // The scan has a scope of its own, to say in the status where it came from. The page's read
+        // hears of it too; a read of its own tells the chip afterwards.
+        var page = CacheScope.Current;
         try
         {
-            var rows = (await repo.GetIndexFragmentationAsync(minFrag, minPages, read.Token)).ToList();
+            List<IndexFragmentation> rows;
+            CacheReadSummary used;
+            using (var part = CacheScope.Begin(page?.Live ?? live))
+            {
+                rows = (await repo.GetIndexFragmentationAsync(minFrag, minPages, read.Token)).ToList();
+                used = part.Summary;
+            }
             read.Token.ThrowIfCancellationRequested();
 
             var kept = SelectedFragmentation;
             Fragmentation.Replace(rows);
             SelectedFragmentation = kept is null ? null : rows.FirstOrDefault(f => Key(f) == Key(kept));
-            SetFragmentationStatus(
-                $"{rows.Count:N0} index{(rows.Count == 1 ? "" : "es")} with ≥ {minFrag:0.##}% fragmentation " +
-                $"and ≥ {minPages:N0} pages · updated {_time.GetLocalNow():HH:mm:ss}",
-                isError: false);
+            _fragmentationSummary = $"{rows.Count:N0} index{(rows.Count == 1 ? "" : "es")} with ≥ {minFrag:0.##}% fragmentation " +
+                                    $"and ≥ {minPages:N0} pages";
+            _scannedUtc = used.Reads.FirstOrDefault(r => r.FromCache)?.AsOfUtc;
+            _updated    = _time.GetLocalNow();
+            ShowFragmentationAge();
+
+            if (page is not null)
+                foreach (var r in used.Reads)
+                    page.Record(r);
+            else
+                ShowPartSource(used);
         }
         catch (OperationCanceledException) when (_fragmentationStopped && ReferenceEquals(_fragmentationRead, read))
         {
@@ -408,6 +438,37 @@ public sealed partial class IndexHealthViewModel(IIndexRepository repo, IServerR
     protected override void OnLeaving()
     {
         _fragmentationRead?.Cancel();
+    }
+
+    // What the last scan found, and when: from the cache, when it was scanned (UTC); live, when it was read.
+    private string? _fragmentationSummary;
+    private DateTime? _scannedUtc;
+    private DateTimeOffset _updated;
+    private bool _ageTicks;
+
+    // "… · scanned 3 h ago" for a scan from the cache (#258), its age moving on while the page is
+    // shown; "… · updated 09:41:12" for one read now, as before.
+    private void ShowFragmentationAge()
+    {
+        var when = _scannedUtc is { } scanned
+            ? $"scanned {PageSource.AgeText(_time.GetUtcNow().UtcDateTime - DateTime.SpecifyKind(scanned, DateTimeKind.Utc))}"
+            : $"updated {_updated:HH:mm:ss}";
+        _ageStatus = $"{_fragmentationSummary} · {when}";
+        SetFragmentationStatus(_ageStatus, isError: false);
+        if (_scannedUtc is not null && !_ageTicks)
+        {
+            _ageTicks = true;
+            WhileShownEvery(SourceTick, TickFragmentationAge);
+        }
+    }
+
+    // The age moves on only while the status still says it: a problem or a stop said since stays.
+    private string? _ageStatus;
+
+    private void TickFragmentationAge()
+    {
+        if (_scannedUtc is not null && FragmentationStatus == _ageStatus)
+            ShowFragmentationAge();
     }
 
     private void SetFragmentationStatus(string text, bool isError)

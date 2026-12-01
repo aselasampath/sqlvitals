@@ -220,6 +220,9 @@ public sealed class CachingServerRepositoryTests : IDisposable
                 : Task.FromResult(new ServerIdentity(Version, StartedAt));
         }
 
+        public Task<DatabaseIdentity> GetDatabaseIdentityAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new DatabaseIdentity(5, "Sales", Started));
+
         // As ServerRepository does: through the connection's shared capabilities.
         public Task<ServerCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default) =>
             Shared!.GetAsync(() =>

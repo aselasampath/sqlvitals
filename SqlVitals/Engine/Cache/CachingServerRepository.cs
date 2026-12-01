@@ -1,4 +1,3 @@
-using SqlVitals.Engine.Errors;
 using SqlVitals.Engine.Permissions;
 using SqlVitals.Engine.Repositories;
 
@@ -48,7 +47,7 @@ public sealed class CachingServerRepository : IServerRepository
             return await _inner.GetCapabilitiesAsync(cancellationToken);
 
         // The identity is read at most once per call, whether to check the entry or to keep with a new one.
-        var identity = new IdentityRead(_inner);
+        var identity = new ValidatorRead(async c => (await _inner.GetServerIdentityAsync(c)).Validator);
         var info = await _cache.ReadAsync(_key,
                                           readLive: async c =>
                                           {
@@ -66,36 +65,11 @@ public sealed class CachingServerRepository : IServerRepository
         return _shared.Known ?? read;
     }
 
-    /// <summary>
-    /// The server's identity for one capabilities read. A query error reading it (a timeout, an
-    /// engine without the view) is no validator: the capabilities are read and used as without the
-    /// cache, and not reused. A failure to reach the server is thrown, so it isn't waited for twice.
-    /// </summary>
-    private sealed class IdentityRead(IServerRepository server)
-    {
-        private Task<string?>? _read;
-
-        public Task<string?> ValidatorAsync(CancellationToken cancellationToken) => _read ??= ReadAsync(cancellationToken);
-
-        private async Task<string?> ReadAsync(CancellationToken cancellationToken)
-        {
-            try
-            {
-                return (await server.GetServerIdentityAsync(cancellationToken)).Validator;
-            }
-            catch (WaitStatsException ex) when (!cancellationToken.IsCancellationRequested && !IsConnectionFailure(ex.Failure.Number))
-            {
-                return null;
-            }
-        }
-    }
-
-    // SqlClient's errors for a server it couldn't reach or sign in to: the next query would fail the same way.
-    internal static bool IsConnectionFailure(int number) =>
-        number is -1 or 2 or 53 or 64 or 121 or 233 or 4060 or 10053 or 10054 or 10060 or 10061 or 11001 or 18456 or 40613 or 0;
-
     public Task<ServerIdentity> GetServerIdentityAsync(CancellationToken cancellationToken = default) =>
         _inner.GetServerIdentityAsync(cancellationToken);
+
+    public Task<DatabaseIdentity> GetDatabaseIdentityAsync(CancellationToken cancellationToken = default) =>
+        _inner.GetDatabaseIdentityAsync(cancellationToken);
 
     public async Task<bool> IsAzureSqlDatabaseAsync(CancellationToken cancellationToken = default) =>
         (await GetCapabilitiesAsync(cancellationToken)).IsAzureSqlDatabase;

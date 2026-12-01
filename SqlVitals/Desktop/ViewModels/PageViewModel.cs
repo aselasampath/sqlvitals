@@ -558,6 +558,11 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
     private void ShowSource(CacheReadSummary summary)
     {
         DataSource.Show(summary);
+        TickSource();
+    }
+
+    private void TickSource()
+    {
         if (DataSource.IsVisible && !_sourceTicks)
         {
             _sourceTicks = true;
@@ -565,7 +570,21 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
         }
     }
 
-    private static readonly TimeSpan SourceTick = TimeSpan.FromSeconds(30);
+    /// <summary>
+    /// A part of the page was read on its own, outside the page's read (#258): the chip takes in
+    /// what it used, in place of what the page's last read said of the same kinds. Nothing while
+    /// the page reads: that read reads the part again, and its chip replaces this one.
+    /// </summary>
+    protected void ShowPartSource(CacheReadSummary part)
+    {
+        if (IsBusy)
+            return;
+        DataSource.ShowPart(part);
+        TickSource();
+    }
+
+    /// <summary>How often a page's ages move on: the chip's, and one a page shows beside a part.</summary>
+    protected static readonly TimeSpan SourceTick = TimeSpan.FromSeconds(30);
 
     // The timer runs while the page is shown, has an interval and isn't paused; so does its countdown.
     private void Reschedule()

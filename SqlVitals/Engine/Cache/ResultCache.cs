@@ -32,7 +32,10 @@ public sealed class ResultCache(ResultCacheStore store, Func<CacheSettings> sett
     /// matches; otherwise from the server, and then kept.
     /// </summary>
     /// <param name="readLive">Reads the server: the result, and its validator now.</param>
-    /// <param name="readValidator">Reads only the validator, cheaply; null for a kind kept by age alone.</param>
+    /// <param name="readValidator">
+    /// Reads only the validator, cheaply; null for a kind kept by age alone. When it answers null
+    /// (it couldn't be read), the entry isn't used.
+    /// </param>
     public async Task<T> ReadAsync<T>(CacheKey key, Func<CancellationToken, Task<Fresh<T>>> readLive,
                                       Func<CancellationToken, Task<string?>>? readValidator, CancellationToken cancellationToken)
     {
@@ -57,7 +60,8 @@ public sealed class ResultCache(ResultCacheStore store, Func<CacheSettings> sett
                     scope?.Record(new CacheRead(key.Kind, CacheSource.Cache, entry.AsOfUtc));
                     return entry.Value;
                 }
-                else if (entry.IsValidFor(await readValidator(cancellationToken)))
+                // No validator now (its read failed) proves nothing: not even an entry kept without one.
+                else if (await readValidator(cancellationToken) is { } validator && entry.IsValidFor(validator))
                 {
                     scope?.Record(new CacheRead(key.Kind, CacheSource.Verified, entry.AsOfUtc, _time.GetUtcNow().UtcDateTime));
                     return entry.Value;

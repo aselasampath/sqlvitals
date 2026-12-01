@@ -23,7 +23,11 @@ public class WaitStatsRepository(SqlTarget target, ServerCapabilitiesCache capab
     // Each of these remembers which columns its server has, so one instance per connection.
     private readonly MemoryRepository _memory = new(target, capabilities);
 
-    private readonly IndexRepository _indexes = new(target, capabilities);
+    // Its decorator reads its validators (the server's and the database's identity) with a server
+    // repository of its own: they are never cached, so it needn't be _server's decorator (#258).
+    private readonly IIndexRepository _indexes = decorators?.Index is { } decorateIndexes
+        ? decorateIndexes(new IndexRepository(target, capabilities), new ServerRepository(target, capabilities))
+        : new IndexRepository(target, capabilities);
 
     private readonly ResourceQueryRepository _resourceQueries = new(target, capabilities);
 
@@ -73,6 +77,9 @@ public class WaitStatsRepository(SqlTarget target, ServerCapabilitiesCache capab
 
     public Task<ServerIdentity> GetServerIdentityAsync(CancellationToken cancellationToken = default) =>
         _server.GetServerIdentityAsync(cancellationToken: cancellationToken);
+
+    public Task<DatabaseIdentity> GetDatabaseIdentityAsync(CancellationToken cancellationToken = default) =>
+        _server.GetDatabaseIdentityAsync(cancellationToken: cancellationToken);
 
     public Task<bool> IsAzureSqlDatabaseAsync(CancellationToken cancellationToken = default) => _server.IsAzureSqlDatabaseAsync(cancellationToken: cancellationToken);
 

@@ -21,6 +21,14 @@ public class ServerRepository(SqlTarget target, ServerCapabilitiesCache? capabil
         return new ServerIdentity((string?)row.Version ?? string.Empty, row.StartedAt is DateTime started ? started : null);
     }
 
+    public async Task<DatabaseIdentity> GetDatabaseIdentityAsync(CancellationToken cancellationToken = default)
+    {
+        using var conn = CreateConnection();
+        var row = await QFirst(conn, SqlScripts.Get("Server/DatabaseIdentity"), cancellationToken)
+                  ?? throw new InvalidOperationException("The server didn't list the connection's database.");
+        return new DatabaseIdentity((int)row.DatabaseId, (string)row.Name, (DateTime)row.CreatedAt);
+    }
+
     // Azure SQL Database lacks sys.master_files and other server-scoped DMVs used by TempDB
     // file-level reporting (see GetTempDbPressureAsync).
     public async Task<bool> IsAzureSqlDatabaseAsync(CancellationToken cancellationToken = default) =>

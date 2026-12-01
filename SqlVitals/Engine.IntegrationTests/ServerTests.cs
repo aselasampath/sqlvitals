@@ -38,6 +38,20 @@ public class ServerTests(SqlServerFixture server)
     }
 
     [SqlServerFact]
+    [Covers(nameof(IServerRepository.GetDatabaseIdentityAsync))]
+    public async Task DatabaseIdentity_IsTheConnectionsDatabase_AndItsCreateDate()
+    {
+        // The fragmentation cache's validator (#258): the same until the database is restored.
+        var identity = await _repo.GetDatabaseIdentityAsync();
+
+        Assert.Equal(SqlServerFixture.Database, identity.Name);
+        var expected = await server.DescribeAsync($"SELECT database_id, create_date FROM sys.databases WHERE name = N'{SqlServerFixture.Database}'");
+        Assert.True(identity.DatabaseId > 4, expected);
+        Assert.True(identity.CreatedAt > new DateTime(2017, 1, 1), expected);
+        Assert.Equal(identity, await _repo.GetDatabaseIdentityAsync());
+    }
+
+    [SqlServerFact]
     [Covers(nameof(IWaitsRepository.GetCumulativeWaitsAsync), nameof(IWaitsRepository.GetTopWaitTypesAsync),
             nameof(IWaitsRepository.GetSignalVsResourceAsync))]
     public async Task Waits_SinceTheServerStarted()
