@@ -3,6 +3,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Media;
+using SqlVitals.Desktop.Controls;
 using SqlVitals.Desktop.Services;
 using SqlVitals.Engine.Export;
 
@@ -66,8 +68,8 @@ public static class DataGridExport
         var items    = selected.Count > 0 ? all.Where(selected.Contains).ToList() : all;
 
         var columns = ExportColumns(grid);
-        ClipboardHelper.SetText(DelimitedText.ToTsv(
-            includeHeaders ? Headers(columns) : null, Rows(items, columns)));
+        ClipboardHelper.SetText(WithSourceNote(grid, DelimitedText.ToTsv(
+            includeHeaders ? Headers(columns) : null, Rows(items, columns))));
     }
 
     /// <summary>
@@ -80,7 +82,7 @@ public static class DataGridExport
         try
         {
             var columns = ExportColumns(grid);
-            ClipboardHelper.SetText(DelimitedText.ToTsv(Headers(columns), Rows(DataItems(grid).ToList(), columns)));
+            ClipboardHelper.SetText(WithSourceNote(grid, DelimitedText.ToTsv(Headers(columns), Rows(DataItems(grid).ToList(), columns))));
         }
         catch (Exception ex)
         {
@@ -116,7 +118,7 @@ public static class DataGridExport
         try
         {
             var columns = ExportColumns(grid);
-            var csv = DelimitedText.ToCsv(Headers(columns), Rows(DataItems(grid).ToList(), columns));
+            var csv = WithSourceNote(grid, DelimitedText.ToCsv(Headers(columns), Rows(DataItems(grid).ToList(), columns)));
             File.WriteAllText(path, csv, DelimitedText.CsvEncoding);
         }
         catch (Exception ex)
@@ -124,6 +126,23 @@ public static class DataGridExport
             AppLog.Error($"Export to CSV failed: {path}", ex);
             CompositionRoot.Get<IDialogService>().Warn($"Could not export to CSV:\n{ex.Message}", "Export Failed");
         }
+    }
+
+    /// <summary>
+    /// The rows as copied or exported, after a line saying the data is cached and when it was read
+    /// when the grid's page shows cached data (#257); as they are otherwise.
+    /// </summary>
+    internal static string WithSourceNote(DependencyObject grid, string text) =>
+        SourceNote(grid) is { } note ? note + Environment.NewLine + text : text;
+
+    // The source chip of the page the grid is on: its PageShell, up the visual tree, or the logical
+    // one for a grid not laid out yet.
+    internal static string? SourceNote(DependencyObject grid)
+    {
+        for (var at = grid; at is not null; at = (at is Visual ? VisualTreeHelper.GetParent(at) : null) ?? LogicalTreeHelper.GetParent(at))
+            if (at is PageShell shell)
+                return shell.DataSource?.CopyNote;
+        return null;
     }
 
     private static IEnumerable<object> DataItems(DataGrid grid) =>

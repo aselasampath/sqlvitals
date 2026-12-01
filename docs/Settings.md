@@ -11,6 +11,7 @@ Settings has its own side menu, next to the app's sidebar, with a category per k
 | Servers | [Connections](#connections) (with how many) | Saved servers: how to reach them, their monitoring and alerts, their own thresholds | With the page's **Save** |
 | Monitoring | [Monitoring & history](#monitoring--history) | Start monitoring automatically, command timeout, snapshot interval, retention, how query text is kept, clearing the history or its query text | As you change them |
 | Monitoring | [Health thresholds](#health-thresholds) | The default thresholds: when the health dot turns 🟠 or 🔴, and so what lowers the health score | With **Save** |
+| Monitoring | [Cache](#cache) (from 0.90.0) | Whether slow results are cached, how long they're kept and stay good, query text and plans, the size limit, **Clear cache now**, the pages that always show live data | As you change them |
 | Notifications | [Alerts & chat](#alerts--chat) | How long a breach lasts before it's an alert, Windows notifications, Slack and Teams channels | As you change them (a channel with its own **Save channel**) |
 | Notifications | [Notification area](#notification-area) | Whether minimizing or closing the window keeps SqlVitals running | As you change it |
 | App | [Appearance](#appearance) | Light or dark theme, grid density | As you change it |
@@ -138,6 +139,20 @@ Optional, from 0.74.0 (#172). This is for the [collector service](Collector-Serv
 | **Your servers** | — | Each server, who watches it, and **Hand over** or **Take back**. A server the service can't sign in to (Entra MFA, a SQL login without a saved password) can't be handed over; the button's tooltip says why. |
 | **A collector on another PC** | None | The folder (or file) of another PC's collector [share copy](Collector-Service.md#a-collector-on-another-pc); its servers that match yours are shown from it and aren't collected here. |
 
+## Cache
+
+From 0.90.0 ([#257](https://github.com/aselasampath/sqlvitals/issues/257)). SqlVitals can keep slow, rarely changing results on this PC, encrypted for your Windows user, so pages open fast; a page showing cached data says so beside its title, and clicking that gets live data. Everything about it is on [Cache](Cache.md).
+
+| Setting | Default | Effect |
+|---|---|---|
+| **Cache slow results** | On | Off reads every page live and deletes `cache.db`. |
+| **Keep cached results** | Between sessions, until they expire | *Only while SqlVitals is open* deletes the cache when SqlVitals closes, or when it next starts if it didn't close cleanly. |
+| **Freshness** | Normal | Short, Normal or Long: how old a cached result may get, by kind (server info 7 days, fragmentation 12 hours, sizes and checks 1 hour, index usage 30 minutes on Normal). See [Freshness](Cache.md#freshness). |
+| **Cache query text, plans and statistics values** | On | Off, they're never cached, and those already cached are deleted. Query text otherwise follows *Store query text in history* above; plans are cached only when that is *Full*. |
+| **Size limit** | 200 MB | 50 MB to 2 GB; past it the results used least recently go first. |
+| **Clear cache now** | — | Deletes every cached result (the button shows the size). Pages read the server next time; the activity log records it. |
+| **Pages that always show live data** | None | Each page set to *Always show live data* from its chip's menu, with **Use the cache again**. |
+
 ## Notification area
 
 | Setting | Default | Effect |
@@ -194,6 +209,7 @@ SqlVitals writes errors and warnings to a daily log file. **Open log folder** op
 |---|---|---|
 | Connections, chat channels (with their webhook URLs), command timeout (since 0.54.0 saved on its own), Start monitoring automatically, thresholds, alert samples, muted connections, notification-area choice, history settings, regression criteria, the Backups page's RPO ages, the File I/O page's latency thresholds and reading interval, the Processes page's auto-refresh interval and Start/Stop, its Map or Grid view and Group by login, the page last open, the sidebar's state, when each server's Overview was last opened (from 0.59.0) | `%AppData%\SqlVitals\settings.dat` | Per Windows user, DPAPI-encrypted. Roams with your profile. |
 | Monitoring history and the activity log | `%LocalAppData%\SqlVitals\history.db` | Local, not roaming. See [Monitoring History Database](Monitoring-History-Database.md). |
+| Cached results (from 0.90.0) | `%LocalAppData%\SqlVitals\cache.db` | Local, not roaming; each result DPAPI-encrypted for your user. Deleting it loses nothing. See [Cache](Cache.md). |
 | Logs | `%AppData%\SqlVitals\logs\` | 14-day retention (`Services/FileLog.cs`) |
 | Defaults | `appsettings.json` in the install folder | `QuerySettings:CommandTimeoutSeconds` (30), `QuerySettings:UseNoLock` (true), fallback `ConnectionStrings:SqlServer`, `TraceSettings:SessionName` |
 

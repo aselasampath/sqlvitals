@@ -24,6 +24,20 @@ public class ServerTests(SqlServerFixture server)
     }
 
     [SqlServerFact]
+    [Covers(nameof(IServerRepository.GetServerIdentityAsync))]
+    public async Task Identity_IsTheVersionString_AndWhenTheInstanceStarted()
+    {
+        // The server-info cache's validator (#257): the same until an upgrade or a restart.
+        var identity = await _repo.GetServerIdentityAsync();
+
+        Assert.StartsWith("Microsoft SQL Server", identity.Version, StringComparison.Ordinal);
+        Assert.True(identity.StartedAt is not null, "No tempdb create_date. " +
+                    await server.DescribeAsync("SELECT name, create_date FROM sys.databases WHERE database_id = 2"));
+        Assert.Equal(identity, await _repo.GetServerIdentityAsync());
+        Assert.Equal($"{identity.Version}|{identity.StartedAt:O}", identity.Validator);
+    }
+
+    [SqlServerFact]
     [Covers(nameof(IWaitsRepository.GetCumulativeWaitsAsync), nameof(IWaitsRepository.GetTopWaitTypesAsync),
             nameof(IWaitsRepository.GetSignalVsResourceAsync))]
     public async Task Waits_SinceTheServerStarted()

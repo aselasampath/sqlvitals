@@ -207,6 +207,10 @@ internal sealed class FakeRepository : IWaitStatsRepository
     Task<ServerCapabilities> IServerRepository.GetCapabilitiesAsync(CancellationToken cancellationToken) =>
         GetCapabilitiesAsync is { } answer ? Answered(nameof(GetCapabilitiesAsync), answer(), cancellationToken) : Unanswered<Task<ServerCapabilities>>(nameof(GetCapabilitiesAsync), cancellationToken);
 
+    public Func<Task<ServerIdentity>>? GetServerIdentityAsync { get; set; }
+    Task<ServerIdentity> IServerRepository.GetServerIdentityAsync(CancellationToken cancellationToken) =>
+        GetServerIdentityAsync is { } answer ? Answered(nameof(GetServerIdentityAsync), answer(), cancellationToken) : Unanswered<Task<ServerIdentity>>(nameof(GetServerIdentityAsync), cancellationToken);
+
     public Func<Task<bool>>? IsAzureSqlDatabaseAsync { get; set; }
     Task<bool> IServerRepository.IsAzureSqlDatabaseAsync(CancellationToken cancellationToken) =>
         IsAzureSqlDatabaseAsync is { } answer ? Answered(nameof(IsAzureSqlDatabaseAsync), answer(), cancellationToken) : Unanswered<Task<bool>>(nameof(IsAzureSqlDatabaseAsync), cancellationToken);

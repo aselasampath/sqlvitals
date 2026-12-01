@@ -74,6 +74,7 @@ public static class PageRegistrations
             Ui        = Ui(s),
             Scheduler = s.GetRequiredService<IRefreshScheduler>(),
             Theme     = s.GetRequiredService<IThemeService>(),
+            Cache     = s.GetService<CacheService>(),
         };
 
     // The open connection's history of samples, on pages that chart it.

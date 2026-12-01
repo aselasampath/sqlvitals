@@ -63,6 +63,19 @@ public sealed record ServerCapabilities(int EngineEdition, int MajorVersion, IRe
 }
 
 /// <summary>
+/// What says the server was upgraded or restarted (#257), the server-info cache's validator.
+/// </summary>
+/// <param name="Version">@@VERSION: changes with every update.</param>
+/// <param name="StartedAt">When the instance last started (tempdb's create_date, server time); null on Azure SQL Database.</param>
+public sealed record ServerIdentity(string Version, DateTime? StartedAt)
+{
+    /// <summary>The two as one string. The cache keeps only its hash.</summary>
+    public string Validator => StartedAt is { } started
+        ? $"{Version}|{started.ToString("O", CultureInfo.InvariantCulture)}"
+        : Version;
+}
+
+/// <summary>
 /// One connection's <see cref="ServerCapabilities"/>, read once and shared by its repositories
 /// (#167). A permission failure forgets them, so a GRANT made meanwhile is seen on the next read.
 /// </summary>
@@ -94,11 +107,35 @@ public sealed class ServerCapabilitiesCache
         return task.WaitAsync(cancellationToken);
     }
 
+    /// <summary>The capabilities when they have been read (or <see cref="Seed"/>ed); null until then.</summary>
+    public ServerCapabilities? Known
+    {
+        get
+        {
+            lock (_gate)
+                return _read is { IsCompletedSuccessfully: true } read ? read.Result : null;
+        }
+    }
+
+    /// <summary>
+    /// Holds capabilities read elsewhere, from the cache (#257), so the connection's repositories
+    /// don't ask the server again. Ignored when a read has started or finished.
+    /// </summary>
+    public void Seed(ServerCapabilities capabilities)
+    {
+        lock (_gate)
+            _read ??= Task.FromResult(capabilities);
+    }
+
+    /// <summary>Raised by <see cref="Forget"/>: the cache's copy goes too (#257).</summary>
+    public event Action? Forgotten;
+
     /// <summary>Reads them again next time: the login's permissions may have changed.</summary>
     public void Forget()
     {
         lock (_gate)
             _read = null;
+        Forgotten?.Invoke();
     }
 
     private void Drop(Task<ServerCapabilities> failed)

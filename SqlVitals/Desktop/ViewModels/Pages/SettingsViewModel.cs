@@ -166,6 +166,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             case SettingsCategory.NotificationArea: return new NotificationAreaCategoryViewModel(_context);
             case SettingsCategory.Activity:         return new ActivityCategoryViewModel(_context);
             case SettingsCategory.Collector:        return new CollectorCategoryViewModel(_context);
+            case SettingsCategory.Cache:            return new CacheCategoryViewModel(_context);
             default:
                 var appearance = new AppearanceCategoryViewModel(_context);
                 appearance.ThemeChanged += () => ThemeChanged?.Invoke();

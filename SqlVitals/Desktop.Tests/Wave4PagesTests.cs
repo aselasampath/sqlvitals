@@ -166,9 +166,9 @@ public sealed class Wave4PagesTests : IDisposable
             page.TxtSearch.Text = "batch";
             Assert.Single(page.CounterList.Items);
             page.TxtSearch.Text = "";
-            TemplateRolloutTests.Click(UiThread.Find<Button>(page).Single(b => (string)b.Content == "Select All"));
+            TemplateRolloutTests.Click(UiThread.Find<Button>(page).Single(b => b.Content as string == "Select All"));
             Assert.Equal(3, page.PerfmonChart.Series.Count());
-            TemplateRolloutTests.Click(UiThread.Find<Button>(page).Single(b => (string)b.Content == "Clear All"));
+            TemplateRolloutTests.Click(UiThread.Find<Button>(page).Single(b => b.Content as string == "Clear All"));
             Assert.Empty(page.PerfmonChart.Series);
             Assert.Equal(Visibility.Visible, page.TxtNoData.Visibility);
         });

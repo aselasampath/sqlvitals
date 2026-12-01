@@ -11,6 +11,16 @@ public class ServerRepository(SqlTarget target, ServerCapabilitiesCache? capabil
     public Task<ServerCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default) =>
         CapabilitiesAsync(cancellationToken);
 
+    // ── What says the server changed (#257) ───────────────────────────
+
+    public async Task<ServerIdentity> GetServerIdentityAsync(CancellationToken cancellationToken = default)
+    {
+        using var conn = CreateConnection();
+        var row = await QFirst(conn, SqlScripts.Get("Server/Identity"), cancellationToken)
+                  ?? throw new InvalidOperationException("The server didn't say what version it is.");
+        return new ServerIdentity((string?)row.Version ?? string.Empty, row.StartedAt is DateTime started ? started : null);
+    }
+
     // Azure SQL Database lacks sys.master_files and other server-scoped DMVs used by TempDB
     // file-level reporting (see GetTempDbPressureAsync).
     public async Task<bool> IsAzureSqlDatabaseAsync(CancellationToken cancellationToken = default) =>

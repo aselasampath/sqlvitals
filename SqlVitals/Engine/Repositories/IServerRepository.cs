@@ -7,6 +7,12 @@ public interface IServerRepository
     /// <summary>The server's edition, version and the login's permissions, read once per connection (#167).</summary>
     Task<ServerCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// What says the server was upgraded or restarted (#257): its version string and start time,
+    /// in one cheap query. The cache checks its server info against it.
+    /// </summary>
+    Task<ServerIdentity> GetServerIdentityAsync(CancellationToken cancellationToken = default);
+
     Task<bool> IsAzureSqlDatabaseAsync(CancellationToken cancellationToken = default);
     Task<bool> SupportsOnlineIndexRebuildAsync(CancellationToken cancellationToken = default);
 

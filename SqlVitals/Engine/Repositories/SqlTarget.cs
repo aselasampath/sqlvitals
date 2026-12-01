@@ -40,6 +40,12 @@ public sealed record SqlTarget(string ConnectionString, int CommandTimeoutSecond
     /// </summary>
     public int LockTimeoutMilliseconds { get; init; } = -1;
 
+    /// <summary>
+    /// The saved connection it was built from, which keys its cached results (#257); null for one
+    /// that isn't saved (appsettings.json's), whose results aren't cached.
+    /// </summary>
+    public Guid? ConnectionId { get; init; }
+
     /// <summary>The Extended Events session SP Trace creates and drops on the server.</summary>
     public string TraceSessionName { get; init; } = DefaultTraceSessionName;
 

@@ -5,15 +5,18 @@ namespace SqlVitals.Engine.Repositories;
 /// <summary>
 /// Every area's repository behind one <see cref="IWaitStatsRepository"/> (#47): it holds one of each
 /// for its connection, and hands each call to the area's. It runs no SQL itself. They share one
-/// read of the server's capabilities (#167).
+/// read of the server's capabilities (#167). An area may be wrapped as it is made (#257): the
+/// cache's decorators are, by the app's repository factory.
 /// </summary>
-public class WaitStatsRepository(SqlTarget target, ServerCapabilitiesCache capabilities) : IWaitStatsRepository
+/// <param name="decorators">Wraps areas' repositories; null for none.</param>
+public class WaitStatsRepository(SqlTarget target, ServerCapabilitiesCache capabilities, RepositoryDecorators? decorators = null) : IWaitStatsRepository
 {
     public WaitStatsRepository(SqlTarget target) : this(target, new ServerCapabilitiesCache())
     {
     }
 
-    private readonly ServerRepository _server = new(target, capabilities);
+    private readonly IServerRepository _server =
+        decorators?.Server is { } decorate ? decorate(new ServerRepository(target, capabilities), capabilities) : new ServerRepository(target, capabilities);
 
     private readonly WaitsRepository _waits = new(target, capabilities);
 
@@ -67,6 +70,9 @@ public class WaitStatsRepository(SqlTarget target, ServerCapabilitiesCache capab
     // ── Server (delegated to ServerRepository) ────────────────────────
     public Task<ServerCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default) =>
         _server.GetCapabilitiesAsync(cancellationToken: cancellationToken);
+
+    public Task<ServerIdentity> GetServerIdentityAsync(CancellationToken cancellationToken = default) =>
+        _server.GetServerIdentityAsync(cancellationToken: cancellationToken);
 
     public Task<bool> IsAzureSqlDatabaseAsync(CancellationToken cancellationToken = default) => _server.IsAzureSqlDatabaseAsync(cancellationToken: cancellationToken);
 

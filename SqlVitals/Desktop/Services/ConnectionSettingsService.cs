@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using SqlVitals.Engine.Activity;
 using SqlVitals.Engine.Alerts;
 using SqlVitals.Engine.Backups;
+using SqlVitals.Engine.Cache;
 using SqlVitals.Engine.ChatNotifications;
 using SqlVitals.Engine.Errors;
 using SqlVitals.Engine.FileIo;
@@ -58,6 +59,12 @@ public class ConnectionSettingsService : ISectionFolds
     /// </summary>
     public event Action<IReadOnlyList<ActivityEntry>>? Changed;
 
+    /// <summary>
+    /// Raised after a save that removed a connection, or changed the server or database it reads or
+    /// the login it signs in as (#257): what was cached for it is no longer its.
+    /// </summary>
+    public event Action<Guid>? ConnectionTargetChanged;
+
     // ── Public API ────────────────────────────────────────────────────────────
 
     /// <summary>Loads the saved connections from disk. Returns an empty store when no file exists.</summary>
@@ -88,6 +95,8 @@ public class ConnectionSettingsService : ISectionFolds
     public void Upsert(ConnectionSettings settings, bool? notifications = null) => Update(ActivitySources.Settings, store =>
     {
         var index = store.Connections.FindIndex(c => c.Id == settings.Id);
+        if (index >= 0 && !SameTarget(store.Connections[index], settings))
+            _targetsChanged.Add(settings.Id);
         if (index >= 0)
             store.Connections[index] = settings.Clone();
         else
@@ -111,7 +120,8 @@ public class ConnectionSettingsService : ISectionFolds
     /// <summary>Removes a saved connection. Clears the active connection when it was the one removed.</summary>
     public void Remove(Guid id) => Update(ActivitySources.Settings, store =>
     {
-        store.Connections.RemoveAll(c => c.Id == id);
+        if (store.Connections.RemoveAll(c => c.Id == id) > 0)
+            _targetsChanged.Add(id);
         store.NotificationsMuted.Remove(id);
         foreach (var channel in store.ChatChannels)
             channel.ConnectionIds.Remove(id);
@@ -340,6 +350,32 @@ public class ConnectionSettingsService : ISectionFolds
     public void SetCollectorHistoryPath(string path) =>
         Update(ActivitySources.Settings, store => store.CollectorHistoryPath = path.Trim());
 
+    /// <summary>Saves Settings → Cache (#257). The query text setting is Monitoring &amp; history's, and isn't changed here.</summary>
+    public void SetCacheSettings(CacheSettings settings) => Update(ActivitySources.Settings, store =>
+    {
+        store.CacheEnabled     = settings.Enabled;
+        store.CacheKeep        = settings.Keep;
+        store.CacheFreshness   = settings.Freshness;
+        store.CacheSensitive   = settings.CacheSensitive;
+        store.CacheSizeLimitMb = CacheSettings.NormalizeSizeLimit(settings.SizeLimitMb);
+    });
+
+    /// <summary>
+    /// Turns "Always show live data on this page" on or off for a page (#257), by its tag. Only
+    /// written when it changed. Logged, and listed in Settings → Cache, where it can be turned off.
+    /// </summary>
+    /// <param name="source">Where it was changed: the page's chip, or Settings.</param>
+    public void SetAlwaysLive(string page, bool alwaysLive, string source)
+    {
+        if (Load().AlwaysLivePages.Contains(page) == alwaysLive)
+            return;
+        Update(source, store =>
+        {
+            if (alwaysLive) store.AlwaysLivePages.Add(page);
+            else            store.AlwaysLivePages.Remove(page);
+        });
+    }
+
     /// <summary>Marks a saved connection as the one the dashboard uses; null leaves none active.</summary>
     /// <param name="source">Where the user switched, for the activity log: the selector, or Home (#130).</param>
     public void SetActive(Guid? id, string source = ActivitySources.ConnectionSelector) => Update(source, store =>
@@ -351,14 +387,38 @@ public class ConnectionSettingsService : ISectionFolds
     {
         var store  = Load();
         var before = SettingsActivity.Snapshot(store);
+        _targetsChanged.Clear();
         change(store);
+        var targets = _targetsChanged.ToList();
+        _targetsChanged.Clear();
         Save(store);
 
-        var changes = SettingsDiff.Between(before, SettingsActivity.Snapshot(store), source, DateTime.UtcNow,
-                                           SettingsActivity.Describe(store));
-        if (changes.Count > 0)
-            Changed?.Invoke(changes);
+        try
+        {
+            var changes = SettingsDiff.Between(before, SettingsActivity.Snapshot(store), source, DateTime.UtcNow,
+                                               SettingsActivity.Describe(store));
+            if (changes.Count > 0)
+                Changed?.Invoke(changes);
+        }
+        finally
+        {
+            // Saved: what was cached for a removed or retargeted connection goes, whatever a Changed handler did.
+            foreach (var id in targets)
+                ConnectionTargetChanged?.Invoke(id);
+        }
     }
+
+    // The connections whose server or database the change in progress changed, or that it removed (#257).
+    private readonly HashSet<Guid> _targetsChanged = [];
+
+    // The same server and database, signed in to as the same login: what was cached for one is
+    // still the other's. A new name or password changes nothing that was read.
+    private static bool SameTarget(ConnectionSettings a, ConnectionSettings b) =>
+        string.Equals(a.Server.Trim(), b.Server.Trim(), StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(a.Database.Trim(), b.Database.Trim(), StringComparison.OrdinalIgnoreCase) &&
+        a.Authentication == b.Authentication &&
+        string.Equals(a.UserName.Trim(), b.UserName.Trim(), StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(a.AdditionalParameters.Trim(), b.AdditionalParameters.Trim(), StringComparison.Ordinal);
 
     /// <summary>
     /// Masks passwords, access and bearer tokens and webhook URLs in a message before it is
@@ -434,6 +494,15 @@ public class ConnectionSettingsService : ISectionFolds
                 // keep doing so until their user chooses, which they're asked once.
                 QueryTextStorage        = QueryTextStorages.TryParse(raw.QueryTextStorage, out var storage) ? storage : QueryTextStorage.Full,
                 QueryTextChoiceAsked    = raw.QueryTextChoiceAsked ?? false,
+                // Missing from files written before #257: the defaults, as for a new installation.
+                CacheEnabled            = raw.CacheEnabled ?? true,
+                CacheKeep               = Enum.TryParse<CacheKeep>(raw.CacheKeep, ignoreCase: true, out var keep) && Enum.IsDefined(keep)
+                                              ? keep : CacheKeep.BetweenSessions,
+                CacheFreshness          = Enum.TryParse<CacheFreshness>(raw.CacheFreshness, ignoreCase: true, out var fresh) && Enum.IsDefined(fresh)
+                                              ? fresh : CacheFreshness.Normal,
+                CacheSensitive          = raw.CacheSensitive ?? true,
+                CacheSizeLimitMb        = CacheSettings.NormalizeSizeLimit(raw.CacheSizeLimitMb),
+                AlwaysLivePages         = raw.AlwaysLivePages?.Where(t => !string.IsNullOrWhiteSpace(t)).ToHashSet(StringComparer.Ordinal) ?? [],
             };
 
             var migrated = false;
@@ -640,6 +709,12 @@ public class ConnectionSettingsService : ISectionFolds
             CollectorHistoryPath    = string.IsNullOrWhiteSpace(store.CollectorHistoryPath) ? null : store.CollectorHistoryPath,
             QueryTextStorage        = store.QueryTextStorage.ToString(),
             QueryTextChoiceAsked    = store.QueryTextChoiceAsked,
+            CacheEnabled            = store.CacheEnabled,
+            CacheKeep               = store.CacheKeep.ToString(),
+            CacheFreshness          = store.CacheFreshness.ToString(),
+            CacheSensitive          = store.CacheSensitive,
+            CacheSizeLimitMb        = store.CacheSizeLimitMb,
+            AlwaysLivePages         = store.AlwaysLivePages.Count > 0 ? store.AlwaysLivePages.Order(StringComparer.Ordinal).ToList() : null,
         };
 
         // Written beside it and swapped in, so a crash or full disk mid-write can't leave half a file.
@@ -714,6 +789,14 @@ public class ConnectionSettingsService : ISectionFolds
         // Null in files written before #175, so missing can be told apart (see ReadFile).
         public string? QueryTextStorage          { get; set; }
         public bool?   QueryTextChoiceAsked      { get; set; }
+
+        // Settings → Cache (#257); null in files written before it, so the defaults apply.
+        public bool?   CacheEnabled              { get; set; }
+        public string? CacheKeep                 { get; set; }
+        public string? CacheFreshness            { get; set; }
+        public bool?   CacheSensitive            { get; set; }
+        public int?    CacheSizeLimitMb          { get; set; }
+        public List<string>? AlwaysLivePages     { get; set; }
 
         // Legacy single-connection formats: read on load, never written.
         public string? EncryptedConnection       { get; set; }
@@ -875,6 +958,28 @@ public class ConnectionStore
     /// ask: false only for an installation from before #175, until its user has seen it once.
     /// </summary>
     public bool QueryTextChoiceAsked { get; set; } = true;
+
+    /// <summary>Cache slow results (#257): off, nothing is cached and cache.db is deleted.</summary>
+    public bool CacheEnabled { get; set; } = true;
+
+    /// <summary>Keep cached results between sessions, or only while SqlVitals is open (#257).</summary>
+    public CacheKeep CacheKeep { get; set; } = CacheKeep.BetweenSessions;
+
+    /// <summary>How long cached results stay good (#257): Short, Normal or Long.</summary>
+    public CacheFreshness CacheFreshness { get; set; } = CacheFreshness.Normal;
+
+    /// <summary>Cache query text, plans and statistics values (#257).</summary>
+    public bool CacheSensitive { get; set; } = true;
+
+    /// <summary>The cache's size limit in MB (#257), 50–2000.</summary>
+    public int CacheSizeLimitMb { get; set; } = CacheSettings.DefaultSizeLimitMb;
+
+    /// <summary>The pages, by tag, with "Always show live data on this page" ticked (#257).</summary>
+    public HashSet<string> AlwaysLivePages { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>Settings → Cache as the cache reads them, with the query text setting it follows (#175).</summary>
+    public CacheSettings CacheSettings =>
+        new(CacheEnabled, CacheKeep, CacheFreshness, CacheSensitive, CacheSizeLimitMb, QueryTextStorage);
 
     /// <summary>The key a folded section is saved under: "Backups/verdict".</summary>
     public static string FoldKey(string page, string section) => $"{page}/{section}";

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using SqlVitals.Engine.Cache;
 using SqlVitals.Engine.Repositories;
 
 namespace SqlVitals.Desktop.Services;
@@ -20,8 +21,10 @@ public interface IRepositoryFactory
 /// <summary>
 /// <see cref="IRepositoryFactory"/> on top of appsettings.json, read once when the app starts: the
 /// fallback connection string, the command timeout, READ UNCOMMITTED and SP Trace's session name.
+/// A saved connection's repositories read through the cache (#257) when there is one.
 /// </summary>
-public sealed class RepositoryFactory(IConfiguration appSettings) : IRepositoryFactory
+/// <param name="cache">The app's cache; null builds repositories that read the server only.</param>
+public sealed class RepositoryFactory(IConfiguration appSettings, CacheService? cache = null) : IRepositoryFactory
 {
     private readonly SqlTarget _defaults = new(
         appSettings.GetConnectionString("SqlServer") ?? string.Empty,
@@ -43,9 +46,16 @@ public sealed class RepositoryFactory(IConfiguration appSettings) : IRepositoryF
         {
             ConnectionString      = connection?.ConnectionString is { } saved && !string.IsNullOrWhiteSpace(saved) ? saved : _defaults.ConnectionString,
             CommandTimeoutSeconds = commandTimeoutSeconds > 0 ? commandTimeoutSeconds : _defaults.CommandTimeoutSeconds,
+            ConnectionId          = connection?.Id,
         };
 
-    public IWaitStatsRepository Create(SqlTarget target) => new WaitStatsRepository(target);
+    // The cache's decorators wrap their areas (#257): server info for now. appsettings.json's
+    // connection has no id to key them by, so it reads the server only.
+    public IWaitStatsRepository Create(SqlTarget target) =>
+        cache is not null && target.ConnectionId is { } id
+            ? new WaitStatsRepository(target, new ServerCapabilitiesCache(), new RepositoryDecorators(
+                  Server: (server, shared) => new CachingServerRepository(server, cache.Cache, id, shared)))
+            : new WaitStatsRepository(target);
 
     /// <summary>
     /// Identifies everything a repository is built from, so callers can tell whether an edited

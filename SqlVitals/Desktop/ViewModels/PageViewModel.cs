@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SqlVitals.Desktop.Controls;
 using SqlVitals.Desktop.Services;
+using SqlVitals.Engine.Cache;
 using SqlVitals.Engine.Repositories;
 using SqlVitals.Engine.Verdicts;
 
@@ -79,8 +80,30 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
     private CancellationTokenSource? _stopped;
     private bool _hasRead;
 
-    protected PageViewModel() =>
+    // The cache (#257): whether the page always reads live, and whether the read running is live.
+    private IPageCachePolicy? _cache;
+    private bool _runLive;
+    private bool _sourceTicks;
+    // The last read that finished used the cache; Refresh pressed during a read waits for it, and
+    // reads live once afterwards, shared by every press meanwhile.
+    private bool _lastReadUsedCache;
+    private Task? _liveAfter;
+
+    protected PageViewModel()
+    {
         RefreshCommand = new AsyncRelayCommand(RefreshAsync, () => !IsBusy);
+        DataSource = new PageSource(() => SourceClock.GetUtcNow()) { GetLiveCommand = RefreshCommand };
+        DataSource.AlwaysLiveChanged += OnAlwaysLiveChanged;
+    }
+
+    /// <summary>
+    /// Where what the page shows came from (#257): its source chip in the page's header. Hidden
+    /// until a read uses something that can be cached.
+    /// </summary>
+    public PageSource DataSource { get; }
+
+    /// <summary>The clock the chip's ages are counted on; a test sets its own.</summary>
+    internal TimeProvider SourceClock { get; set; } = TimeProvider.System;
 
     /// <summary>Reads again, as the top bar's Refresh and F5 do. While a read runs, it waits for that one instead.</summary>
     public IAsyncRelayCommand RefreshCommand { get; }
@@ -93,12 +116,33 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
     /// Until then (a page built on its own in a test) nothing is reported and nothing is timed.
     /// </summary>
     /// <param name="lifetime">The page's reads end with it (#167): ended when the page is left.</param>
-    internal void Connect(string tag, IShellStatus shell, IRefreshScheduler scheduler, PageLifetime? lifetime = null)
+    /// <param name="cache">Whether the page always shows live data (#257); null, it never does.</param>
+    /// <param name="connection">The connection's name, for the source chip's tooltip.</param>
+    internal void Connect(string tag, IShellStatus shell, IRefreshScheduler scheduler, PageLifetime? lifetime = null,
+                          IPageCachePolicy? cache = null, string? connection = null)
     {
         Tag        = tag;
         _shell     = shell;
         _scheduler = scheduler;
         _lifetime  = lifetime;
+        _cache     = cache;
+        DataSource.Connection = connection;
+        DataSource.ShowAlwaysLive(cache?.IsAlwaysLive(tag) == true);
+    }
+
+    // "Always show live data on this page" ticked or cleared in the chip's menu: saved, and ticked reads live now.
+    private void OnAlwaysLiveChanged(bool alwaysLive)
+    {
+        try
+        {
+            _cache?.SetAlwaysLive(Tag, alwaysLive);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error($"{Tag}: could not save Always show live data", ex);
+        }
+        if (alwaysLive)
+            _ = RefreshAsync();
     }
 
     /// <summary>
@@ -177,9 +221,34 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
     /// </summary>
     protected virtual void OnShowing() { }
 
-    /// <inheritdoc cref="RefreshCommand"/>
+    /// <summary>
+    /// Reads again, as the top bar's Refresh and F5 do, and the source chip (#257): from the server,
+    /// bypassing the cache and replacing what it holds. While a read runs, it waits for that one
+    /// instead; if that one used the cache, one live read follows, however often it was pressed.
+    /// </summary>
     [ReportsItsErrors]
-    public Task RefreshAsync() => ReadAsync(PageRead.Refresh);
+    public Task RefreshAsync() =>
+        IsBusy && !_runLive && _cache is not null
+            ? _liveAfter ??= LiveIfCachedAfterAsync()
+            : ReadAsync(PageRead.Refresh, live: true);
+
+    // Joins the read in progress as Refresh always has (the loading bar shows it from now on),
+    // then reads the server if what it showed came from the cache.
+    private async Task LiveIfCachedAfterAsync()
+    {
+        try
+        {
+            await ReadAsync(PageRead.Refresh);
+            while (IsBusy)
+                await _reading;
+        }
+        finally
+        {
+            _liveAfter = null;
+        }
+        if (_lastReadUsedCache)
+            await ReadAsync(PageRead.Refresh, live: true);
+    }
 
     /// <summary>
     /// What the page reads changed (a filter, a range): reads again, after the read in progress if
@@ -274,11 +343,11 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
     protected void ReportUpdated() => _shell?.ReportRead(this, PageRead.Timed);
 
     // A read that must see a change made during the one in progress: waits for it, then reads.
-    private async Task ReadAfterAsync(PageRead read)
+    private async Task ReadAfterAsync(PageRead read, bool live = false)
     {
         while (IsBusy)
             await _reading;
-        await ReadAsync(read);
+        await ReadAsync(read, live);
     }
 
     /// <summary>
@@ -365,7 +434,8 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
     }
 
     // One read at a time: asked again while one runs, the caller waits for that one.
-    private Task ReadAsync(PageRead read)
+    // Live reads the server, bypassing the cache (#257): Refresh, F5 and the source chip.
+    private Task ReadAsync(PageRead read, bool live = false)
     {
         if (IsBusy)
         {
@@ -377,7 +447,7 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
             }
             return _reading;
         }
-        var reading = RunAsync(read);
+        var reading = RunAsync(read, live);
         if (!reading.IsCompleted)
             _reading = reading;
         return reading;
@@ -389,7 +459,7 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
             ? NoReading.Instance
             : _shell.ReportReading(this, new ReadingRequest(read, LongestQuery: LongestQuery, Stop: StopReading));
 
-    private async Task RunAsync(PageRead read)
+    private async Task RunAsync(PageRead read, bool live)
     {
         using var run = new CancellationTokenSource();
         _run     = run;
@@ -400,6 +470,17 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
         if (!_hasRead && read != PageRead.Timed)
             LoadState = PageLoadState.Loading;
         ShowCountdown();
+
+        // What the read uses is told to its scope by the caching repositories (#257). A page set
+        // to always show live data never reads the cache; a live read keeps the cached rows on
+        // screen, and the chip says it is getting live data.
+        var alwaysLive = _cache?.IsAlwaysLive(Tag) == true;
+        DataSource.ShowAlwaysLive(alwaysLive);
+        _runLive = live || alwaysLive;
+        _lastReadUsedCache = false;
+        using var scope = CacheScope.Begin(_runLive);
+        if (_runLive)
+            DataSource.BeginLive();
         try
         {
             await LoadAsync(read, run.Token);
@@ -408,6 +489,8 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
                 Status    = null;
                 _hasRead  = true;
                 LoadState = PageLoadState.Ready;
+                _lastReadUsedCache = scope.Summary.OldestCachedUtc is not null;
+                ShowSource(scope.Summary);
                 _barRead.Done();
                 _shell?.ReportRead(this, _runRead);
             }
@@ -415,6 +498,10 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
             {
                 // Stopped, and a part of it that says nothing when cancelled (a tab) returned: stopped all the same.
                 ShowStopped();
+            }
+            else
+            {
+                DataSource.LiveStopped();
             }
         }
         catch (Exception) when (ReferenceEquals(_stopped, run))
@@ -425,15 +512,19 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
         catch (OperationCanceledException) when (run.IsCancellationRequested)
         {
             // Left while reading: nothing on screen is about it any more.
+            DataSource.LiveStopped();
         }
         catch (Exception ex) when (run.IsCancellationRequested)
         {
             // Left, or its connection switched, while a read that couldn't be cancelled failed:
             // logged only, since it describes data no longer on screen.
+            DataSource.LiveStopped();
             AppLog.Error($"{Tag}: a read the page had left failed", ex);
         }
         catch (Exception ex)
         {
+            // Cached rows stay on screen, and the chip says the live read failed (#257).
+            DataSource.LiveFailed();
             Status = ErrorStatus.Format(ex);
             // The verdict says why; Refresh reads again, "Loading…" again meanwhile.
             if (!_hasRead)
@@ -449,6 +540,7 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
                 _run = null;
             if (ReferenceEquals(_stopped, run))
                 _stopped = null;
+            _runLive = false;
             IsBusy = false;
             ShowCountdown();
         }
@@ -457,9 +549,23 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
     // Stop from the loading bar ended the read: a first one has read nothing.
     private void ShowStopped()
     {
+        DataSource.LiveStopped();
         if (!_hasRead)
             LoadState = PageLoadState.Stopped;
     }
+
+    // The chip follows what the read used (#257); once shown, its age moves on with the clock.
+    private void ShowSource(CacheReadSummary summary)
+    {
+        DataSource.Show(summary);
+        if (DataSource.IsVisible && !_sourceTicks)
+        {
+            _sourceTicks = true;
+            WhileShownEvery(SourceTick, DataSource.Tick);
+        }
+    }
+
+    private static readonly TimeSpan SourceTick = TimeSpan.FromSeconds(30);
 
     // The timer runs while the page is shown, has an interval and isn't paused; so does its countdown.
     private void Reschedule()
@@ -500,11 +606,12 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
     [RelayCommand(AllowConcurrentExecutions = true)]
     private Task Act(VerdictAction action) => OnActionAsync(action);
 
-    /// <summary>Puts the verdict, and what its actions do, on the page's shell.</summary>
+    /// <summary>Puts the verdict, and what its actions do, on the page's shell, with the source chip (#257).</summary>
     public void Attach(PageShell shell)
     {
         shell.SetBinding(PageShell.VerdictProperty, new Binding(nameof(Verdict)) { Source = this });
         shell.VerdictCommand = ActCommand;
+        shell.DataSource = DataSource;
     }
 
     /// <summary>One of the verdict's actions was pressed: one that opens another page (<see cref="INavigator"/>).</summary>

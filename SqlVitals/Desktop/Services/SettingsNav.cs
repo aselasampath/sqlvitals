@@ -11,6 +11,9 @@ public enum SettingsCategory
     Appearance,
     Activity,
     Collector,
+
+    /// <summary>The local cache of slow results (#257).</summary>
+    Cache,
 }
 
 /// <summary>A tab of a connection's page in Settings → Connections (#131).</summary>
@@ -110,6 +113,8 @@ public static class SettingsNav
                 "For every connection without its own. They apply when you save."),
             new(SettingsCategory.Collector, "Collector service",
                 "For every connection, on this PC: an optional Windows service that keeps watching when SqlVitals is closed."),
+            new(SettingsCategory.Cache, "Cache",
+                "For every connection, on this PC: slow, rarely changing results kept encrypted, so pages open fast. Changes save as you make them."),
         ]),
         new("Notifications",
         [
@@ -155,6 +160,13 @@ public static class SettingsNav
         ["Grid density"]                          = SettingPlace.In(SettingsCategory.Appearance),
         ["When monitoring starts"]                = SettingPlace.In(SettingsCategory.Collector),
         ["Collector history from another PC"]     = SettingPlace.In(SettingsCategory.Collector),
+        ["Cache slow results"]                    = SettingPlace.In(SettingsCategory.Cache),
+        ["Keep cached results"]                   = SettingPlace.In(SettingsCategory.Cache),
+        ["Cache freshness"]                       = SettingPlace.In(SettingsCategory.Cache),
+        ["Cache query text, plans and statistics values"] = SettingPlace.In(SettingsCategory.Cache),
+        ["Cache size limit"]                      = SettingPlace.In(SettingsCategory.Cache),
+        // Ticked on a page's chip; listed, and turned back off, in Settings → Cache.
+        [SettingsActivity.AlwaysLiveSetting]      = SettingPlace.In(SettingsCategory.Cache),
         // Not in the settings file, so logged by Appearance itself.
         ["Theme"]                                 = SettingPlace.In(SettingsCategory.Appearance),
         // On the pages they apply to, not in Settings.

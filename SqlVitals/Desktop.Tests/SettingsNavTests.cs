@@ -61,7 +61,7 @@ public sealed class SettingsNavTests
     {
         Assert.Equal(["Servers", "Monitoring", "Notifications", "App"], SettingsNav.Groups.Select(g => g.Name));
         Assert.Equal(
-            ["Connections", "Monitoring & history", "Health thresholds", "Collector service", "Alerts & chat", "Notification area",
+            ["Connections", "Monitoring & history", "Health thresholds", "Collector service", "Cache", "Alerts & chat", "Notification area",
              "Appearance", "Activity log & diagnostics"],
             SettingsNav.Categories.Select(c => c.Title));
         Assert.Equal(Enum.GetValues<SettingsCategory>(), SettingsNav.Categories.Select(c => c.Id).Order());

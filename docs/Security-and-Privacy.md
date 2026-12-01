@@ -9,6 +9,7 @@ What SqlVitals stores, where, how it's protected, and what leaves your PC.
 - **Passwords are optional on disk.** Untick *Remember password* and they stay in memory for the session only.
 - **Secrets are scrubbed from everything that leaves the app**: passwords, access and bearer tokens, and webhook URLs are masked in the log files, the activity log, error messages and Export for AI reports. See [Secrets in messages, logs and reports](#secrets-in-messages-logs-and-reports).
 - **History is local and unencrypted.** From 0.77.0 it keeps query text **without literals** by default, or none at all if you choose. See [Query text in the history](#query-text-in-the-history).
+- **Cached results are encrypted** (from 0.90.0) with DPAPI for your Windows user, in their own file, with no server name, login or password in it, and query text cached only as *Store query text in history* allows. See [Cached results](#cached-results).
 - **The activity log never holds a secret.** It records who changed what, but for a password or connection string only that it changed.
 
 ## What is stored, and where
@@ -17,6 +18,7 @@ What SqlVitals stores, where, how it's protected, and what leaves your PC.
 |---|---|---|---|
 | Saved connections and settings | `%AppData%\SqlVitals\settings.dat` | **DPAPI** (current user) | Server, database, auth type, login, password (only if *Remember password*), thresholds, preferences |
 | Monitoring history | `%LocalAppData%\SqlVitals\history.db` | Windows file permissions (your profile) | Metrics, waits, file I/O, and the busiest queries' **text** (up to 4,000 characters per query hash), kept as *Store query text in history* says: **without literals** by default from 0.77.0 |
+| [Cached results](#cached-results) (from 0.90.0) | `%LocalAppData%\SqlVitals\cache.db` | **DPAPI** (current user, SqlVitals' entropy) per result | Server info now (edition, version, the login's permissions); later the slow pages' results. Keyed by each connection's id: **no server name, login, password or connection string** |
 | Activity log | The same `history.db`, table `activity_log` | Windows file permissions | When monitoring started and stopped, app starts and exits, settings and connection changes with their old and new values, **your Windows user name and PC name**; 365-day retention |
 | Diagnostic logs | `%AppData%\SqlVitals\logs\SqlVitals-yyyyMMdd.log` | Windows file permissions | Errors and warnings; **passwords, tokens, webhook URLs and connection strings removed**; 14-day retention |
 | Exported reports / CSVs / scripts | Wherever you save them | Your responsibility | Whatever you exported |
@@ -88,6 +90,17 @@ Every snapshot saves the numbers of the busiest queries (CPU, reads, executions)
 - **Changing the setting doesn't touch what's already saved.** Text read from then on is kept the new way. To remove what's there, press **Clear stored query text…** in the same place: it deletes the text of every query, for every connection, and overwrites the freed space in the file so the text can't be read back out of it. The numbers stay, text is read again as the setting says, and the activity log records the clear. When the [collector service](Collector-Service.md) is installed on this PC, it is asked to clear its own history's text too, within a few seconds (or with `SqlVitals.Collector clear-query-text`).
 - **The collector service** keeps its own setting: the app passes its choice on when it hands a server over and whenever you change it, and `SqlVitals.Collector set --query-text full|without-literals|off` sets it by hand. A service set up before 0.77.0 keeps Full until then.
 - **Not covered:** the pages read query text live from the server and show it in full, and **Export for AI** writes it as the server has it (with secrets masked, below). Read an export before pasting it into an external service. **Clear history** deletes the history but keeps the activity log (with your Windows user and PC names); delete the file itself, with SqlVitals closed, to remove that too.
+
+## Cached results
+
+From 0.90.0 ([#257](https://github.com/aselasampath/sqlvitals/issues/257)) SqlVitals can keep slow, rarely changing results in `%LocalAppData%\SqlVitals\cache.db`, apart from the history. What it holds, and how to turn it off, is on [Cache](Cache.md); here is how it's protected.
+
+- **What is cached:** from 0.90.0 only server info (edition, version, whether it's Azure SQL Database, the login's permissions). Later releases add the slow pages' results, which can include object names, query text, plans and histogram values.
+- **How it's encrypted:** each result is JSON, compressed, then encrypted with DPAPI in **CurrentUser** scope with SqlVitals' own entropy (`SqlVitals.Cache.v1`). Another Windows user, or anyone with a copy of the file, can't read it; one that can't be decrypted is treated as missing and deleted.
+- **What isn't encrypted:** each entry's key columns: the connection's id (a GUID, not its name), the kind (`server-info`), a scope within it such as a database or object name, when it was read and last used, and a SHA-256 **hash** of the value checked before it's used (for server info, the version string and start time).
+- **What another process running as you can read:** everything, as with `settings.dat`: DPAPI decrypts for any program of your account without asking (see [What DPAPI protects](#what-dpapi-protects-and-what-it-doesnt)). Choose *Only while SqlVitals is open* to leave nothing behind when SqlVitals closes, turn **Cache query text, plans and statistics values** off to keep real data out of it, or turn the cache off.
+- **Query text follows the history's setting:** *Full* caches it as read, *Without literals* the stripped text, *Off* none; plans only with *Full*. Making that setting, or the cache's own, stricter deletes the cached entries it no longer allows straight away.
+- **No credentials:** the file never holds a server name, login, password or connection string; a test scans it for them.
 
 ## Histogram keys on Table Statistics
 

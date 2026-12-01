@@ -1,0 +1,147 @@
+<UserControl x:Class="SqlVitals.Desktop.Pages.Settings.CacheCategory"
+             x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:SqlVitals.Desktop.Controls"
+             FontFamily="Segoe UI">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/SqlVitals.Desktop;component/Pages/Settings/SettingsStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="32,24,32,24" MaxWidth="900" HorizontalAlignment="Stretch">
+            <TextBlock Text="Cache" Style="{StaticResource PageTitle}" />
+            <TextBlock x:Name="TxtSubtitle" Text="{Binding Subtitle, Mode=OneTime}" Style="{StaticResource PageSubtitle}" Margin="0,4,0,16" />
+
+            <!-- What is cached -->
+            <Border Style="{StaticResource SettingsCard}">
+                <StackPanel>
+                    <TextBlock Text="Cached results" Style="{StaticResource CardTitle}" Margin="0,0,0,10" />
+                    <Border Style="{StaticResource SettingRow}">
+                        <DockPanel>
+                            <!-- Shows the setting; a click asks the view model, which puts it back if it couldn't save. -->
+                            <CheckBox x:Name="ChkCacheEnabled" DockPanel.Dock="Right" Style="{StaticResource Switch}"
+                                      AutomationProperties.Name="Cache slow results"
+                                      IsChecked="{Binding Enabled, Mode=OneWay}"
+                                      Command="{Binding ToggleEnabledCommand}" />
+                            <StackPanel>
+                                <TextBlock Text="Cache slow results" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowHelp}"
+                                           Text="Keep slow, rarely changing results on this PC, encrypted for your Windows user, so pages open fast. A page showing cached data says so beside its title, with how old it is; click that to get live data. Live pages (Live charts, Waits, Processes, SP Trace and the like) are never cached. Off: every page reads the server, and the cache file is deleted." />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource SettingRow}" IsEnabled="{Binding Enabled}">
+                        <DockPanel>
+                            <ComboBox x:Name="CmbKeep" DockPanel.Dock="Right" Width="260" VerticalAlignment="Center"
+                                      AutomationProperties.Name="Keep cached results"
+                                      ItemsSource="{Binding KeepChoices}" DisplayMemberPath="Text"
+                                      SelectedValuePath="Value" SelectedValue="{Binding Keep}" />
+                            <StackPanel>
+                                <TextBlock Text="Keep cached results" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowHelp}"
+                                           Text="Between sessions saves the most time: the slow scans don't run again when SqlVitals next starts. Only while SqlVitals is open deletes the cache when it closes (or when it next starts, if it didn't close cleanly), for a shared PC or a strict policy." />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource SettingRow}" IsEnabled="{Binding Enabled}">
+                        <DockPanel>
+                            <ComboBox x:Name="CmbFreshness" DockPanel.Dock="Right" Width="160" VerticalAlignment="Center"
+                                      AutomationProperties.Name="Freshness"
+                                      ItemsSource="{Binding FreshnessChoices}" DisplayMemberPath="Text"
+                                      SelectedValuePath="Value" SelectedValue="{Binding Freshness}" />
+                            <StackPanel>
+                                <TextBlock Text="Freshness" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowHelp}"
+                                           Text="How old a cached result may get before the server is read again. Where SQL Server gives a cheap sign that something changed (a restart, an upgrade), that is checked first." />
+                                <TextBlock x:Name="TxtFreshness" Style="{StaticResource RowHelp}" Margin="0,6,24,0" Text="{Binding FreshnessText}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource SettingRow}" IsEnabled="{Binding Enabled}">
+                        <DockPanel>
+                            <CheckBox x:Name="ChkCacheSensitive" DockPanel.Dock="Right" Style="{StaticResource Switch}"
+                                      AutomationProperties.Name="Cache query text, plans and statistics values"
+                                      IsChecked="{Binding CacheSensitive, Mode=OneWay}"
+                                      Command="{Binding ToggleCacheSensitiveCommand}" />
+                            <StackPanel>
+                                <TextBlock Text="Cache query text, plans and statistics values" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowHelp}"
+                                           Text="Query text, plan XML and statistics histograms hold real data from your databases. Off, they are never cached, and any already cached are deleted." />
+                                <TextBlock x:Name="TxtQueryText" Style="{StaticResource RowHelp}" Margin="0,6,24,0" Text="{Binding QueryTextText}" />
+                                <Button x:Name="BtnOpenMonitoring" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                        Padding="10,4" Command="{Binding OpenMonitoringCommand}" Content="Open Monitoring &amp; history" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource SettingRow}" IsEnabled="{Binding Enabled}">
+                        <DockPanel>
+                            <ComboBox x:Name="CmbSizeLimit" DockPanel.Dock="Right" Width="160" VerticalAlignment="Center"
+                                      AutomationProperties.Name="Size limit"
+                                      ItemsSource="{Binding SizeLimitChoices}" DisplayMemberPath="Text"
+                                      SelectedValuePath="Value" SelectedValue="{Binding SizeLimitMb}" />
+                            <StackPanel>
+                                <TextBlock Text="Size limit" Style="{StaticResource RowLabel}" />
+                                <TextBlock Style="{StaticResource RowHelp}"
+                                           Text="Past it, the results used least recently are deleted first." />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <controls:StatusText x:Name="TxtStatus" Style="{StaticResource Status}" Line="{Binding Status}" />
+                </StackPanel>
+            </Border>
+
+            <!-- Pages that always show live data -->
+            <Border Style="{StaticResource SettingsCard}">
+                <StackPanel>
+                    <TextBlock Text="Pages that always show live data" Style="{StaticResource CardTitle}" Margin="0,0,0,6" />
+                    <TextBlock Style="{StaticResource CardText}"
+                               Text="Ticked in the menu of a page's Cached chip, beside its title: the page reads the server every time." />
+                    <TextBlock x:Name="TxtNoAlwaysLive" Style="{StaticResource RowHelp}" Margin="0,10,0,0" Text="No page. Every cached page uses the cache."
+                               Visibility="{Binding HasAlwaysLivePages, Converter={StaticResource Shown}, ConverterParameter=Not}" />
+                    <ItemsControl x:Name="AlwaysLiveList" ItemsSource="{Binding AlwaysLivePages}" Margin="0,8,0,0" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource SettingRow}">
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Padding="10,4"
+                                                Content="Use the cache again"
+                                                AutomationProperties.Name="{Binding Name, StringFormat='Use the cache again on {0}'}"
+                                                Command="{Binding DataContext.UseCacheAgainCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding}" />
+                                        <TextBlock Text="{Binding Name}" Style="{StaticResource RowLabel}" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- The file -->
+            <Border Style="{StaticResource SettingsCard}">
+                <StackPanel>
+                    <DockPanel>
+                        <Button x:Name="BtnClearCache" DockPanel.Dock="Right" VerticalAlignment="Center"
+                                Style="{StaticResource SecondaryButton}"
+                                Command="{Binding ClearNowCommand}" Content="{Binding ClearText}" />
+                        <StackPanel>
+                            <TextBlock Text="Clear cache now" Style="{StaticResource RowLabel}" />
+                            <TextBlock Style="{StaticResource RowHelp}"
+                                       Text="Delete every cached result, for every connection. Nothing is lost: pages read the server the next time they open. The activity log records it." />
+                        </StackPanel>
+                    </DockPanel>
+                    <controls:StatusText x:Name="TxtClearStatus" Style="{StaticResource Status}" Line="{Binding ClearStatus}" />
+                    <TextBlock x:Name="TxtSize" Text="{Binding Size}" Style="{StaticResource RowLabel}" FontWeight="Normal" FontSize="12" Margin="0,12,0,0" />
+                    <TextBlock x:Name="TxtPath" Text="{Binding CachePath, Mode=OneWay}" Style="{StaticResource RowHelp}" />
+                    <TextBlock Style="{StaticResource RowHelp}" Margin="0,6,24,0"
+                               Text="Encrypted with Windows DPAPI for your Windows user on this PC, apart from the monitoring history. It holds no server name, login or password: results are kept under each connection's id. Another program running as you could still ask Windows to decrypt it." />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

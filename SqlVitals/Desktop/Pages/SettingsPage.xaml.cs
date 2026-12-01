@@ -86,6 +86,7 @@ public partial class SettingsPage : Page, IPageContext
         NotificationAreaCategoryViewModel tray     => new NotificationAreaCategory(tray),
         ActivityCategoryViewModel activity         => new ActivityCategory(activity),
         CollectorCategoryViewModel collector       => new CollectorCategory(collector),
+        CacheCategoryViewModel cache               => new CacheCategory(cache),
         AppearanceCategoryViewModel appearance     => new AppearanceCategory(appearance),
         _ => throw new ArgumentOutOfRangeException(nameof(model), model.GetType().Name, "No view for this category."),
     };

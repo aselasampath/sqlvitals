@@ -1,0 +1,89 @@
+# Cache
+
+SqlVitals can keep slow, rarely changing results on your PC, encrypted, so pages open fast and your servers aren't asked the same thing twice. A page showing cached data always says so, with how old it is, and live data is always one click away.
+
+> **Where:** ⚙️ Settings → **Cache** (Monitoring group), and the chip beside a page's title · **Since:** 0.90.0 ([#257](https://github.com/aselasampath/sqlvitals/issues/257), part of [#256](https://github.com/aselasampath/sqlvitals/issues/256))
+
+## What is cached
+
+From 0.90.0, **server info**: each server's edition, version, whether it is Azure SQL Database, and the permissions SqlVitals' login holds there. SqlVitals reads these when it first connects to a server, to choose which queries it can run. With the cache, the next session reuses them after one cheap check: the server's version string (`@@VERSION`) and when it last started (tempdb's `create_date`). If either changed, an upgrade or a restart, they are read again.
+
+Later releases add the slow pages: Index Health and Stale Stats, Query Store's closed intervals with query text and plans, Table Statistics' sizes and histograms, Config Checks and the Security Audit (see [#256](https://github.com/aselasampath/sqlvitals/issues/256)).
+
+**Never cached:** live pages (Live charts, Waits, Processes, blocking, SP Trace, open transactions, TempDB, Alerts) and the [permission check](Connections.md#check-permissions), which always asks the server.
+
+## Cached or live: the chip beside a page's title
+
+A page that shows data that can be cached has a chip beside its title:
+
+| Chip | When |
+|---|---|
+| 🕓 **Cached · 2 h ago** (accent outline) | Everything shown came from the cache |
+| 🕓 **Cached · verified 1 min ago** | From the cache, after a live check that it hasn't changed (a histogram whose `last_updated` is the same) |
+| 🕓 **Partly cached** | Merged from the cache and the server (Query Store's closed intervals and the current one) |
+| ⟳ **Getting live data…** | A live read is running; the cached rows stay on screen meanwhile |
+| ✓ **Live · just now** | Read from the server on this load |
+| ⚠ **Live read failed · showing cached from 2 h ago** | The live read failed (server down, timeout, permission): the cached rows stayed, and the error is shown as usual |
+
+- **Hover** for the exact time it was read (your local time and UTC), the connection, and what came from the cache, such as *Intervals before 10:00 from cache, after that live*.
+- **Click the chip, press Refresh or F5** to read the server, bypassing the cache. The cached rows stay on screen with the [loading bar](Working-with-Grids.md#loading-or-empty) until the live data arrives, so the page never goes blank, and your filters, sort and selection are kept. The live result replaces what was cached.
+- **▾ beside the chip** opens its menu: **Get live data**, and **Always show live data on this page**, which turns the cache off for that page only. It's saved, and listed in Settings → Cache, where **Use the cache again** turns it back on.
+- The age moves on while the page is open. A screen reader hears the chip as, for example, *Data source: Cached, 2 h ago. Press to get live data.*
+- **Copy, Copy All, Export to CSV** and the [Export for AI](Export-for-AI.md) report from a page showing cached data start with a line saying so, and when it was read.
+- With **Cache slow results** off there is no chip: everything is live.
+
+## When a cached result is no longer used
+
+1. **Refresh** on its page (or the chip, or F5) reads it again and replaces it.
+2. **It changed on the server**: each kind checks its own sign first, cheaply (server info: the version string and start time).
+3. **It's older than its kind's maximum age** (see [Freshness](#freshness)). An expired result is never shown as if current: the page reads the server, as it would without a cache.
+4. **The connection is deleted, or its server, database or login is changed** (the user name, the sign-in type, or its additional parameters). Renaming it, or a new password, keeps its results.
+5. **A query fails for a missing permission**: that connection's results of that kind are dropped, so a GRANT is seen. A [permission check](Connections.md#check-permissions) drops the connection's server info too.
+6. **The privacy settings get stricter** (see [Privacy](#privacy)): what they no longer allow is deleted straight away.
+7. **A new version of SqlVitals** changes how a kind is stored: the older entries are ignored and deleted.
+8. **The size limit** is reached: the results used least recently go first.
+9. **Clear cache now**, or closing SqlVitals with *Only while SqlVitals is open*.
+
+When SqlVitals starts, expired results are purged in the background.
+
+## Settings
+
+⚙️ Settings → **Cache**, in the Monitoring group. Changes save and apply as you make them, and appear in the [activity log](Settings.md#activity-log).
+
+| Setting | Choices | Default |
+|---|---|---|
+| **Cache slow results** | On / Off. Off reads every page live, stops reading and writing the cache, and deletes `cache.db` | On |
+| **Keep cached results** | *Between sessions, until they expire* / *Only while SqlVitals is open*. The second deletes the cache when SqlVitals closes, or when it next starts if it didn't close cleanly | Between sessions |
+| **Freshness** | Short / Normal / Long (the table below) | Normal |
+| **Cache query text, plans and statistics values** | On / Off | On |
+| **Size limit** | 50 MB to 2 GB | 200 MB |
+| **Clear cache now** | A button showing the cache's size; recorded in the activity log | |
+
+Below them, **Pages that always show live data** lists each page whose chip has *Always show live data on this page* ticked, with **Use the cache again**.
+
+### Freshness
+
+The longest a result stays good, by kind:
+
+| Kind | Short | Normal | Long |
+|---|---|---|---|
+| Server info | 1 d | 7 d | 30 d |
+| Fragmentation scan | 2 h | 12 h | 48 h |
+| Table and index sizes, database lists, config checks, security audit | 15 min | 1 h | 6 h |
+| Index usage, missing indexes, stale statistics | 10 min | 30 min | 2 h |
+
+Results that never change once read (closed Query Store intervals, a query's text or a plan by its id, a histogram for one `last_updated`) have no maximum age. Only the size limit, a clear, or their own check removes them.
+
+Why between sessions by default: most of the time saved comes from the slow scans not running again on the next start. Choose *Only while SqlVitals is open* on a shared PC, or where policy says nothing may be left on disk.
+
+## Privacy
+
+- **Its own file:** `%LocalAppData%\SqlVitals\cache.db` (SQLite), apart from the [monitoring history](Monitoring-History-Database.md). Deleting it loses nothing. The [collector service](Collector-Service.md) never reads or writes it.
+- **Encrypted:** each result is compressed JSON encrypted with Windows **DPAPI** for your Windows user, with SqlVitals' own entropy. Only your Windows account on this PC can read it; a copy taken elsewhere, or read by another user, is useless. As with `settings.dat`, a program running as you could ask Windows to decrypt it: see [What DPAPI protects](Security-and-Privacy.md#what-dpapi-protects-and-what-it-doesnt).
+- **No server name, login, password or connection string** is written. Results are kept under each connection's id; each entry's plain columns are that id, the kind, a scope within it (a database or an object's name), when it was read and last used, and a **hash** of its check.
+- **Query text follows** *Store query text in history* ([Monitoring & history](Settings.md#monitoring--history), from 0.77.0): *Full* caches it as read, *Without literals* caches the stripped text, *Off* caches none. Plans are cached only when it is *Full*. Turning **Cache query text, plans and statistics values** off means query text, plan XML and histogram values are never cached. Making either stricter deletes what is already cached straight away.
+- **A damaged or unreadable `cache.db`** (or one written by a newer SqlVitals, or for another user) is deleted and started again. It never stops SqlVitals starting, and a page simply reads the server.
+
+## Under the hood
+
+For contributors: see [Architecture → Caching](Architecture.md#caching).
