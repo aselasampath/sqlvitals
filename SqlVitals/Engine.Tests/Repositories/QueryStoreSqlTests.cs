@@ -29,6 +29,11 @@ public class QueryStoreSqlTests
         yield return ("Query info", QueryStoreRepository.QueryInfoSql);
         yield return ("Query plans", QueryStoreRepository.QueryPlansSql);
         yield return ("Query intervals 2016", QueryStoreRepository.QueryIntervalsSql(false, false));
+        yield return ("Cache state", QueryStoreRepository.CacheStateSql);
+        yield return ("Interval totals 2016", QueryStoreRepository.IntervalTotalsSql(false, false));
+        yield return ("Query text", QueryStoreRepository.QueryTextSql);
+        yield return ("Plan identity", QueryStoreRepository.PlanIdentitySql);
+        yield return ("Plan", QueryStoreRepository.PlanSql);
     }
 
     private static IEnumerable<(string Name, string Sql)> Every2017Variant()
@@ -44,6 +49,7 @@ public class QueryStoreSqlTests
         yield return ("Wait queries", QueryStoreRepository.WaitQueriesSql);
         yield return ("Forced 2017", QueryStoreRepository.ForcedPlansSql(true));
         yield return ("Query intervals 2017", QueryStoreRepository.QueryIntervalsSql(true, true));
+        yield return ("Interval totals 2017", QueryStoreRepository.IntervalTotalsSql(true, true));
     }
 
     private static IEnumerable<(string Name, string Sql)> Every2022Variant()
@@ -166,6 +172,29 @@ public class QueryStoreSqlTests
         Assert.Contains("SUM(rs.count_executions * (SQUARE(rs.stdev_duration) + SQUARE(rs.avg_duration)))", sql);
         Assert.Contains("HAVING SUM(n) >= @minExecutions", sql);
         Assert.Contains("ORDER BY m_stdev DESC", sql);
+    }
+
+    [Fact]
+    public void The_cache_reads_each_intervals_end_and_the_same_totals_as_over_time()
+    {
+        // #259: an interval is kept once it has ended, and its totals are what Over Time sums per slot.
+        var intervals = QueryStoreRepository.IntervalTotalsSql(true, true);
+        Assert.Contains("i.end_time   AS EndTime", intervals);
+        Assert.Contains("GROUP BY i.start_time, i.end_time", intervals);
+        Assert.Contains(QueryStoreRepository.TotalsSql(true, true), intervals);
+        Assert.Contains("i.end_time   AS EndTime", QueryStoreRepository.QueryIntervalsSql(false, false));
+    }
+
+    [Fact]
+    public void The_cache_state_checks_the_newest_kept_interval_and_identifies_the_query_by_its_text()
+    {
+        var state = QueryStoreRepository.CacheStateSql;
+        Assert.Contains("WHERE i.start_time = @intervalStart", state);
+        Assert.Contains("d.create_date", state);
+        Assert.Contains("o.interval_length_minutes", state);
+        Assert.Contains("qt.statement_sql_handle", state);
+        Assert.Contains("SYSDATETIMEOFFSET()", state);
+        Assert.Contains("p.initial_compile_start_time", QueryStoreRepository.PlanIdentitySql);
     }
 
     [Fact]

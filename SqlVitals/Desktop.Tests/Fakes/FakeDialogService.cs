@@ -71,6 +71,6 @@ internal sealed class FakeDialogService : IDialogService
         Shown.Add($"Plan: {title ?? "(untitled)"}");
     }
 
-    public void ShowQueryStoreQuery(IWaitStatsRepository repo, long queryId, QueryStorePeriod period, QueryStoreStatus status) =>
-        Shown.Add($"Query Store query {queryId}");
+    public void ShowQueryStoreQuery(IWaitStatsRepository repo, long queryId, QueryStorePeriod period, QueryStoreStatus status, bool live = false) =>
+        Shown.Add(live ? $"Query Store query {queryId} (live)" : $"Query Store query {queryId}");
 }

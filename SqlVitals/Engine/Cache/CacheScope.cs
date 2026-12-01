@@ -18,9 +18,17 @@ public enum CacheSource
 
 /// <summary>One result a read used, and where it came from.</summary>
 /// <param name="AsOfUtc">When it was read from the server.</param>
-/// <param name="VerifiedUtc">When its validator was checked, for <see cref="CacheSource.Verified"/>.</param>
+/// <param name="VerifiedUtc">
+/// When its validator was checked, for <see cref="CacheSource.Verified"/> and <see cref="CacheSource.Partly"/>;
+/// for the latter, also when the rest was read live.
+/// </param>
 /// <param name="Note">What came from the cache, when it was only part: "Intervals before 10:00 from cache, after that live".</param>
-public sealed record CacheRead(CacheKind Kind, CacheSource Source, DateTime AsOfUtc, DateTime? VerifiedUtc = null, string? Note = null)
+/// <param name="CachedThroughUtc">
+/// For <see cref="CacheSource.Partly"/> (#259): the cached part covers what started before it,
+/// the rest was read live. Shown in the source chip's tooltip.
+/// </param>
+public sealed record CacheRead(CacheKind Kind, CacheSource Source, DateTime AsOfUtc, DateTime? VerifiedUtc = null, string? Note = null,
+                               DateTime? CachedThroughUtc = null)
 {
     public bool FromCache => Source != CacheSource.Live;
 }
@@ -58,8 +66,15 @@ public sealed record CacheReadSummary(IReadOnlyList<CacheRead> Reads)
     /// <summary>When the cached results were last checked against the server: the earliest check.</summary>
     public DateTime? VerifiedUtc => Reads.Where(r => r.VerifiedUtc is not null).Select(r => r.VerifiedUtc).Min();
 
-    /// <summary>When the newest live result was read; null when none was.</summary>
-    public DateTime? LiveUtc => Reads.Where(r => r.Source == CacheSource.Live).Select(r => (DateTime?)r.AsOfUtc).Max();
+    /// <summary>When the newest live result was read, the live part of a partly cached one too (#259); null when none was.</summary>
+    public DateTime? LiveUtc => Reads
+        .Select(r => r.Source switch
+        {
+            CacheSource.Live   => r.AsOfUtc,
+            CacheSource.Partly => r.VerifiedUtc,
+            _                  => null,
+        })
+        .Max();
 
     public static CacheReadSummary Empty { get; } = new([]);
 

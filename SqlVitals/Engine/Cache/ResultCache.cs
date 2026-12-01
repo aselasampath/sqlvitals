@@ -6,6 +6,18 @@ namespace SqlVitals.Engine.Cache;
 /// <param name="Validator">What tells whether it has changed since (the server's version and start time); null for none.</param>
 public readonly record struct Fresh<T>(T Value, string? Validator);
 
+/// <summary>What a read in parts (<see cref="ResultCache.ReadMergedAsync{TPart, T}"/>) answered (#259).</summary>
+/// <param name="Value">The result: the cached part and the live one, merged.</param>
+/// <param name="Source">
+/// <see cref="CacheSource.Live"/> when nothing cached was used, <see cref="CacheSource.Partly"/>
+/// when the rest was read live, <see cref="CacheSource.Verified"/> when everything was cached.
+/// </param>
+/// <param name="Keep">What to keep in place of the entry; null to leave it as it is.</param>
+/// <param name="Forget">Delete the entry (it no longer holds, and there is nothing to keep).</param>
+/// <param name="CachedThroughUtc">For <see cref="CacheSource.Partly"/>: the cached part covers what started before it.</param>
+public sealed record MergedRead<TPart, T>(T Value, CacheSource Source, Fresh<TPart>? Keep = null, bool Forget = false,
+                                          DateTime? CachedThroughUtc = null);
+
 /// <summary>
 /// Reading through the cache (#257): the caching repositories ask it, and it decides between the
 /// cache and the server, by the settings, the read's <see cref="CacheScope"/>, the entry's
@@ -95,6 +107,56 @@ public sealed class ResultCache(ResultCacheStore store, Func<CacheSettings> sett
                        CancellationToken.None);
         scope?.Record(new CacheRead(key.Kind, CacheSource.Live, asOf));
         return fresh.Value;
+    }
+
+    /// <summary>
+    /// A result made of a cached part and a live one (#259: Query Store's closed intervals and the
+    /// rest). <paramref name="read"/> is given the cached entry (null when there is none, or it is
+    /// past its kind's maximum age) and whether the read is live, checks the entry, reads what it
+    /// lacks, and says where the result came from and what to keep. A live read (Refresh) reads
+    /// everything from the server, and is given the entry only to merge what it read into it. A
+    /// permission failure drops the connection's entries of the kind, as <see cref="ReadAsync{T}"/> does.
+    /// </summary>
+    /// <remarks>Ask <see cref="CacheSettings.Allows"/> first: this reads the cache whatever the settings.</remarks>
+    public async Task<T> ReadMergedAsync<TPart, T>(CacheKey key, Func<CacheEntry<TPart>?, bool, CancellationToken, Task<MergedRead<TPart, T>>> read,
+                                                   CancellationToken cancellationToken)
+    {
+        var scope = CacheScope.Current;
+        var entry = await Task.Run(() => store.Get<TPart>(key), CancellationToken.None);
+        if (entry is not null && settings().MaxAge(key.Kind) is { } age && _time.GetUtcNow().UtcDateTime - entry.AsOfUtc > age)
+        {
+            await Task.Run(() => store.Delete(key), CancellationToken.None);
+            entry = null;
+        }
+
+        MergedRead<TPart, T> result;
+        try
+        {
+            result = await read(entry, scope is { Live: true }, cancellationToken);
+        }
+        catch (WaitStatsException ex) when (ex.Failure.IsPermission)
+        {
+            await Task.Run(() => store.DeleteKind(key.Kind.Name, key.ConnectionId), CancellationToken.None);
+            throw;
+        }
+
+        var now = _time.GetUtcNow().UtcDateTime;
+        if (result.Keep is { } keep)
+        {
+            var limit = settings().SizeLimitBytes;
+            await Task.Run(() => store.Put(key, keep.Value, keep.Validator, now, limit, () => settings().Allows(key.Kind)),
+                           CancellationToken.None);
+        }
+        else if (result.Forget)
+        {
+            await Task.Run(() => store.Delete(key), CancellationToken.None);
+        }
+
+        scope?.Record(result.Source == CacheSource.Live || entry is null
+            ? new CacheRead(key.Kind, CacheSource.Live, now)
+            : new CacheRead(key.Kind, result.Source, entry.AsOfUtc, now,
+                            CachedThroughUtc: result.Source == CacheSource.Partly ? result.CachedThroughUtc : null));
+        return result.Value;
     }
 
     /// <summary>Forgets one result now, for example once the login's permissions may have changed.</summary>

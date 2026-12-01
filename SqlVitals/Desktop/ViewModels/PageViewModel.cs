@@ -491,7 +491,7 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
                 _hasRead  = true;
                 LoadState = PageLoadState.Ready;
                 _lastReadUsedCache = scope.Summary.OldestCachedUtc is not null;
-                ShowSource(scope.Summary);
+                ShowSource(ShownSource ?? scope.Summary);
                 shown = true;
                 _barRead.Done();
                 _shell?.ReportRead(this, _runRead);
@@ -564,6 +564,16 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
     // meanwhile that the read didn't read again, are told to the chip.
     private void KeepPartsRead(bool shown, CacheReadSummary read, bool left)
     {
+        // A part shown on its own while the read ran (#259), and the read showed nothing: the chip
+        // says what is on screen, unless it warns that a live read failed.
+        if (_sourceAgain && !shown && DataSource.State is not (PageSourceState.GettingLive or PageSourceState.LiveReadFailed)
+            && ShownSource is { } again)
+        {
+            DataSource.Show(again);
+            TickSource();
+        }
+        _sourceAgain = false;
+
         var pending = _pendingPart;
         _pendingPart = null;
         if (!shown && !left && ShowsEachPartAsItIsRead)
@@ -616,6 +626,32 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
         DataSource.ShowPart(part);
         TickSource();
     }
+
+    /// <summary>
+    /// What the chip says, for a page that shows one part at a time (#259: Query Store's tabs): what
+    /// the part on screen used, in place of what the page's read used. Null for the read's.
+    /// </summary>
+    protected virtual CacheReadSummary? ShownSource => null;
+
+    /// <summary>
+    /// The part on screen changed, or was read on its own (#259): the chip says <see cref="ShownSource"/>.
+    /// While the page reads, its end does.
+    /// </summary>
+    protected void ShowSourceAgain()
+    {
+        if (IsBusy)
+        {
+            _sourceAgain = true;
+            return;
+        }
+        if (ShownSource is not { } shown)
+            return;
+        DataSource.Show(shown);
+        TickSource();
+    }
+
+    // ShowSourceAgain was asked while the page read: done when the read ends, if it didn't show its own.
+    private bool _sourceAgain;
 
     /// <summary>How often a page's ages move on: the chip's, and one a page shows beside a part.</summary>
     protected static readonly TimeSpan SourceTick = TimeSpan.FromSeconds(30);

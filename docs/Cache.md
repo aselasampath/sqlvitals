@@ -20,7 +20,20 @@ Each is checked first against the connection's **database**: which database it i
 
 So opening Index Health again within 12 hours doesn't scan the database unless an index was created or rebuilt: the Fragmentation tab says *… · scanned 3 h ago*, and its own **↻ Refresh** scans again. What these checks can't see is left to the maximum age and Refresh: fragmentation growing with writes, an index reorganized, usage counts moving on. On Azure SQL Database, which reports no start time, a failover isn't noticed either.
 
-Later releases add Query Store's closed intervals with query text and plans, Table Statistics' sizes and histograms, Config Checks and the Security Audit (see [#256](https://github.com/aselasampath/sqlvitals/issues/256)).
+From 0.92.0 ([#259](https://github.com/aselasampath/sqlvitals/issues/259)), **[Query Store](Query-Performance.md#query-store)'s ended intervals, query text and plans**. Once a Query Store interval has ended, its figures are final, so:
+
+| Result | Kept | Checked against |
+|---|---|---|
+| [Over Time](Query-Performance.md#over-time): the database's totals per interval | The intervals that had ended | One query: the database's `create_date` (a restore), Query Store's interval length and state, and that the newest interval kept is still there (`ALTER DATABASE … SET QUERY_STORE CLEAR` deletes them all) |
+| A query's details: its executions per interval and plan | The intervals that had ended, per query | The same, the query's text (`statement_sql_handle`) and its plans (a plan removed takes its rows with it) |
+| A query's text, by `query_text_id` | As read | Its `statement_sql_handle` |
+| A plan's XML, by `plan_id` | As read | The plan's query, hash and first compile time; a plan Query Store no longer has is removed |
+
+Opening a 7-day report again reads only the intervals that started since the last load (and, for a longer period, those before the oldest kept), and merges them: the chip says **Partly cached**, and its tooltip up to when the intervals came from the cache. **Refresh** reads the whole period again, and what it reads replaces that part of what was kept (a longer period kept before stays). A query's window opened after a Refresh, or while the page is set to *Always show live data*, reads live too. None of these has a maximum age. Query text and plans are kept only when query text is kept in full (see [Privacy](#privacy)).
+
+Read live every time: Query Store's settings and health, Top Queries, High Variation, Waits, Forced Plans and hints, which rank or change too often to merge. Not seen until Refresh: Query Store's own cleanup (size-based, or of stale queries) or `sp_query_store_reset_exec_stats` removing a query's rows from an interval already kept.
+
+Later releases add Table Statistics' sizes and histograms, Config Checks and the Security Audit (see [#256](https://github.com/aselasampath/sqlvitals/issues/256)).
 
 **Never cached:** live pages (Live charts, Waits, Processes, blocking, SP Trace, open transactions, TempDB, Alerts) and the [permission check](Connections.md#check-permissions), which always asks the server.
 
@@ -37,7 +50,7 @@ A page that shows data that can be cached has a chip beside its title:
 | ✓ **Live · just now** | Read from the server on this load |
 | ⚠ **Live read failed · showing cached from 2 h ago** | The live read failed (server down, timeout, permission): the cached rows stayed, and the error is shown as usual |
 
-- **Hover** for the exact time it was read (your local time and UTC), the connection, and what came from the cache, such as *Intervals before 10:00 from cache, after that live*.
+- **Hover** for the exact time it was read (your local time and UTC), the connection, and what came from the cache, such as *Over Time: intervals that started before 01/12/2026 10:00 (08:00 UTC) from the cache, the rest read live*. On a page with tabs (Query Store) the chip is the tab's on screen.
 - **Click the chip, press Refresh or F5** to read the server, bypassing the cache. The cached rows stay on screen with the [loading bar](Working-with-Grids.md#loading-or-empty) until the live data arrives, so the page never goes blank, and your filters, sort and selection are kept. The live result replaces what was cached.
 - **▾ beside the chip** opens its menu: **Get live data**, and **Always show live data on this page**, which turns the cache off for that page only. It's saved, and listed in Settings → Cache, where **Use the cache again** turns it back on.
 - The age moves on while the page is open. A screen reader hears the chip as, for example, *Data source: Cached, 2 h ago. Press to get live data.*
@@ -47,7 +60,7 @@ A page that shows data that can be cached has a chip beside its title:
 ## When a cached result is no longer used
 
 1. **Refresh** on its page (or the chip, or F5) reads it again and replaces it.
-2. **It changed on the server**: each kind checks its own sign first, cheaply (server info: the version string and start time; Index Health and Stale Stats: the database, its `create_date` and its last index change, and see the table above). If the check itself fails, the result is read live and not reused.
+2. **It changed on the server**: each kind checks its own sign first, cheaply (server info: the version string and start time; Index Health and Stale Stats: the database, its `create_date` and its last index change; Query Store: the database's `create_date`, the interval length, and that the newest interval kept is still there; and see the tables above). If the check itself fails, the result is read live and not reused.
 3. **It's older than its kind's maximum age** (see [Freshness](#freshness)). An expired result is never shown as if current: the page reads the server, as it would without a cache.
 4. **The connection is deleted, or its server, database or login is changed** (the user name, the sign-in type, or its additional parameters). Renaming it, or a new password, keeps its results.
 5. **A query fails for a missing permission**: that connection's results of that kind are dropped, so a GRANT is seen. A [permission check](Connections.md#check-permissions) drops the connection's server info too.
@@ -93,7 +106,7 @@ Why between sessions by default: most of the time saved comes from the slow scan
 - **Its own file:** `%LocalAppData%\SqlVitals\cache.db` (SQLite), apart from the [monitoring history](Monitoring-History-Database.md). Deleting it loses nothing. The [collector service](Collector-Service.md) never reads or writes it.
 - **Encrypted:** each result is compressed JSON encrypted with Windows **DPAPI** for your Windows user, with SqlVitals' own entropy. Only your Windows account on this PC can read it; a copy taken elsewhere, or read by another user, is useless. As with `settings.dat`, a program running as you could ask Windows to decrypt it: see [What DPAPI protects](Security-and-Privacy.md#what-dpapi-protects-and-what-it-doesnt).
 - **No server name, login, password or connection string** is written. Results are kept under each connection's id; each entry's plain columns are that id, the kind, a scope within it (a database or an object's name), when it was read and last used, and a **hash** of its check.
-- **Query text follows** *Store query text in history* ([Monitoring & history](Settings.md#monitoring--history), from 0.77.0): *Full* caches it as read, *Without literals* caches the stripped text, *Off* caches none. Plans are cached only when it is *Full*. Turning **Cache query text, plans and statistics values** off means query text, plan XML and histogram values are never cached. Making either stricter deletes what is already cached straight away.
+- **Query text follows** *Store query text in history* ([Monitoring & history](Settings.md#monitoring--history), from 0.77.0). Plans, and Query Store's query text (which the page shows and copies as it is, so a copy without literals couldn't stand in for it), are cached only when it is *Full*; with *Without literals* or *Off* neither is. Turning **Cache query text, plans and statistics values** off means query text, plan XML and histogram values are never cached. Making either stricter deletes what is already cached straight away.
 - **A damaged or unreadable `cache.db`** (or one written by a newer SqlVitals, or for another user) is deleted and started again. It never stops SqlVitals starting, and a page simply reads the server.
 
 ## Under the hood

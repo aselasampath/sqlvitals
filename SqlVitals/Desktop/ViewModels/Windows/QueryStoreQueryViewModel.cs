@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiveChartsCore.Defaults;
 using SqlVitals.Desktop.Services;
+using SqlVitals.Engine.Cache;
 using SqlVitals.Engine.Models;
 using SqlVitals.Engine.QueryStore;
 using SqlVitals.Engine.Repositories;
@@ -24,12 +25,15 @@ public sealed partial class QueryStoreQueryViewModel : ObservableObject
     private readonly IDialogService _dialogs;
     private readonly IClipboard _clipboard;
     private readonly TimeProvider _clock;
+    private readonly bool _live;
 
     private QueryStoreQueryDetails? _details;
 
+    /// <param name="live">Read from the server, bypassing the cache (#259): its page always shows live data, or was just refreshed.</param>
     public QueryStoreQueryViewModel(IWaitStatsRepository repo, long queryId, QueryStorePeriod period, QueryStoreStatus status,
-                                    IDialogService dialogs, IClipboard clipboard, TimeProvider? clock = null)
+                                    IDialogService dialogs, IClipboard clipboard, TimeProvider? clock = null, bool live = false)
     {
+        _live      = live;
         _repo      = repo;
         _queryId   = queryId;
         _period    = period;
@@ -88,9 +92,13 @@ public sealed partial class QueryStoreQueryViewModel : ObservableObject
     public async Task LoadAsync()
     {
         Status = "Loading…";
+        CacheReadSummary used;
         try
         {
+            // Its own scope, to say whether its intervals came partly from the cache (#259).
+            using var scope = CacheScope.Begin(_live);
             _details = await _repo.GetQueryStoreQueryDetailsAsync(_queryId, _period);
+            used = scope.Summary;
         }
         catch (Exception ex)
         {
@@ -112,7 +120,8 @@ public sealed partial class QueryStoreQueryViewModel : ObservableObject
         QueryText  = query.QueryText.Trim();
         Plans      = _details.Summaries.Select(plan => new QueryStorePlanRow(plan, ViewPlanAsync)).ToList();
         var plans = _details.Intervals.Select(i => i.PlanId).Distinct().Count();
-        Status = $"{plans:N0} {(plans == 1 ? "plan" : "plans")} used in {_period.Label.ToLower(CultureInfo.CurrentCulture)} · one point per Query Store interval";
+        Status = $"{plans:N0} {(plans == 1 ? "plan" : "plans")} used in {_period.Label.ToLower(CultureInfo.CurrentCulture)} · one point per Query Store interval" +
+                 CachedNote(used);
         ShowChart();
     }
 
@@ -152,6 +161,12 @@ public sealed partial class QueryStoreQueryViewModel : ObservableObject
                                ConnectionHistory.AxisFormat(toUtc - fromUtc),
                                metric == QueryStoreMetric.Executions ? info.Name : $"Avg {info.NameWithUnit}");
     }
+
+    // " · intervals before 1/12/2026 14:00 from the cache", when they were.
+    internal static string CachedNote(CacheReadSummary used) =>
+        used.Reads.FirstOrDefault(r => r.Kind == CacheKind.QueryStoreQueryIntervals && r.CachedThroughUtc is not null) is { CachedThroughUtc: { } through }
+            ? $" · intervals before {DateTime.SpecifyKind(through, DateTimeKind.Utc).ToLocalTime().ToString("g", CultureInfo.CurrentCulture)} from the cache"
+            : string.Empty;
 
     [RelayCommand(CanExecute = nameof(HasText))]
     private void CopyText() => _clipboard.SetText(_details!.Query!.QueryText);

@@ -186,6 +186,24 @@ public sealed class LifetimeRepository(IWaitStatsRepository inner, Func<Cancella
     public Task<QueryStoreQueryDetails> GetQueryStoreQueryDetailsAsync(long queryId, QueryStore.QueryStorePeriod period, CancellationToken cancellationToken = default)
         => Run(c => inner.GetQueryStoreQueryDetailsAsync(queryId, period, cancellationToken: c), cancellationToken);
 
+    public Task<QueryStoreCacheState> GetQueryStoreCacheStateAsync(long? queryId, DateTime? intervalStartUtc, CancellationToken cancellationToken = default)
+        => Run(c => inner.GetQueryStoreCacheStateAsync(queryId, intervalStartUtc, cancellationToken: c), cancellationToken);
+
+    public Task<QueryStoreRows<QueryStoreIntervalTotals>> GetQueryStoreIntervalTotalsAsync(QueryStore.QueryStorePeriod period, CancellationToken cancellationToken = default)
+        => Run(c => inner.GetQueryStoreIntervalTotalsAsync(period, cancellationToken: c), cancellationToken);
+
+    public Task<string?> GetQueryStoreQueryTextAsync(long queryTextId, CancellationToken cancellationToken = default)
+        => Run(c => inner.GetQueryStoreQueryTextAsync(queryTextId, cancellationToken: c), cancellationToken);
+
+    public Task<IReadOnlyList<QueryStorePlanState>> GetQueryStoreQueryPlansAsync(long queryId, CancellationToken cancellationToken = default)
+        => Run(c => inner.GetQueryStoreQueryPlansAsync(queryId, cancellationToken: c), cancellationToken);
+
+    public Task<IReadOnlyList<QueryStorePlanInterval>> GetQueryStoreQueryIntervalsAsync(long queryId, QueryStore.QueryStorePeriod period, CancellationToken cancellationToken = default)
+        => Run(c => inner.GetQueryStoreQueryIntervalsAsync(queryId, period, cancellationToken: c), cancellationToken);
+
+    public Task<string?> GetQueryStorePlanIdentityAsync(long planId, CancellationToken cancellationToken = default)
+        => Run(c => inner.GetQueryStorePlanIdentityAsync(planId, cancellationToken: c), cancellationToken);
+
     // ── Deadlock history ──────────────────────────────────────────────────
     public Task<Deadlocks.DeadlockHistory> GetDeadlockHistoryAsync(CancellationToken cancellationToken = default)
         => Run(c => inner.GetDeadlockHistoryAsync(cancellationToken: c), cancellationToken);

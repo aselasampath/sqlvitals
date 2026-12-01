@@ -144,7 +144,7 @@ internal sealed class FakeRepository : IWaitStatsRepository
         GetQueryStoreTextsAsync is { } answer ? Answered(nameof(GetQueryStoreTextsAsync), answer(queryIds), cancellationToken) : Unanswered<Task<IReadOnlyDictionary<long, string>>>(nameof(GetQueryStoreTextsAsync), cancellationToken);
 
     public Func<long, Task<string?>>? GetQueryStorePlanAsync { get; set; }
-    Task<string?> IQueryRegressionRepository.GetQueryStorePlanAsync(long planId, CancellationToken cancellationToken) =>
+    Task<string?> IQueryStorePlanReader.GetQueryStorePlanAsync(long planId, CancellationToken cancellationToken) =>
         GetQueryStorePlanAsync is { } answer ? Answered(nameof(GetQueryStorePlanAsync), answer(planId), cancellationToken) : Unanswered<Task<string?>>(nameof(GetQueryStorePlanAsync), cancellationToken);
 
     public Func<string, Task<string?>>? GetCachedPlanForQueryHashAsync { get; set; }
@@ -186,6 +186,30 @@ internal sealed class FakeRepository : IWaitStatsRepository
     public Func<long, QueryStorePeriod, Task<QueryStoreQueryDetails>>? GetQueryStoreQueryDetailsAsync { get; set; }
     Task<QueryStoreQueryDetails> IQueryStoreRepository.GetQueryStoreQueryDetailsAsync(long queryId, QueryStorePeriod period, CancellationToken cancellationToken) =>
         GetQueryStoreQueryDetailsAsync is { } answer ? Answered(nameof(GetQueryStoreQueryDetailsAsync), answer(queryId, period), cancellationToken) : Unanswered<Task<QueryStoreQueryDetails>>(nameof(GetQueryStoreQueryDetailsAsync), cancellationToken);
+
+    public Func<long?, DateTime?, Task<QueryStoreCacheState>>? GetQueryStoreCacheStateAsync { get; set; }
+    Task<QueryStoreCacheState> IQueryStoreRepository.GetQueryStoreCacheStateAsync(long? queryId, DateTime? intervalStartUtc, CancellationToken cancellationToken) =>
+        GetQueryStoreCacheStateAsync is { } answer ? Answered(nameof(GetQueryStoreCacheStateAsync), answer(queryId, intervalStartUtc), cancellationToken) : Unanswered<Task<QueryStoreCacheState>>(nameof(GetQueryStoreCacheStateAsync), cancellationToken);
+
+    public Func<QueryStorePeriod, Task<QueryStoreRows<QueryStoreIntervalTotals>>>? GetQueryStoreIntervalTotalsAsync { get; set; }
+    Task<QueryStoreRows<QueryStoreIntervalTotals>> IQueryStoreRepository.GetQueryStoreIntervalTotalsAsync(QueryStorePeriod period, CancellationToken cancellationToken) =>
+        GetQueryStoreIntervalTotalsAsync is { } answer ? Answered(nameof(GetQueryStoreIntervalTotalsAsync), answer(period), cancellationToken) : Unanswered<Task<QueryStoreRows<QueryStoreIntervalTotals>>>(nameof(GetQueryStoreIntervalTotalsAsync), cancellationToken);
+
+    public Func<long, Task<string?>>? GetQueryStoreQueryTextAsync { get; set; }
+    Task<string?> IQueryStoreRepository.GetQueryStoreQueryTextAsync(long queryTextId, CancellationToken cancellationToken) =>
+        GetQueryStoreQueryTextAsync is { } answer ? Answered(nameof(GetQueryStoreQueryTextAsync), answer(queryTextId), cancellationToken) : Unanswered<Task<string?>>(nameof(GetQueryStoreQueryTextAsync), cancellationToken);
+
+    public Func<long, Task<IReadOnlyList<QueryStorePlanState>>>? GetQueryStoreQueryPlansAsync { get; set; }
+    Task<IReadOnlyList<QueryStorePlanState>> IQueryStoreRepository.GetQueryStoreQueryPlansAsync(long queryId, CancellationToken cancellationToken) =>
+        GetQueryStoreQueryPlansAsync is { } answer ? Answered(nameof(GetQueryStoreQueryPlansAsync), answer(queryId), cancellationToken) : Unanswered<Task<IReadOnlyList<QueryStorePlanState>>>(nameof(GetQueryStoreQueryPlansAsync), cancellationToken);
+
+    public Func<long, QueryStorePeriod, Task<IReadOnlyList<QueryStorePlanInterval>>>? GetQueryStoreQueryIntervalsAsync { get; set; }
+    Task<IReadOnlyList<QueryStorePlanInterval>> IQueryStoreRepository.GetQueryStoreQueryIntervalsAsync(long queryId, QueryStorePeriod period, CancellationToken cancellationToken) =>
+        GetQueryStoreQueryIntervalsAsync is { } answer ? Answered(nameof(GetQueryStoreQueryIntervalsAsync), answer(queryId, period), cancellationToken) : Unanswered<Task<IReadOnlyList<QueryStorePlanInterval>>>(nameof(GetQueryStoreQueryIntervalsAsync), cancellationToken);
+
+    public Func<long, Task<string?>>? GetQueryStorePlanIdentityAsync { get; set; }
+    Task<string?> IQueryStoreRepository.GetQueryStorePlanIdentityAsync(long planId, CancellationToken cancellationToken) =>
+        GetQueryStorePlanIdentityAsync is { } answer ? Answered(nameof(GetQueryStorePlanIdentityAsync), answer(planId), cancellationToken) : Unanswered<Task<string?>>(nameof(GetQueryStorePlanIdentityAsync), cancellationToken);
 
     public Func<int, Task<(IEnumerable<ResourceIntensiveQuery> ByReads, IEnumerable<ResourceIntensiveQuery> ByCpu, IEnumerable<ResourceIntensiveQuery> ByHighestReads)>>? GetResourceIntensiveQueriesAsync { get; set; }
     Task<(IEnumerable<ResourceIntensiveQuery> ByReads, IEnumerable<ResourceIntensiveQuery> ByCpu, IEnumerable<ResourceIntensiveQuery> ByHighestReads)> IResourceQueryRepository.GetResourceIntensiveQueriesAsync(int topN, CancellationToken cancellationToken) =>

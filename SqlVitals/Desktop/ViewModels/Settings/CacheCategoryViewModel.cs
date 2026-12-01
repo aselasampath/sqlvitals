@@ -122,7 +122,7 @@ public sealed partial class CacheCategoryViewModel : SettingsCategoryViewModel
     /// <summary>How query text is kept (#175), which the cache follows: "Without literals".</summary>
     public string QueryTextText => $"Query text is cached as Store query text in history says (Monitoring & history): " +
                                    $"{QueryTextStorages.Describe(_saved.QueryText)} at the moment. " +
-                                   "Plans are cached only when it is Full.";
+                                   "Plans, and Query Store's query text (shown and copied as it is), are cached only when it is Full.";
 
     public IReadOnlyList<Choice<int>> SizeLimitChoices { get; } =
         CacheSettings.SizeLimitChoicesMb.Select(mb => new Choice<int>(mb, mb >= 1000 ? $"{mb / 1000.0:0.#} GB" : $"{mb} MB")).ToList();

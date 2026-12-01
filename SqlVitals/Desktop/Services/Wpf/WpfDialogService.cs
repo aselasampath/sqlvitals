@@ -47,8 +47,8 @@ internal sealed class WpfDialogService(IClipboard clipboard, IFileDialogs files,
         new QueryExecutionPlanWindow(new QueryPlanViewModel(planXml, queryText, title, clipboard, files, this, navigator)) { Owner = OwnerWindow() }.Show();
     }
 
-    public void ShowQueryStoreQuery(IWaitStatsRepository repo, long queryId, QueryStorePeriod period, QueryStoreStatus status) =>
-        new QueryStoreQueryWindow(new QueryStoreQueryViewModel(repo, queryId, period, status, this, clipboard)) { Owner = OwnerWindow() }.Show();
+    public void ShowQueryStoreQuery(IWaitStatsRepository repo, long queryId, QueryStorePeriod period, QueryStoreStatus status, bool live = false) =>
+        new QueryStoreQueryWindow(new QueryStoreQueryViewModel(repo, queryId, period, status, this, clipboard, live: live)) { Owner = OwnerWindow() }.Show();
 
     // A task dialog (WinForms, which the app has for its tray icon): two worded choices and
     // Don't ask again, which a message box can't do.

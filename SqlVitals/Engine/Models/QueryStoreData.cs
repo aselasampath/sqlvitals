@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using SqlVitals.Engine.QueryStore;
 using SqlVitals.Engine.Scripting;
 
@@ -280,13 +281,58 @@ public sealed record QueryStoreQueryInfo(long QueryId, long ObjectId, string? Ob
 }
 
 /// <summary>Query details: one plan's executions in one interval.</summary>
+/// <param name="EndUtc">When the interval ends (#259): once it has, its figures are final and the cache keeps them.</param>
 public sealed record QueryStorePlanInterval(
     DateTime  StartUtc,
     long      PlanId,
     long      Failed,
     QueryStoreTotals Totals,
     DateTime? FirstExecutionUtc,
-    DateTime? LastExecutionUtc);
+    DateTime? LastExecutionUtc,
+    DateTime? EndUtc = null);
+
+/// <summary>
+/// The database's totals in one Query Store interval (#259): what the cache keeps of Over Time, once
+/// the interval has ended, and sums into slots.
+/// </summary>
+public sealed record QueryStoreIntervalTotals(DateTime StartUtc, DateTime EndUtc, QueryStoreTotals Totals);
+
+/// <summary>
+/// What says a cached Query Store result still holds (#259), read in one cheap query before one is
+/// used: the database, Query Store's state and interval length, whether the newest cached interval
+/// is still there, the server's clock, and one query's identity.
+/// </summary>
+/// <param name="CreatedAt">The database's create_date: a restore changes it.</param>
+/// <param name="IntervalFound">Whether the interval asked about is still there; null when none was asked about.</param>
+/// <param name="QueryTextId">The query's text's id; null when none was asked about, or Query Store no longer has the query.</param>
+/// <param name="TextHandle">Its text's statement_sql_handle, which differs for another text: "0x…".</param>
+public sealed record QueryStoreCacheState(
+    int       DatabaseId,
+    DateTime  CreatedAt,
+    string    ActualState,
+    int       IntervalLengthMinutes,
+    DateTime  ServerNowUtc,
+    bool?     IntervalFound,
+    long?     QueryTextId,
+    long      ObjectId,
+    string?   ObjectName,
+    string?   TextHandle)
+{
+    /// <summary>Its data can be read: READ_WRITE or READ_ONLY.</summary>
+    public bool IsReadable => ActualState is "READ_WRITE" or "READ_ONLY";
+
+    /// <summary>What a database's cached intervals are kept with: they hold while it says the same.</summary>
+    public string IntervalsValidator =>
+        string.Create(CultureInfo.InvariantCulture, $"{DatabaseId}|{CreatedAt:O}|{IntervalLengthMinutes}|{IsReadable}");
+
+    /// <summary>What one query's cached intervals are kept with: the database's, and the query's text.</summary>
+    public string QueryValidator(long queryId) =>
+        string.Create(CultureInfo.InvariantCulture, $"{IntervalsValidator}|{queryId}|{QueryTextId}|{TextHandle}");
+
+    /// <summary>What a query text is kept with: the database, and the text's id and handle.</summary>
+    public string TextValidator =>
+        string.Create(CultureInfo.InvariantCulture, $"{DatabaseId}|{CreatedAt:O}|{QueryTextId}|{TextHandle}");
+}
 
 /// <summary>Query details: whether a plan is forced now, and how forcing it went.</summary>
 public sealed record QueryStorePlanState(long PlanId, bool IsForced, long ForceFailures, string? LastForceFailureReason);

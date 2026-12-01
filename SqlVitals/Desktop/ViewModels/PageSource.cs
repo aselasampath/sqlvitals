@@ -179,7 +179,9 @@ public sealed partial class PageSource : ObservableObject
             if (!string.IsNullOrWhiteSpace(Connection))
                 text.AppendLine(CultureInfo.CurrentCulture, $"Connection: {Connection}");
             foreach (var read in _summary.Reads.Where(r => r.FromCache))
-                text.AppendLine(read.Note ?? $"{read.Kind.Title} from cache");
+                text.AppendLine(read.Note ?? (read is { Source: CacheSource.Partly, CachedThroughUtc: { } through }
+                    ? $"{read.Kind.Title}: intervals that started before {When(through)} from the cache, the rest read live."
+                    : $"{read.Kind.Title} from cache"));
             text.Append(State switch
             {
                 PageSourceState.GettingLive    => "Getting live data from the server; the cached rows stay until it arrives.",

@@ -36,6 +36,21 @@ public class QueryStorePeriodAndPlansTests
     }
 
     [Fact]
+    public void A_period_since_a_time_ends_at_the_servers_now()
+    {
+        // #259: what a cached read lacks, after the intervals it keeps.
+        var period = QueryStorePeriod.Since(Now.AddHours(-3));
+        dynamic p = period.SqlParameters;
+
+        Assert.Equal(0, (int)p.minutes);
+        Assert.Equal(new DateTimeOffset(Now.AddHours(-3)), (DateTimeOffset?)p.fromUtc);
+        Assert.Null((DateTimeOffset?)p.toUtc);
+        Assert.Equal((Now.AddHours(-3), Now), period.Resolve(Now));
+        Assert.False(period.IsCustom);
+        Assert.StartsWith("Since ", period.Label, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_custom_period_must_end_after_it_starts_and_start_in_the_past()
     {
         var today = DateTime.Today;

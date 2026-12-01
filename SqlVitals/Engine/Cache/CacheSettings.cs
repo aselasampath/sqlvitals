@@ -61,6 +61,13 @@ public enum CacheSensitivity
     /// <summary>Plan XML, which quotes the query and its parameter values: kept only when query text is kept in full.</summary>
     Plan,
 
+    /// <summary>
+    /// Query text as the server has it, which a page shows and copies as it is (Query Store's
+    /// statement text, #259): kept only when query text is kept in full, as plans are, since text
+    /// without its literals couldn't stand in for it.
+    /// </summary>
+    RawQueryText,
+
     /// <summary>Statistics histogram step values: real column values.</summary>
     StatisticsValues,
 }
@@ -98,10 +105,29 @@ public sealed record CacheKind(string Name, int SchemaVersion, CacheAgeClass Age
     public static CacheKind StaleStatistics { get; } = new("stale-statistics", 1, CacheAgeClass.UsageStats) { Title = "Stale statistics" };
 
     /// <summary>
+    /// Query Store's Over Time (#259): the database's totals per interval, for the intervals that had
+    /// ended. Checked against the database, Query Store's interval length, and whether the newest
+    /// one kept is still there (QUERY_STORE CLEAR deletes them all).
+    /// </summary>
+    public static CacheKind QueryStoreIntervals { get; } = new("query-store-intervals", 1, CacheAgeClass.Immutable) { Title = "Over Time" };
+
+    /// <summary>A Query Store query's executions per interval and plan (#259), for the intervals that had ended; one entry per query.</summary>
+    public static CacheKind QueryStoreQueryIntervals { get; } = new("query-store-query-intervals", 1, CacheAgeClass.Immutable) { Title = "Query intervals" };
+
+    /// <summary>A Query Store query text by its query_text_id (#259), checked against its statement_sql_handle.</summary>
+    public static CacheKind QueryStoreText { get; } =
+        new("query-store-text", 1, CacheAgeClass.Immutable, CacheSensitivity.RawQueryText) { Title = "Query text" };
+
+    /// <summary>A Query Store plan's XML by its plan_id (#259), checked against its query, hash and first compile.</summary>
+    public static CacheKind QueryStorePlan { get; } = new("query-store-plan", 1, CacheAgeClass.Immutable, CacheSensitivity.Plan) { Title = "Plan" };
+
+    /// <summary>
     /// Every kind this version of SqlVitals knows. An entry of any other kind (a newer or older
     /// version's) is deleted at start. The later stories of #256 add theirs.
     /// </summary>
-    public static IReadOnlyList<CacheKind> All { get; } = [ServerInfo, IndexHealth, IndexUsage, IndexFragmentation, StaleStatistics];
+    public static IReadOnlyList<CacheKind> All { get; } =
+        [ServerInfo, IndexHealth, IndexUsage, IndexFragmentation, StaleStatistics,
+         QueryStoreIntervals, QueryStoreQueryIntervals, QueryStoreText, QueryStorePlan];
 
     /// <summary>The kind called <paramref name="name"/>; null when this version doesn't know it.</summary>
     public static CacheKind? Find(string name) => All.FirstOrDefault(k => k.Name == name);
@@ -173,14 +199,14 @@ public sealed record CacheSettings(
 
     /// <summary>
     /// Whether a kind may be cached with these settings: query text as <see cref="QueryText"/>
-    /// says (#175), plans only when it is kept in full, nothing sensitive when
+    /// says (#175), plans and raw query text only when it is kept in full, nothing sensitive when
     /// <see cref="CacheSensitive"/> is off.
     /// </summary>
     public bool Allows(CacheKind kind) => Enabled && kind.Sensitivity switch
     {
         CacheSensitivity.None             => true,
         CacheSensitivity.QueryText        => CacheSensitive && QueryText != QueryTextStorage.Off,
-        CacheSensitivity.Plan             => CacheSensitive && QueryText == QueryTextStorage.Full,
+        CacheSensitivity.Plan or CacheSensitivity.RawQueryText => CacheSensitive && QueryText == QueryTextStorage.Full,
         CacheSensitivity.StatisticsValues => CacheSensitive,
         _                                 => false,
     };
@@ -196,7 +222,7 @@ public sealed record CacheSettings(
         return (kinds ?? CacheKind.All)
             .Where(k => k.Sensitivity != CacheSensitivity.None)
             .Where(k => before.Allows(k) && !Allows(k)
-                        || textStricter && k.Sensitivity is CacheSensitivity.QueryText or CacheSensitivity.Plan)
+                        || textStricter && k.Sensitivity is CacheSensitivity.QueryText or CacheSensitivity.Plan or CacheSensitivity.RawQueryText)
             .ToList();
     }
 
