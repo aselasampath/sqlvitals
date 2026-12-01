@@ -39,7 +39,7 @@ From 0.93.0 ([#260](https://github.com/aselasampath/sqlvitals/issues/260)), **[T
 |---|---|---|
 | The list of databases | Nothing: a database added or taken offline shows after it, or on Refresh | 1 h, then shown while it is read again |
 | A database's tables and their sizes | One query on that database's catalog views: its `create_date` (a restore), how many user tables it has, and the newest table `modify_date` (a table created or altered, an index created or rebuilt) | 1 h, then shown while it is read again |
-| A table's index sizes, reads and writes | The same query for that table: its `modify_date`, its indexes, and when the server started (reads and writes count from then) | 1 h |
+| A table's index sizes, reads and writes | The same query for that table: its `modify_date`, its indexes, and when the server started (reads and writes count from then) | 30 min, as Index Health's usage |
 | A statistic's histogram and density vector | Its header, read live each time: `last_updated`, rows, rows sampled and steps from `sys.dm_db_stats_properties` | Until the statistic is updated |
 
 **Locked stays Locked.** A table under a schema change (`ALTER TABLE`, an offline rebuild, `TRUNCATE`) is read live, so it shows as *Locked*, never as the sizes or histogram kept from before: the check reads which tables are locked now (`sys.dm_tran_locks`), and a statistic's header waits on the lock just as a live read does. A list read while a table was locked, or with a part that couldn't be read, is shown but not kept.

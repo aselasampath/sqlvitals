@@ -144,8 +144,10 @@ public sealed record CacheKind(string Name, int SchemaVersion, CacheAgeClass Age
     /// <summary>
     /// One table's index sizes and usage (#260): checked against the server's start time (usage
     /// resets), the database's create date, and the table and its indexes as the catalog has them.
+    /// Its reads and writes move on with the workload, which nothing checks, so it is kept as long
+    /// as Index Health's usage.
     /// </summary>
-    public static CacheKind TableIndexes { get; } = new("table-indexes", 1, CacheAgeClass.CatalogSnapshot) { Title = "Index sizes and usage" };
+    public static CacheKind TableIndexes { get; } = new("table-indexes", 1, CacheAgeClass.UsageStats) { Title = "Index sizes and usage" };
 
     /// <summary>
     /// One statistic's histogram and density vector (#260), checked against its <c>last_updated</c>,

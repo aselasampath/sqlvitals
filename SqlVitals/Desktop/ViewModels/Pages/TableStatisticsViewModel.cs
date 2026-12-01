@@ -424,6 +424,8 @@ public sealed partial class TableStatisticsViewModel : PageViewModel
         var database = SelectedDatabase ?? ConnectedDatabase ?? "";
         Verdict = TableStatisticsVerdict.From(database, list.Tables, list.Failures);
 
+        // What is still being rated is about the old rows: stopped, and what it hadn't rated is rated again below.
+        _healthRun?.Cancel();
         var largest = list.Tables.Max(t => t.TotalPages) ?? 0;
         var rated = Tables.Where(r => r.Health is not null).ToDictionary(r => r.Table.ObjectId, r => r.Health!);
         var rows = list.Tables.Select(t => new TableSizeRow(t, largest)).ToList();

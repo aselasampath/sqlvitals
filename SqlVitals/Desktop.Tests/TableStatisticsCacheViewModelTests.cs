@@ -176,6 +176,78 @@ public sealed class TableStatisticsCacheViewModelTests : IDisposable
         Assert.Equal(1, _source.BodyReads);
     }
 
+    // ── The page's side, on a page of its own ─────────────────────────────
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AReadStoppedOrFailedAfterShowingAnExpiredList_StillReadsItAgain(bool stopped)
+    {
+        var page = new ExpiredPage(Noon) { SourceClock = _time };
+        page.Connect("Expired", new FakeShellStatus(), new RefreshScheduler(_time, new FakeUiDispatcher()));
+        page.Fails = !stopped;
+
+        var opening = page.OnNavigatedToAsync();
+        if (stopped)
+            page.StopReading();
+        page.Hold.SetResult();
+        await opening;
+        await page.ExpiredRead;
+
+        Assert.Equal(1, page.ExpiredReads);
+        Assert.Equal(PageSourceState.Live, page.DataSource.State);
+    }
+
+    [Fact]
+    public async Task APartReadWhileTheListIsReadAgain_IsntLost_WhenThePageIsLeft()
+    {
+        var page = new ExpiredPage(Noon) { SourceClock = _time };
+        page.Connect("Expired", new FakeShellStatus(), new RefreshScheduler(_time, new FakeUiDispatcher()));
+        page.Hold.SetResult();
+        page.HoldExpired = new TaskCompletionSource();
+        await page.OnNavigatedToAsync();
+        Assert.Equal(PageSourceState.GettingLive, page.DataSource.State);
+
+        page.ShowIndexesFromCache();
+        Assert.Equal(PageSourceState.GettingLive, page.DataSource.State);
+        page.OnNavigatedFrom();
+        await page.ExpiredRead;
+
+        Assert.Equal(PageSourceState.Cached, page.DataSource.State);
+        Assert.Contains("Index sizes and usage from cache", page.DataSource.ToolTip);
+    }
+
+    /// <summary>A page whose read shows an expired table list, then waits, and stops or fails as a test says.</summary>
+    private sealed class ExpiredPage(DateTime now) : PageViewModel
+    {
+        public TaskCompletionSource Hold { get; } = new();
+        public TaskCompletionSource? HoldExpired { get; set; }
+        public bool Fails { get; set; }
+        public int ExpiredReads { get; private set; }
+
+        protected override bool RefreshesExpired => true;
+
+        protected override async Task LoadAsync(CancellationToken cancel)
+        {
+            CacheScope.Current!.Record(new CacheRead(CacheKind.TableSizes, CacheSource.Cache, now.AddHours(-3), Expired: true));
+            await Hold.Task.WaitAsync(cancel);
+            cancel.ThrowIfCancellationRequested();
+            if (Fails)
+                throw new InvalidOperationException("Execution Timeout Expired.");
+        }
+
+        protected override async Task ReadExpiredAsync(IReadOnlyList<CacheKind> expired, CancellationToken cancel)
+        {
+            ExpiredReads++;
+            if (HoldExpired is { } hold)
+                await hold.Task.WaitAsync(cancel);
+            CacheScope.Current!.Record(new CacheRead(CacheKind.TableSizes, CacheSource.Live, now));
+        }
+
+        public void ShowIndexesFromCache() =>
+            ShowPartSource(new CacheReadSummary([new CacheRead(CacheKind.TableIndexes, CacheSource.Cache, now.AddMinutes(-5))]));
+    }
+
     private static async Task Until(Func<bool> condition)
     {
         for (var i = 0; i < 300 && !condition(); i++)

@@ -132,14 +132,33 @@ public sealed class TableStatisticsCacheTests(SqlServerFixture server) : IDispos
     }
 
     [SqlServerTheory]
-    [InlineData("ALTER TABLE sizes.LockedTable ADD Extra int NULL")]
-    [InlineData("TRUNCATE TABLE sizes.LockedTable")]
-    [InlineData("ALTER INDEX ALL ON sizes.LockedTable REBUILD")]
+    [InlineData("ALTER TABLE stats.CacheLocked ADD Extra int NULL")]
+    [InlineData("TRUNCATE TABLE stats.CacheLocked")]
+    [InlineData("ALTER INDEX ALL ON stats.CacheLocked REBUILD")]
     public async Task ALockedTable_StillShowsLocked_WhateverWasKept(string change)
     {
+        // A table of its own, with rows before its index, so its statistics have a histogram to keep.
+        await ExecuteAsync("""
+            DROP TABLE IF EXISTS stats.CacheLocked;
+            CREATE TABLE stats.CacheLocked (Id int NOT NULL CONSTRAINT PK_CacheLocked PRIMARY KEY, V int NOT NULL);
+            INSERT stats.CacheLocked SELECT TOP (100) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)), ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) % 10 FROM sys.all_objects;
+            CREATE INDEX IX_CacheLocked_V ON stats.CacheLocked (V);
+            """);
+        try
+        {
+            await LockedAsync(change);
+        }
+        finally
+        {
+            await ExecuteAsync("DROP TABLE IF EXISTS stats.CacheLocked;");
+        }
+    }
+
+    private async Task LockedAsync(string change)
+    {
         var cache = NewCache();
-        var locked = await ObjectIdAsync("sizes.LockedTable");
-        var statsId = (await _live.GetTableStatisticsAsync(null, locked)).Statistics[0].StatsId;
+        var locked = await ObjectIdAsync("stats.CacheLocked");
+        var statsId = (await _live.GetTableStatisticsAsync(null, locked)).Statistics.Single(s => s.Name == "IX_CacheLocked_V").StatsId;
 
         // Kept while it wasn't locked.
         var kept = await Session(cache).GetStatisticsDetailsAsync(null, locked, statsId);

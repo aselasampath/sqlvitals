@@ -408,7 +408,7 @@ public sealed class CachingTableStatisticsRepositoryTests : IDisposable
         Assert.Equal(TimeSpan.FromHours(1), settings.MaxAge(CacheKind.TableSizes));
         Assert.Equal(TimeSpan.FromDays(7), settings.KeepFor(CacheKind.TableSizes));
         Assert.Equal(TimeSpan.FromDays(1), (settings with { Freshness = CacheFreshness.Short }).KeepFor(CacheKind.TableDatabases));
-        Assert.Equal(TimeSpan.FromHours(1), settings.KeepFor(CacheKind.TableIndexes));
+        Assert.Equal(TimeSpan.FromMinutes(30), settings.KeepFor(CacheKind.TableIndexes));
         Assert.Null(settings.KeepFor(CacheKind.StatisticsHistogram));
         Assert.False(new CacheSettings(CacheSensitive: false).Allows(CacheKind.StatisticsHistogram));
     }

@@ -499,7 +499,6 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
                 _lastReadUsedCache = scope.Summary.OldestCachedUtc is not null;
                 ShowSource(ShownSource ?? scope.Summary);
                 shown = true;
-                expired = scope.Summary.Expired;
                 _barRead.Done();
                 _shell?.ReportRead(this, _runRead);
             }
@@ -543,7 +542,16 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
         }
         finally
         {
-            KeepPartsRead(shown, scope.Summary, left: run.IsCancellationRequested && !ReferenceEquals(_stopped, run));
+            var left = run.IsCancellationRequested && !ReferenceEquals(_stopped, run);
+            KeepPartsRead(shown, scope.Summary, left);
+            // Shown past its maximum age (#260), however the read ended: stopped or failed after
+            // the page put it on screen, the chip says so, and it is read again all the same.
+            if (!left)
+            {
+                expired = scope.Summary.Expired;
+                if (!shown && expired.Count > 0)
+                    DataSource.Absorb(new CacheReadSummary([.. scope.Summary.Reads.Where(r => r.Expired)]));
+            }
             _barRead.Dispose();
             _barRead = NoReading.Instance;
             if (ReferenceEquals(_run, run))
@@ -610,6 +618,7 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
         {
             _expiredRun = null;
             DataSource.LiveStopped();
+            ShowPendingPart();
         }
         catch (Exception ex)
         {
@@ -630,7 +639,8 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
         }
     }
 
-    // Stops a background read of expired results: the chip goes back to what it said before it.
+    // Stops a background read of expired results: the chip goes back to what it said before it,
+    // and takes in the parts read on their own meanwhile, which are on screen.
     private void CancelExpiredRead()
     {
         if (_expiredRun is not { } run)
@@ -638,6 +648,16 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
         _expiredRun = null;
         run.Cancel();
         DataSource.LiveStopped();
+        ShowPendingPart();
+    }
+
+    private void ShowPendingPart()
+    {
+        if (_pendingPart is not { } pending)
+            return;
+        _pendingPart = null;
+        DataSource.ShowPart(pending);
+        TickSource();
     }
 
     /// <summary>

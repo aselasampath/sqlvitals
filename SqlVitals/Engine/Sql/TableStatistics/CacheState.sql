@@ -10,7 +10,7 @@ SELECT DB_ID() AS DatabaseId,
        (SELECT COUNT(*) FROM sys.tables t WHERE t.is_ms_shipped = 0) AS UserTables,
        (SELECT MAX(t.modify_date) FROM sys.tables t WHERE t.is_ms_shipped = 0) AS TablesChangedAt,
        (SELECT t.modify_date FROM sys.tables t WHERE t.object_id = @ObjectId) AS TableChangedAt,
-       (SELECT COUNT(*) FROM sys.indexes i WHERE i.object_id = @ObjectId) AS IndexCount,
+       CASE WHEN @ObjectId IS NOT NULL THEN (SELECT COUNT(*) FROM sys.indexes i WHERE i.object_id = @ObjectId) END AS IndexCount,
        (SELECT CHECKSUM_AGG(CHECKSUM(i.index_id, i.name, i.type, i.is_disabled, i.has_filter))
         FROM sys.indexes i
         WHERE i.object_id = @ObjectId) AS IndexesChecksum
