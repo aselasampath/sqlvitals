@@ -26,7 +26,9 @@ public class ServerRepository(SqlTarget target, ServerCapabilitiesCache? capabil
         using var conn = CreateConnection();
         var row = await QFirst(conn, SqlScripts.Get("Server/DatabaseIdentity"), cancellationToken)
                   ?? throw new InvalidOperationException("The server didn't list the connection's database.");
-        return new DatabaseIdentity((int)row.DatabaseId, (string)row.Name, (DateTime)row.CreatedAt);
+        return new DatabaseIdentity((int)row.DatabaseId, (string)row.Name, (DateTime)row.CreatedAt,
+                                    row.SchemaChangedAt is DateTime changed ? changed : null,
+                                    row.StatisticsUpdatedAt is DateTime updated ? updated : null);
     }
 
     // Azure SQL Database lacks sys.master_files and other server-scoped DMVs used by TempDB

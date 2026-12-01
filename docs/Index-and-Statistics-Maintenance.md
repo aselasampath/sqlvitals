@@ -30,7 +30,7 @@ Two screens find index and statistics problems **and write the T-SQL to fix them
 
 Four tabs, which fill the page and are kept when you come back to it (from 0.66.0).
 
-**From the cache** (from 0.91.0): with the [cache](Cache.md) on, opening Index Health again shows the last results straight away instead of asking the server, and the chip beside the title says how old they are. The fragmentation scan, the heaviest query here, is kept for 12 hours (Normal) unless the database is restored; the other tabs for 30 minutes unless the server restarts. **Refresh**, F5 or the chip reads everything live.
+**From the cache** (from 0.91.0): with the [cache](Cache.md) on, opening Index Health again shows the last results straight away instead of asking the server, and the chip beside the title says how old they are. The fragmentation scan, the heaviest query here, is kept for 12 hours (Normal) unless the database is restored or an index in it is created or rebuilt; the other tabs for 30 minutes, and not past a restart either. See [Cache → What is cached](Cache.md#what-is-cached). **Refresh**, F5 or the chip reads everything live.
 
 ### Missing Indexes
 
@@ -89,7 +89,7 @@ The line beside it says what was found and when: *12 indexes with ≥ 10% fragme
 
 **Statistics** tell SQL Server's optimizer how data is distributed. When lots of rows change, they go out of date and the optimizer makes poor choices. This screen lists statistics with pending modifications, most-modified first. To see what one holds, double-click its row or press **Open in Table Statistics** (from 0.87.0): [Table Statistics](#opened-from-another-page) opens on that database, table and statistics object.
 
-**The verdict** (from 0.66.0) names the statistics with 20 % or more of their table's rows changed since they were updated, the largest share first (*1 statistic has 20 % or more of its table changed; the most, SalesDb.dbo.OrderLines (…)*), in amber, with how many rows changed and when it was last updated. With none that stale, it names the most changed one anyway. **Show it** selects it, so **Generate UPDATE STATISTICS Script** scripts just that one. From 0.79.1 a refresh keeps the statistic selected and the grid's sort. What statistics are for folds to one line. From 0.91.0, with the [cache](Cache.md) on, opening it again within 30 minutes (Normal) shows the last read after checking the server hasn't restarted; the chip says so, and **Refresh** reads live. See [The page template](Getting-Started.md#verdict-first-then-the-detail).
+**The verdict** (from 0.66.0) names the statistics with 20 % or more of their table's rows changed since they were updated, the largest share first (*1 statistic has 20 % or more of its table changed; the most, SalesDb.dbo.OrderLines (…)*), in amber, with how many rows changed and when it was last updated. With none that stale, it names the most changed one anyway. **Show it** selects it, so **Generate UPDATE STATISTICS Script** scripts just that one. From 0.79.1 a refresh keeps the statistic selected and the grid's sort. What statistics are for folds to one line. From 0.91.0, with the [cache](Cache.md) on, opening it again within 30 minutes (Normal) shows the last read, after checking that the server hasn't restarted and no statistics have been updated since; the chip says so, and **Refresh** reads live. See [The page template](Getting-Started.md#verdict-first-then-the-detail).
 
 ![Stale Stats: the verdict names the most changed statistic, above the statistics](images/page-template/stale-stats.png)
 

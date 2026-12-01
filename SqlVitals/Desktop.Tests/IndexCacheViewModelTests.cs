@@ -28,14 +28,20 @@ public sealed class IndexCacheViewModelTests : IDisposable
     private readonly FakeRepository _server = new();
     private int _scans, _healthReads, _staleReads;
     private readonly List<(double, long)> _criteria = [];
+    private TaskCompletionSource? _holdHealth;
+    private bool _healthFails, _scanFails;
 
     public IndexCacheViewModelTests()
     {
         _cache = new ResultCache(new ResultCacheStore(Path.Combine(_dir, "cache.db"), new TestProtector(), _time), () => new CacheSettings(), _time);
-        _server.GetIndexHealthAsync = () =>
+        _server.GetIndexHealthAsync = async () =>
         {
             _healthReads++;
-            return Task.FromResult<(IEnumerable<MissingIndex>, IEnumerable<UnusedIndex>)>(([], []));
+            if (_holdHealth is { } hold)
+                await hold.Task;
+            if (_healthFails)
+                throw new InvalidOperationException("Execution Timeout Expired.");
+            return ([], []);
         };
         _server.GetIndexUsagePatternsAsync = () => Task.FromResult<IEnumerable<IndexUsagePattern>>([]);
         _server.SupportsOnlineIndexRebuildAsync = () => Task.FromResult(true);
@@ -43,6 +49,8 @@ public sealed class IndexCacheViewModelTests : IDisposable
         {
             _scans++;
             _criteria.Add((minFrag, minPages));
+            if (_scanFails)
+                return Task.FromException<IEnumerable<IndexFragmentation>>(new InvalidOperationException("Execution Timeout Expired."));
             return Task.FromResult<IEnumerable<IndexFragmentation>>(
                 [new("dbo", "Orders", "IX_Orders_Date", "NONCLUSTERED INDEX", 41.5, 120_000, 71.2, 48_000_000, "Sales", "Rebuild", Captured)]);
         };
@@ -159,6 +167,73 @@ public sealed class IndexCacheViewModelTests : IDisposable
         await next.OnNavigatedToAsync();
         Assert.Equal(2, _scans);
         Assert.EndsWith("· scanned 1 min ago", next.FragmentationStatus, StringComparison.Ordinal);
+    }
+
+    // Opened, then again ten minutes later: everything on screen is from the cache.
+    private async Task<IndexHealthViewModel> AllFromTheCache()
+    {
+        var first = IndexHealth();
+        await first.OnNavigatedToAsync();
+        first.OnNavigatedFrom();
+        _time.Advance(TimeSpan.FromMinutes(10));
+        var page = IndexHealth();
+        await page.OnNavigatedToAsync();
+        Assert.Equal(PageSourceState.Verified, page.DataSource.State);
+        return page;
+    }
+
+    [Fact]
+    public async Task ARefreshThatFailsPartway_StillCountsWhatItPutOnScreen()
+    {
+        var page = await AllFromTheCache();
+
+        // Missing, unused and usage are read live and shown; the scan fails.
+        _scanFails = true;
+        await page.RefreshAsync();
+        Assert.Equal(PageSourceState.LiveReadFailed, page.DataSource.State);
+        Assert.DoesNotContain("Missing and unused indexes from cache", page.DataSource.ToolTip, StringComparison.Ordinal);
+        Assert.Contains("Index fragmentation from cache", page.DataSource.ToolTip, StringComparison.Ordinal);
+
+        // The scan's own Refresh then works: nothing on screen is from the cache any more.
+        _scanFails = false;
+        await page.RefreshFragmentationCommand.ExecuteAsync(null);
+        Assert.Equal(PageSourceState.Live, page.DataSource.State);
+        Assert.Null(page.DataSource.CopyNote);
+    }
+
+    [Fact]
+    public async Task TheScansOwnRefresh_DuringAPageReadThatFails_StillReachesTheChip()
+    {
+        var page = await AllFromTheCache();
+
+        _holdHealth = new TaskCompletionSource();
+        _healthFails = true;
+        var refresh = page.RefreshAsync();
+        await page.RefreshFragmentationCommand.ExecuteAsync(null);
+        Assert.StartsWith("1 index with ≥ 10% fragmentation and ≥ 1,000 pages · updated ", page.FragmentationStatus, StringComparison.Ordinal);
+        _holdHealth.SetResult();
+        await refresh;
+
+        // The grid shows the live scan, and so does the chip; missing, unused and usage are still cached.
+        Assert.Equal(PageSourceState.LiveReadFailed, page.DataSource.State);
+        Assert.DoesNotContain("Index fragmentation from cache", page.DataSource.ToolTip, StringComparison.Ordinal);
+        Assert.Contains("Missing and unused indexes from cache", page.DataSource.ToolTip, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheScansOwnRefresh_DuringAPageReadThatScansToo_IsLeftToThatRead()
+    {
+        var page = await AllFromTheCache();
+
+        _holdHealth = new TaskCompletionSource();
+        var refresh = page.RefreshAsync();
+        await page.RefreshFragmentationCommand.ExecuteAsync(null);
+        _holdHealth.SetResult();
+        await refresh;
+
+        Assert.Equal(PageSourceState.Live, page.DataSource.State);
+        // Scanned on opening the first time, by its own Refresh, and by the page's.
+        Assert.Equal(3, _scans);
     }
 
     [Fact]

@@ -5,18 +5,21 @@ using SqlVitals.Engine.Repositories;
 namespace SqlVitals.Engine.Cache;
 
 /// <summary>
-/// Index Health and Stale Statistics through the cache (#258). The fragmentation scan
-/// (<c>sys.dm_db_index_physical_stats</c>), the heaviest query in the app, is kept per pair of
-/// criteria and checked against the database's create date, which a restore changes; a restart
-/// doesn't, since fragmentation survives one. Missing and unused indexes, usage patterns and stale
-/// statistics are checked against the server's version and start time, since the index DMVs reset
-/// when it restarts.
+/// Index Health and Stale Statistics through the cache (#258). Every result is checked first
+/// against the connection's database (<see cref="DatabaseIdentity"/>): which one it is, its create
+/// date (a restore), and the last index created or altered on a user table (a rebuild, a new index).
+/// The fragmentation scan (<c>sys.dm_db_index_physical_stats</c>), the heaviest query in the app,
+/// is kept per pair of criteria and checked against that alone: a restart doesn't change
+/// fragmentation. Missing and unused indexes and usage patterns are checked against the server's
+/// version and start time too, since the index DMVs reset when it restarts; stale statistics also
+/// against the newest statistics update, so an UPDATE STATISTICS is seen.
 /// </summary>
 /// <remarks>
-/// Each call checks its validator with one cheap query, and reads the server only when that
+/// Each call checks its validator with one or two cheap queries, and reads the server only when it
 /// changed, the kind's maximum age has passed, or the read is live (<see cref="CacheScope.Live"/>:
-/// Refresh, F5, the source chip). Nothing here notices an index rebuilt, created or dropped meanwhile:
-/// the maximum age and Refresh cover that, and the page says how old what it shows is.
+/// Refresh, F5, the source chip). What the validators can't see (fragmentation growing with writes,
+/// an index reorganized, usage counts moving on) is left to the maximum age and Refresh, and the
+/// page says how old what it shows is.
 /// </remarks>
 public sealed class CachingIndexRepository : IIndexRepository
 {
@@ -38,7 +41,7 @@ public sealed class CachingIndexRepository : IIndexRepository
 
     public async Task<(IEnumerable<MissingIndex> Missing, IEnumerable<UnusedIndex> Unused)> GetIndexHealthAsync(CancellationToken cancellationToken = default)
     {
-        var health = await ReadAsync(new CacheKey(_connectionId, CacheKind.IndexHealth), ServerValidator(),
+        var health = await ReadAsync(new CacheKey(_connectionId, CacheKind.IndexHealth), ServerAndDatabase(d => d.Validator),
                                      async c =>
                                      {
                                          var (missing, unused) = await _inner.GetIndexHealthAsync(c);
@@ -49,7 +52,7 @@ public sealed class CachingIndexRepository : IIndexRepository
     }
 
     public async Task<IEnumerable<IndexUsagePattern>> GetIndexUsagePatternsAsync(CancellationToken cancellationToken = default) =>
-        await ReadListAsync(new CacheKey(_connectionId, CacheKind.IndexUsage), ServerValidator(),
+        await ReadListAsync(new CacheKey(_connectionId, CacheKind.IndexUsage), ServerAndDatabase(d => d.Validator),
                             _inner.GetIndexUsagePatternsAsync, cancellationToken);
 
     public async Task<IEnumerable<IndexFragmentation>> GetIndexFragmentationAsync(double minFragmentationPercent = 10, long minPageCount = 1000,
@@ -59,7 +62,7 @@ public sealed class CachingIndexRepository : IIndexRepository
                             c => _inner.GetIndexFragmentationAsync(minFragmentationPercent, minPageCount, c), cancellationToken);
 
     public async Task<IEnumerable<StaleStatistic>> GetStaleStatisticsAsync(CancellationToken cancellationToken = default) =>
-        await ReadListAsync(new CacheKey(_connectionId, CacheKind.StaleStatistics), ServerValidator(),
+        await ReadListAsync(new CacheKey(_connectionId, CacheKind.StaleStatistics), ServerAndDatabase(d => d.StatisticsValidator),
                             _inner.GetStaleStatisticsAsync, cancellationToken);
 
     /// <summary>
@@ -69,8 +72,9 @@ public sealed class CachingIndexRepository : IIndexRepository
     internal static string FragmentationScope(double minFragmentationPercent, long minPageCount) =>
         string.Create(CultureInfo.InvariantCulture, $"{minFragmentationPercent:R}|{minPageCount}");
 
-    // The server's version and start time: a restart resets the index DMVs.
-    private ValidatorRead ServerValidator() => new(async c => (await _server.GetServerIdentityAsync(c)).Validator);
+    // The server's version and start time (a restart resets the index DMVs), then the database's part.
+    private ValidatorRead ServerAndDatabase(Func<DatabaseIdentity, string> database) =>
+        new(async c => $"{(await _server.GetServerIdentityAsync(c)).Validator}||{database(await _server.GetDatabaseIdentityAsync(c))}");
 
     private async Task<List<T>> ReadListAsync<T>(CacheKey key, ValidatorRead validator,
                                                  Func<CancellationToken, Task<IEnumerable<T>>> read, CancellationToken cancellationToken) =>

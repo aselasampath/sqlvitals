@@ -90,8 +90,23 @@ public sealed partial class PageSource : ObservableObject
     {
         if (part.Reads.Count == 0)
             return;
-        var kinds = part.Reads.Select(r => r.Kind).ToHashSet();
-        Show(new CacheReadSummary([.. _summary.Reads.Where(r => !kinds.Contains(r.Kind)), .. part.Reads]));
+        Show(CacheReadSummary.Merge(_summary, part));
+    }
+
+    /// <summary>
+    /// A read that failed or was stopped put <paramref name="part"/> on screen before it did (#258):
+    /// it replaces what was said of the same kinds. A warning that a live read failed stays while
+    /// something shown is still from the cache; otherwise the chip says what is shown now.
+    /// </summary>
+    internal void Absorb(CacheReadSummary part)
+    {
+        if (part.Reads.Count == 0)
+            return;
+        _summary = CacheReadSummary.Merge(_summary, part);
+        if (State == PageSourceState.GettingLive || State == PageSourceState.LiveReadFailed && _summary.OldestCachedUtc is not null)
+            Refresh();
+        else
+            Show(_summary);
     }
 
     /// <summary>A live read started: while it runs, cached rows on screen say so.</summary>

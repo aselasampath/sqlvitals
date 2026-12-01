@@ -52,6 +52,41 @@ public class ServerTests(SqlServerFixture server)
     }
 
     [SqlServerFact]
+    public async Task DatabaseIdentity_MovesOnForANewOrRebuiltIndex_AndItsStatisticsForAnUpdate()
+    {
+        // What the index cache relies on (#258): sys.objects.modify_date moves on when an index on a
+        // table is created or altered, and STATS_DATE when its statistics are updated; an UPDATE
+        // STATISTICS alone leaves the index results' validator as it was.
+        const string Pause = "WAITFOR DELAY '00:00:00.100';";
+        await server.DescribeAsync("""
+            DROP TABLE IF EXISTS dbo.CacheSignals;
+            CREATE TABLE dbo.CacheSignals (Id int NOT NULL PRIMARY KEY, V int NOT NULL);
+            INSERT dbo.CacheSignals (Id, V) SELECT TOP (2000) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)), 1 FROM sys.all_columns;
+            """);
+        try
+        {
+            var before = await _repo.GetDatabaseIdentityAsync();
+
+            await server.DescribeAsync($"{Pause} CREATE INDEX IX_CacheSignals_V ON dbo.CacheSignals (V);");
+            var created = await _repo.GetDatabaseIdentityAsync();
+            Assert.True(created.SchemaChangedAt > before.SchemaChangedAt, $"{before} → {created}");
+
+            await server.DescribeAsync($"{Pause} ALTER INDEX IX_CacheSignals_V ON dbo.CacheSignals REBUILD;");
+            var rebuilt = await _repo.GetDatabaseIdentityAsync();
+            Assert.True(rebuilt.SchemaChangedAt > created.SchemaChangedAt, $"{created} → {rebuilt}");
+
+            await server.DescribeAsync($"{Pause} UPDATE STATISTICS dbo.CacheSignals WITH FULLSCAN;");
+            var updated = await _repo.GetDatabaseIdentityAsync();
+            Assert.True(updated.StatisticsUpdatedAt > rebuilt.StatisticsUpdatedAt, $"{rebuilt} → {updated}");
+            Assert.Equal(rebuilt.Validator, updated.Validator);
+        }
+        finally
+        {
+            await server.DescribeAsync("DROP TABLE IF EXISTS dbo.CacheSignals;");
+        }
+    }
+
+    [SqlServerFact]
     [Covers(nameof(IWaitsRepository.GetCumulativeWaitsAsync), nameof(IWaitsRepository.GetTopWaitTypesAsync),
             nameof(IWaitsRepository.GetSignalVsResourceAsync))]
     public async Task Waits_SinceTheServerStarted()

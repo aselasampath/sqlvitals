@@ -10,13 +10,15 @@ From 0.90.0, **server info**: each server's edition, version, whether it is Azur
 
 From 0.91.0 ([#258](https://github.com/aselasampath/sqlvitals/issues/258)), **[Index Health](Index-and-Statistics-Maintenance.md#index-health) and [Stale Stats](Index-and-Statistics-Maintenance.md#stale-statistics)**:
 
-| Result | Checked against first | Kept for (Normal) |
-|---|---|---|
-| Fragmentation (`sys.dm_db_index_physical_stats`), the slowest query in the app: one result per **Min Frag %** and **Min Page Count** | The database's id, name and `create_date`, which a restore changes. A restart doesn't: fragmentation survives one | 12 h |
-| Missing indexes, unused indexes, index usage | The server's version and start time: these DMVs reset when it restarts | 30 min |
-| Stale statistics | The server's version and start time | 30 min |
+Each is checked first against the connection's **database**: which database it is (a connection without one follows the login's default), its `create_date` (a restore changes it) and the newest `modify_date` of its tables (creating or rebuilding an index changes it). Then:
 
-So opening Index Health again within 12 hours doesn't scan the database: the Fragmentation tab says *… · scanned 3 h ago*, and its own **↻ Refresh** scans again. On Azure SQL Database, which reports no start time, a failover isn't noticed: those results are read again when their 30 minutes are up, or on Refresh.
+| Result | Also checked against | Kept for (Normal) |
+|---|---|---|
+| Fragmentation (`sys.dm_db_index_physical_stats`), the slowest query in the app: one result per **Min Frag %** and **Min Page Count** | Nothing else: a restart doesn't change fragmentation | 12 h |
+| Missing indexes, unused indexes, index usage | The server's version and start time: these DMVs reset when it restarts | 30 min |
+| Stale statistics | The server's version and start time, and the newest statistics update (`STATS_DATE`), so an `UPDATE STATISTICS`, yours or SQL Server's own, is seen | 30 min |
+
+So opening Index Health again within 12 hours doesn't scan the database unless an index was created or rebuilt: the Fragmentation tab says *… · scanned 3 h ago*, and its own **↻ Refresh** scans again. What these checks can't see is left to the maximum age and Refresh: fragmentation growing with writes, an index reorganized, usage counts moving on. On Azure SQL Database, which reports no start time, a failover isn't noticed either.
 
 Later releases add Query Store's closed intervals with query text and plans, Table Statistics' sizes and histograms, Config Checks and the Security Audit (see [#256](https://github.com/aselasampath/sqlvitals/issues/256)).
 
@@ -45,7 +47,7 @@ A page that shows data that can be cached has a chip beside its title:
 ## When a cached result is no longer used
 
 1. **Refresh** on its page (or the chip, or F5) reads it again and replaces it.
-2. **It changed on the server**: each kind checks its own sign first, cheaply (server info, index usage and stale statistics: the version string and start time; fragmentation: the database's `create_date`). If the check itself fails, the result is read live and not reused.
+2. **It changed on the server**: each kind checks its own sign first, cheaply (server info: the version string and start time; Index Health and Stale Stats: the database, its `create_date` and its last index change, and see the table above). If the check itself fails, the result is read live and not reused.
 3. **It's older than its kind's maximum age** (see [Freshness](#freshness)). An expired result is never shown as if current: the page reads the server, as it would without a cache.
 4. **The connection is deleted, or its server, database or login is changed** (the user name, the sign-in type, or its additional parameters). Renaming it, or a new password, keeps its results.
 5. **A query fails for a missing permission**: that connection's results of that kind are dropped, so a GRANT is seen. A [permission check](Connections.md#check-permissions) drops the connection's server info too.

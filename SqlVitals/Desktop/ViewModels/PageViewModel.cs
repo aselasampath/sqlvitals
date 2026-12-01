@@ -481,6 +481,7 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
         using var scope = CacheScope.Begin(_runLive);
         if (_runLive)
             DataSource.BeginLive();
+        var shown = false;
         try
         {
             await LoadAsync(read, run.Token);
@@ -491,6 +492,7 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
                 LoadState = PageLoadState.Ready;
                 _lastReadUsedCache = scope.Summary.OldestCachedUtc is not null;
                 ShowSource(scope.Summary);
+                shown = true;
                 _barRead.Done();
                 _shell?.ReportRead(this, _runRead);
             }
@@ -534,6 +536,7 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
         }
         finally
         {
+            KeepPartsRead(shown, scope.Summary, left: run.IsCancellationRequested && !ReferenceEquals(_stopped, run));
             _barRead.Dispose();
             _barRead = NoReading.Instance;
             if (ReferenceEquals(_run, run))
@@ -544,6 +547,34 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
             IsBusy = false;
             ShowCountdown();
         }
+    }
+
+    /// <summary>
+    /// The page puts each part on screen as it reads it (#258: Index Health's tabs), so a read that
+    /// fails or is stopped partway has still replaced what it read: the chip takes those parts in.
+    /// Off, a failed read leaves the chip on the read before, as a page that shows nothing until
+    /// it has read everything needs.
+    /// </summary>
+    protected virtual bool ShowsEachPartAsItIsRead => false;
+
+    // A part read on its own while the page read (#258), held until that read ends.
+    private CacheReadSummary? _pendingPart;
+
+    // The read ended: what a read that didn't finish put on screen, and a part read on its own
+    // meanwhile that the read didn't read again, are told to the chip.
+    private void KeepPartsRead(bool shown, CacheReadSummary read, bool left)
+    {
+        var pending = _pendingPart;
+        _pendingPart = null;
+        if (!shown && !left && ShowsEachPartAsItIsRead)
+            DataSource.Absorb(read);
+        if (pending is null)
+            return;
+        if (!shown)
+            DataSource.Absorb(pending);
+        else if (pending.Reads.Any(p => read.Reads.All(r => r.Kind != p.Kind)))
+            DataSource.ShowPart(new CacheReadSummary([.. pending.Reads.Where(p => read.Reads.All(r => r.Kind != p.Kind))]));
+        TickSource();
     }
 
     // Stop from the loading bar ended the read: a first one has read nothing.
@@ -572,13 +603,16 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
 
     /// <summary>
     /// A part of the page was read on its own, outside the page's read (#258): the chip takes in
-    /// what it used, in place of what the page's last read said of the same kinds. Nothing while
-    /// the page reads: that read reads the part again, and its chip replaces this one.
+    /// what it used, in place of what the page's last read said of the same kinds. While the page
+    /// reads, it waits for that read to end: dropped if the read read the part again, told then if not.
     /// </summary>
     protected void ShowPartSource(CacheReadSummary part)
     {
         if (IsBusy)
+        {
+            _pendingPart = _pendingPart is null ? part : CacheReadSummary.Merge(_pendingPart, part);
             return;
+        }
         DataSource.ShowPart(part);
         TickSource();
     }

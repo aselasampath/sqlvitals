@@ -82,24 +82,28 @@ public sealed partial class IndexHealthViewModel(IIndexRepository repo, IServerR
             criteria     = (DefaultMinFragPct, DefaultMinPageCount);
         }
 
+        // Each part goes on screen as soon as it is read (ShowsEachPartAsItIsRead), so the chip can
+        // say what a read that failed partway did replace (#258).
         _judged = false;
         var (missing, unused) = await repo.GetIndexHealthAsync(cancel);
-        var usage = await repo.GetIndexUsagePatternsAsync(cancel);
         var missingList = missing.ToList();
         var unusedList  = unused.ToList();
         Verdict = IndexHealthVerdict.From(missingList, unusedList);
         _judged = true;
 
         // A refresh keeps each grid's column sort and filter; the order below is only the default.
-        var (keptMissing, keptUnused, keptUsage) = (SelectedMissing, SelectedUnused, SelectedUsage);
+        var (keptMissing, keptUnused) = (SelectedMissing, SelectedUnused);
         Missing.Replace(missingList
             .OrderBy(m => m.Severity == "CRITICAL" ? 1 : m.Severity == "WARNING" ? 2 : 3)
             .ThenByDescending(m => m.ImpactScore));
         Unused.Replace(unusedList.OrderByDescending(u => u.UserUpdates));
-        Usage.Replace(usage);
         SelectedMissing = Missing.FirstOrDefault(m => keptMissing is not null && Key(m) == Key(keptMissing));
         SelectedUnused  = Unused.FirstOrDefault(u => keptUnused is not null && Key(u) == Key(keptUnused));
-        SelectedUsage   = Usage.FirstOrDefault(u => keptUsage is not null && Key(u) == Key(keptUsage));
+
+        var usage     = await repo.GetIndexUsagePatternsAsync(cancel);
+        var keptUsage = SelectedUsage;
+        Usage.Replace(usage);
+        SelectedUsage = Usage.FirstOrDefault(u => keptUsage is not null && Key(u) == Key(keptUsage));
 
         await CheckOnlineRebuildAsync(cancel);
         await ReadFragmentationAsync(criteria.MinFrag, criteria.MinPages, cancel);
@@ -434,6 +438,9 @@ public sealed partial class IndexHealthViewModel(IIndexRepository repo, IServerR
             }
         }
     }
+
+    // Missing and unused, usage and the fragmentation each go on screen as they are read (#258).
+    protected override bool ShowsEachPartAsItIsRead => true;
 
     protected override void OnLeaving()
     {

@@ -8,8 +8,10 @@ using SqlVitals.Engine.Tests.History;
 namespace SqlVitals.Engine.Tests.Cache;
 
 /// <summary>
-/// Index Health and Stale Statistics through the cache (#258): the fragmentation scan is checked
-/// against the database's create date, the rest against the server's start time.
+/// Index Health and Stale Statistics through the cache (#258): everything is checked against the
+/// connection's database (which one, a restore, an index created or rebuilt); the index lists and
+/// stale statistics against the server's start time too, and stale statistics against the newest
+/// statistics update.
 /// </summary>
 public sealed class CachingIndexRepositoryTests : IDisposable
 {
@@ -50,14 +52,15 @@ public sealed class CachingIndexRepositoryTests : IDisposable
     public async Task WithAValidEntry_OpeningIndexHealth_RunsNoFragmentationScan()
     {
         await ReadAll(Session());
+        var (identities, databases) = (_server.IdentityReads, _server.DatabaseIdentityReads);
 
         using var scope = CacheScope.Begin(live: false);
         var rows = (await Session().GetIndexFragmentationAsync()).ToList();
 
         Assert.Equal(1, _indexes.FragmentationScans);
         Assert.Equal(_indexes.Fragmentation, rows);
-        // Checked against the database, which costs one cheap query.
-        Assert.Equal(2, _server.DatabaseIdentityReads);
+        // Checked against the database, which costs one cheap query; not against the server.
+        Assert.Equal((identities, databases + 1), (_server.IdentityReads, _server.DatabaseIdentityReads));
         var read = Assert.Single(scope.Summary.Reads);
         Assert.Equal((CacheKind.IndexFragmentation, CacheSource.Verified, Noon.UtcDateTime), (read.Kind, read.Source, read.AsOfUtc));
     }
@@ -75,6 +78,52 @@ public sealed class CachingIndexRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task ARestoreOfTheDatabase_ReadsEverythingAgain()
+    {
+        await ReadAll(Session());
+        _server.CreatedAt = Created.AddYears(1);
+
+        await ReadAll(Session());
+
+        Assert.Equal((2, 2, 2, 2), (_indexes.HealthReads, _indexes.UsageReads, _indexes.FragmentationScans, _indexes.StaleReads));
+    }
+
+    [Fact]
+    public async Task AnIndexCreatedOrRebuilt_ReadsEverythingAgain()
+    {
+        // sys.objects.modify_date of its table moves on.
+        await ReadAll(Session());
+        _server.SchemaChangedAt = Created.AddDays(600);
+
+        await ReadAll(Session());
+
+        Assert.Equal((2, 2, 2, 2), (_indexes.HealthReads, _indexes.UsageReads, _indexes.FragmentationScans, _indexes.StaleReads));
+    }
+
+    [Fact]
+    public async Task AnUpdateStatistics_ReadsTheStaleStatisticsAgain_AndNothingElse()
+    {
+        await ReadAll(Session());
+        _server.StatisticsUpdatedAt = Captured.AddMinutes(5);
+
+        await ReadAll(Session());
+
+        Assert.Equal(2, _indexes.StaleReads);
+        Assert.Equal((1, 1, 1), (_indexes.HealthReads, _indexes.UsageReads, _indexes.FragmentationScans));
+    }
+
+    [Fact]
+    public async Task AnIdentityQueryWithoutARow_ReadsLive_AndIsntReused()
+    {
+        _server.DatabaseIdentityFails = new InvalidOperationException("The server didn't list the connection's database.");
+        await Session().GetIndexFragmentationAsync();
+        await Session().GetStaleStatisticsAsync();
+        await Session().GetIndexFragmentationAsync();
+        await Session().GetStaleStatisticsAsync();
+        Assert.Equal((2, 2), (_indexes.FragmentationScans, _indexes.StaleReads));
+    }
+
+    [Fact]
     public async Task ARestoreOfTheDatabase_ScansItAgain()
     {
         await Session().GetIndexFragmentationAsync();
@@ -88,15 +137,15 @@ public sealed class CachingIndexRepositoryTests : IDisposable
     }
 
     [Fact]
-    public async Task AnotherDatabaseBehindTheConnection_ScansIt()
+    public async Task AnotherDatabaseBehindTheConnection_ReadsEverythingAgain()
     {
         // A connection without a database follows the login's default, which can change.
-        await Session().GetIndexFragmentationAsync();
+        await ReadAll(Session());
         _server.Database = "SalesArchive";
 
-        await Session().GetIndexFragmentationAsync();
+        await ReadAll(Session());
 
-        Assert.Equal(2, _indexes.FragmentationScans);
+        Assert.Equal((2, 2, 2, 2), (_indexes.HealthReads, _indexes.UsageReads, _indexes.FragmentationScans, _indexes.StaleReads));
     }
 
     [Fact]
@@ -254,7 +303,10 @@ public sealed class CachingIndexRepositoryTests : IDisposable
     [Fact]
     public void TheDatabaseValidator_JoinsItsIdNameAndCreateDate()
     {
-        Assert.Equal("5|Sales|2025-03-14T09:30:00.0000000", new DatabaseIdentity(5, "Sales", Created).Validator);
+        Assert.Equal("5|Sales|2025-03-14T09:30:00.0000000|-", new DatabaseIdentity(5, "Sales", Created).Validator);
+        var identity = new DatabaseIdentity(5, "Sales", Created, Created.AddDays(1), Created.AddDays(2));
+        Assert.Equal("5|Sales|2025-03-14T09:30:00.0000000|2025-03-15T09:30:00.0000000", identity.Validator);
+        Assert.Equal($"{identity.Validator}|2025-03-16T09:30:00.0000000", identity.StatisticsValidator);
     }
 
     [Fact]
@@ -340,9 +392,11 @@ public sealed class CachingIndexRepositoryTests : IDisposable
         public DateTime? StartedAt { get; set; } = Started;
         public string Database { get; set; } = "Sales";
         public DateTime CreatedAt { get; set; } = Created;
+        public DateTime? SchemaChangedAt { get; set; } = Created.AddDays(30);
+        public DateTime? StatisticsUpdatedAt { get; set; } = Captured;
         public int IdentityReads { get; private set; }
         public int DatabaseIdentityReads { get; private set; }
-        public WaitStatsException? DatabaseIdentityFails { get; set; }
+        public Exception? DatabaseIdentityFails { get; set; }
 
         public Task<ServerIdentity> GetServerIdentityAsync(CancellationToken cancellationToken = default)
         {
@@ -355,7 +409,7 @@ public sealed class CachingIndexRepositoryTests : IDisposable
             DatabaseIdentityReads++;
             return DatabaseIdentityFails is { } failure
                 ? Task.FromException<DatabaseIdentity>(failure)
-                : Task.FromResult(new DatabaseIdentity(Database == "Sales" ? 5 : 9, Database, CreatedAt));
+                : Task.FromResult(new DatabaseIdentity(Database == "Sales" ? 5 : 9, Database, CreatedAt, SchemaChangedAt, StatisticsUpdatedAt));
         }
 
         public Task<ServerCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default) =>
