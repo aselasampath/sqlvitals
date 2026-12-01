@@ -118,6 +118,8 @@ The top queries in the period, **one row per query** with its totals over all it
 
 The database's totals over the period, in stacked charts that share a time axis: **Duration**, **CPU**, **Logical reads** and **Executions** by default. Tick others above the charts; your choice is remembered. Each point covers one Query Store interval for periods up to 2 days, an hour up to 14 days and a day beyond that, and never less than one interval. A gap means Query Store recorded nothing then. **Click a point** to open Top Queries for its time slot.
 
+With the [cache](Cache.md) on (from 0.92.0), the intervals that had ended are kept on your PC: opening Over Time again, for any period, reads only the intervals that started since the last load, and the chip beside the title says **Partly cached**, its tooltip up to when the intervals came from the cache. **Refresh** reads the whole period again. The chip follows the tab on screen: the other tabs are always read live.
+
 ### High Variation
 
 Queries whose **Duration** (the default), CPU, Logical reads, Memory or Rows vary most between executions, ranked by **Std dev** as in SSMS, with **Avg**, **Min**, **Max**, **Variation** (std dev ÷ avg, e.g. *3.2×*), Plans, Executions and Object. Only queries with at least 10 executions in the period are listed: one that ran twice isn't "variable".
@@ -149,6 +151,8 @@ Double-click a row on any tab, or enter a **Query ID**, to open a window for one
 - the full query text with **Copy**, the object and the query ID;
 - a chart of one metric per interval over the period, **one line per plan**, the forced plan thicker and marked *(forced)*. Avg Duration by default; any metric from Top Queries can be picked;
 - the plans: Plan ID, first and last used in the period, Executions, avg Duration, avg CPU, avg Reads, Failed, Forced, Force failures and **View Plan**. A forced plan is listed even when it didn't run.
+
+With the [cache](Cache.md) on (from 0.92.0) the window too reads only the intervals since it was last opened for that query, and its status line ends *· intervals before 01/12/2026 10:00 from the cache*. Opened after the page's **Refresh**, or while the page is set to *Always show live data*, it reads everything live. A query's text and a plan's XML are kept by id when query text is kept in full, so **View Plan** opens a plan already seen without reading it again.
 
 ---
 
@@ -228,4 +232,5 @@ See [Execution Plans](Execution-Plans.md) for how to read the diagram.
   - *Combined std dev.* High Variation and the Std dev statistic use the std dev of **all** the query's executions, not the average of each interval's: with nᵢ, μᵢ and σᵢ per row, N = Σnᵢ, μ = Σnᵢμᵢ / N and σ² = Σnᵢ(σᵢ² + μᵢ²) / N − μ², clamped at 0. That counts the difference between intervals too.
   - *Time slots.* Over Time's points are one interval (periods up to 2 days), an hour (up to 14 days) or a day, never less than one interval. Day slots start at local midnight.
   - The timeout for these reads is 2 minutes, as on Query Regressions: 30 days of a large Query Store can take a while.
+  - *Cache* (0.92.0, #259). `CachingQueryStoreRepository` keeps Over Time as each interval's totals (`IntervalTotals.sql`, summed per slot as `OverTime.sql` does) and a query's details per interval and plan, for the intervals whose `end_time` had passed and that started over an interval length before the server's clock. One query (`CacheState.sql`) checks them first: `create_date`, `interval_length_minutes`, `actual_state_desc`, and that the newest kept interval's `start_time` is still in `sys.query_store_runtime_stats_interval`. A plan is checked against `PlanIdentity.sql` (query, `query_plan_hash`, `initial_compile_start_time`).
 - SQL lives in `Engine/Sql/ResourceQuery/`, `Sql/QueryStore/` and `Sql/PlanCacheHealth/`, one `.sql` file per query, run by `ResourceQueryRepository`, `QueryStoreRepository` and `PlanCacheHealthRepository`. See [Architecture](Architecture.md#where-the-sql-lives).
