@@ -62,6 +62,16 @@ public sealed record CacheReadSummary(IReadOnlyList<CacheRead> Reads)
     public DateTime? LiveUtc => Reads.Where(r => r.Source == CacheSource.Live).Select(r => (DateTime?)r.AsOfUtc).Max();
 
     public static CacheReadSummary Empty { get; } = new([]);
+
+    /// <summary>
+    /// <paramref name="earlier"/> with <paramref name="later"/>'s reads in place of its reads of the
+    /// same kinds (#258): a part of a page read again on its own.
+    /// </summary>
+    public static CacheReadSummary Merge(CacheReadSummary earlier, CacheReadSummary later)
+    {
+        var kinds = later.Reads.Select(r => r.Kind).ToHashSet();
+        return new CacheReadSummary([.. earlier.Reads.Where(r => !kinds.Contains(r.Kind)), .. later.Reads]);
+    }
 }
 
 /// <summary>

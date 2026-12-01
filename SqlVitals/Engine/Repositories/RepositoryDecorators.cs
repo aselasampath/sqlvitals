@@ -6,4 +6,11 @@ namespace SqlVitals.Engine.Repositories;
 /// repository and the connection's shared capabilities, and returns what the facade hands calls to.
 /// The later stories of #256 add their areas.
 /// </summary>
-public sealed record RepositoryDecorators(Func<IServerRepository, ServerCapabilitiesCache, IServerRepository>? Server = null);
+/// <param name="Server">Wraps the server repository (#257).</param>
+/// <param name="Index">
+/// Wraps the index repository (#258); given a server repository for its validators, which are
+/// never cached.
+/// </param>
+public sealed record RepositoryDecorators(
+    Func<IServerRepository, ServerCapabilitiesCache, IServerRepository>? Server = null,
+    Func<IIndexRepository, IServerRepository, IIndexRepository>? Index = null);

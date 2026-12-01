@@ -82,6 +82,33 @@ public sealed partial class PageSource : ObservableObject
         Refresh();
     }
 
+    /// <summary>
+    /// A part of the page was read on its own (#258: the fragmentation with its own Refresh): what
+    /// it used replaces what the page's last read said of the same kinds, and the rest stays.
+    /// </summary>
+    internal void ShowPart(CacheReadSummary part)
+    {
+        if (part.Reads.Count == 0)
+            return;
+        Show(CacheReadSummary.Merge(_summary, part));
+    }
+
+    /// <summary>
+    /// A read that failed or was stopped put <paramref name="part"/> on screen before it did (#258):
+    /// it replaces what was said of the same kinds. A warning that a live read failed stays while
+    /// something shown is still from the cache; otherwise the chip says what is shown now.
+    /// </summary>
+    internal void Absorb(CacheReadSummary part)
+    {
+        if (part.Reads.Count == 0)
+            return;
+        _summary = CacheReadSummary.Merge(_summary, part);
+        if (State == PageSourceState.GettingLive || State == PageSourceState.LiveReadFailed && _summary.OldestCachedUtc is not null)
+            Refresh();
+        else
+            Show(_summary);
+    }
+
     /// <summary>A live read started: while it runs, cached rows on screen say so.</summary>
     internal void BeginLive()
     {
@@ -184,13 +211,15 @@ public sealed partial class PageSource : ObservableObject
     {
         if (utc is not { } at)
             return "just now";
-        var age = _now().UtcDateTime - DateTime.SpecifyKind(at, DateTimeKind.Utc);
-        return age.TotalMinutes switch
-        {
-            < 1             => "just now",
-            < 60            => $"{(int)age.TotalMinutes} min ago",
-            < 48 * 60       => $"{(int)age.TotalHours} h ago",
-            _               => $"{(int)age.TotalDays} d ago",
-        };
+        return AgeText(_now().UtcDateTime - DateTime.SpecifyKind(at, DateTimeKind.Utc));
     }
+
+    /// <summary>"just now", "5 min ago", "2 h ago", "3 d ago": how a page says an age, here and beside a part (#258).</summary>
+    internal static string AgeText(TimeSpan age) => age.TotalMinutes switch
+    {
+        < 1             => "just now",
+        < 60            => $"{(int)age.TotalMinutes} min ago",
+        < 48 * 60       => $"{(int)age.TotalHours} h ago",
+        _               => $"{(int)age.TotalDays} d ago",
+    };
 }

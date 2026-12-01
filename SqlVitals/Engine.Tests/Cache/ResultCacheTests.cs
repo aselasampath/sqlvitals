@@ -23,7 +23,7 @@ public sealed class ResultCacheTests : IDisposable
     private readonly ResultCache _cache;
     private int _liveReads;
     private int _validatorReads;
-    private string _validator = "v1";
+    private string? _validator = "v1";
     private string _value = "first";
 
     public ResultCacheTests() =>
@@ -118,6 +118,18 @@ public sealed class ResultCacheTests : IDisposable
         Assert.Equal(2, _liveReads);
         // Kept with the new validator.
         Assert.Equal("after the restart", await Read(Sizes, validated: true));
+        Assert.Equal(2, _liveReads);
+    }
+
+    [Fact]
+    public async Task AValidatorThatCouldntBeRead_NeverServesTheCache_EvenAnEntryKeptWithoutOne()
+    {
+        // Kept when the validator couldn't be read (#258): no hash to compare.
+        _validator = null;
+        await Read(Sizes, validated: true);
+        _value = "second";
+
+        Assert.Equal("second", await Read(Sizes, validated: true));
         Assert.Equal(2, _liveReads);
     }
 

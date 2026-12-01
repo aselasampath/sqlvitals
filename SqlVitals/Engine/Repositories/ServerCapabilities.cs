@@ -76,6 +76,31 @@ public sealed record ServerIdentity(string Version, DateTime? StartedAt)
 }
 
 /// <summary>
+/// What says the connection's database changed (#258), read before a cached index or statistics
+/// result is used: a restore gives it a new <paramref name="CreatedAt"/>, an index created or
+/// rebuilt a new <paramref name="SchemaChangedAt"/>, an UPDATE STATISTICS a new
+/// <paramref name="StatisticsUpdatedAt"/>. A restart changes nothing here.
+/// </summary>
+/// <param name="DatabaseId">DB_ID(): another database behind the same connection (a new default database) differs.</param>
+/// <param name="CreatedAt">sys.databases.create_date, server time: changes when the database is restored.</param>
+/// <param name="SchemaChangedAt">The newest user table's sys.objects.modify_date, which an index created or altered on it moves on; null without user tables.</param>
+/// <param name="StatisticsUpdatedAt">The newest STATS_DATE of a user table's statistics; null without any.</param>
+public sealed record DatabaseIdentity(int DatabaseId, string Name, DateTime CreatedAt,
+                                      DateTime? SchemaChangedAt = null, DateTime? StatisticsUpdatedAt = null)
+{
+    /// <summary>
+    /// For the index results: which database, its create date and its last schema or index change.
+    /// The cache keeps only its hash, so the name isn't in the file.
+    /// </summary>
+    public string Validator => $"{DatabaseId.ToString(CultureInfo.InvariantCulture)}|{Name}|{Iso(CreatedAt)}|{Iso(SchemaChangedAt)}";
+
+    /// <summary>For the stale statistics: <see cref="Validator"/> and the newest statistics update.</summary>
+    public string StatisticsValidator => $"{Validator}|{Iso(StatisticsUpdatedAt)}";
+
+    private static string Iso(DateTime? at) => at?.ToString("O", CultureInfo.InvariantCulture) ?? "-";
+}
+
+/// <summary>
 /// One connection's <see cref="ServerCapabilities"/>, read once and shared by its repositories
 /// (#167). A permission failure forgets them, so a GRANT made meanwhile is seen on the next read.
 /// </summary>

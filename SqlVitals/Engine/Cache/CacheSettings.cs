@@ -82,11 +82,26 @@ public sealed record CacheKind(string Name, int SchemaVersion, CacheAgeClass Age
     /// <summary>The server's edition, version, Azure flag and the login's permissions (<c>ServerCapabilities</c>).</summary>
     public static CacheKind ServerInfo { get; } = new("server-info", 1, CacheAgeClass.ServerInfo, Shown: false) { Title = "Server info" };
 
+    /// <summary>Index Health's missing and unused indexes (#258): the DMVs reset when the server restarts.</summary>
+    public static CacheKind IndexHealth { get; } = new("index-health", 1, CacheAgeClass.UsageStats) { Title = "Missing and unused indexes" };
+
+    /// <summary>Index Health's usage patterns (#258): sys.dm_db_index_usage_stats resets when the server restarts.</summary>
+    public static CacheKind IndexUsage { get; } = new("index-usage", 1, CacheAgeClass.UsageStats) { Title = "Index usage" };
+
+    /// <summary>
+    /// Index Health's fragmentation scan (#258), the slowest query in the app: one entry per pair
+    /// of criteria, checked against the database's create date, which a restore changes.
+    /// </summary>
+    public static CacheKind IndexFragmentation { get; } = new("index-fragmentation", 1, CacheAgeClass.FragmentationScan) { Title = "Index fragmentation" };
+
+    /// <summary>Stale Statistics (#258), checked against the server's start time.</summary>
+    public static CacheKind StaleStatistics { get; } = new("stale-statistics", 1, CacheAgeClass.UsageStats) { Title = "Stale statistics" };
+
     /// <summary>
     /// Every kind this version of SqlVitals knows. An entry of any other kind (a newer or older
     /// version's) is deleted at start. The later stories of #256 add theirs.
     /// </summary>
-    public static IReadOnlyList<CacheKind> All { get; } = [ServerInfo];
+    public static IReadOnlyList<CacheKind> All { get; } = [ServerInfo, IndexHealth, IndexUsage, IndexFragmentation, StaleStatistics];
 
     /// <summary>The kind called <paramref name="name"/>; null when this version doesn't know it.</summary>
     public static CacheKind? Find(string name) => All.FirstOrDefault(k => k.Name == name);
