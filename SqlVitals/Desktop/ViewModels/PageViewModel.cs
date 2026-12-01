@@ -88,6 +88,8 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
     // reads live once afterwards, shared by every press meanwhile.
     private bool _lastReadUsedCache;
     private Task? _liveAfter;
+    // Reading again in the background what the last read showed past its maximum age (#260).
+    private CancellationTokenSource? _expiredRun;
 
     protected PageViewModel()
     {
@@ -201,6 +203,7 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
     {
         _shown = false;
         _run?.Cancel();
+        CancelExpiredRead();
         _lifetime?.End();
         _soon?.Dispose();
         _soon = null;
@@ -461,6 +464,8 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
 
     private async Task RunAsync(PageRead read, bool live)
     {
+        // This read reads it all again: what a background read of expired results would show is about to be replaced.
+        CancelExpiredRead();
         using var run = new CancellationTokenSource();
         _run     = run;
         _runRead = read;
@@ -478,10 +483,11 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
         DataSource.ShowAlwaysLive(alwaysLive);
         _runLive = live || alwaysLive;
         _lastReadUsedCache = false;
-        using var scope = CacheScope.Begin(_runLive);
+        using var scope = CacheScope.Begin(_runLive, RefreshesExpired);
         if (_runLive)
             DataSource.BeginLive();
         var shown = false;
+        IReadOnlyList<CacheKind> expired = [];
         try
         {
             await LoadAsync(read, run.Token);
@@ -493,6 +499,7 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
                 _lastReadUsedCache = scope.Summary.OldestCachedUtc is not null;
                 ShowSource(ShownSource ?? scope.Summary);
                 shown = true;
+                expired = scope.Summary.Expired;
                 _barRead.Done();
                 _shell?.ReportRead(this, _runRead);
             }
@@ -547,6 +554,90 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
             IsBusy = false;
             ShowCountdown();
         }
+        if (expired.Count > 0 && _shown)
+            ExpiredRead = ReadExpiredInBackgroundAsync(expired);
+    }
+
+    // ── What was shown past its maximum age (#260) ────────────────────────
+
+    /// <summary>
+    /// The page reads again in the background, with <see cref="ReadExpiredAsync"/>, what its read
+    /// showed past its maximum age (<see cref="CacheKind.RefreshedInBackground"/>). Without it, such
+    /// a kind is never shown expired on the page: it is read live as any other.
+    /// </summary>
+    protected virtual bool RefreshesExpired => false;
+
+    /// <summary>
+    /// Reads <paramref name="expired"/> again from the server and puts what it read on screen,
+    /// keeping the selection and filters. Runs after the page's read, while the chip says it is
+    /// getting live data; cancelled by the next read, by leaving, or by <paramref name="cancel"/>.
+    /// </summary>
+    protected virtual Task ReadExpiredAsync(IReadOnlyList<CacheKind> expired, CancellationToken cancel) => Task.CompletedTask;
+
+    /// <summary>The background read of expired results in progress or last run; for tests to wait on.</summary>
+    internal Task ExpiredRead { get; private set; } = Task.CompletedTask;
+
+    private async Task ReadExpiredInBackgroundAsync(IReadOnlyList<CacheKind> expired)
+    {
+        using var run = new CancellationTokenSource();
+        _expiredRun = run;
+        // Cached rows stay on screen, and the chip says live data is on its way until it arrives.
+        DataSource.BeginLive();
+        try
+        {
+            CacheReadSummary used;
+            using (var scope = CacheScope.Begin(live: true))
+            {
+                await ReadExpiredAsync(expired, run.Token);
+                used = scope.Summary;
+            }
+            if (!ReferenceEquals(_expiredRun, run))
+                return;
+            _expiredRun = null;
+            // The page stopped it itself (another choice made meanwhile): nothing new to say.
+            if (used.Reads.Count == 0)
+                DataSource.LiveStopped();
+            var pending = _pendingPart;
+            _pendingPart = null;
+            DataSource.ShowPart(pending is null ? used : CacheReadSummary.Merge(pending, used));
+            TickSource();
+        }
+        catch (Exception) when (!ReferenceEquals(_expiredRun, run))
+        {
+            // Another read, or leaving, stopped it: whoever did says what is on screen.
+        }
+        catch (OperationCanceledException)
+        {
+            _expiredRun = null;
+            DataSource.LiveStopped();
+        }
+        catch (Exception ex)
+        {
+            // The cached rows stay, and the chip warns that the live read failed.
+            _expiredRun = null;
+            DataSource.LiveFailed();
+            if (_pendingPart is { } pending)
+            {
+                _pendingPart = null;
+                DataSource.Absorb(pending);
+            }
+            ReportSideError($"{Tag}: reading expired cached data again", ex);
+        }
+        finally
+        {
+            if (ReferenceEquals(_expiredRun, run))
+                _expiredRun = null;
+        }
+    }
+
+    // Stops a background read of expired results: the chip goes back to what it said before it.
+    private void CancelExpiredRead()
+    {
+        if (_expiredRun is not { } run)
+            return;
+        _expiredRun = null;
+        run.Cancel();
+        DataSource.LiveStopped();
     }
 
     /// <summary>
@@ -618,7 +709,8 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
     /// </summary>
     protected void ShowPartSource(CacheReadSummary part)
     {
-        if (IsBusy)
+        // While expired results are read again (#260), the chip says so until they arrive.
+        if (IsBusy || _expiredRun is not null)
         {
             _pendingPart = _pendingPart is null ? part : CacheReadSummary.Merge(_pendingPart, part);
             return;

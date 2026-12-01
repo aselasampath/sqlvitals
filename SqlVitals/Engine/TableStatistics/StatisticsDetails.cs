@@ -98,6 +98,23 @@ public sealed record DensityEntry(string Columns, double AllDensity, double Aver
 public sealed record StatisticsDetails(StatisticsProperties? Properties, IReadOnlyList<HistogramStep> Histogram, IReadOnlyList<DensityEntry> Density,
                                        int? CompatibilityLevel, bool IsLocked, IReadOnlyList<TableReadFailure> Failures);
 
+/// <summary>
+/// A statistics object's header read on its own (#260): <see cref="Details"/> with no histogram or
+/// density yet, and whether they are to be read. Not when the table is locked, or the login may not
+/// read the statistics: then <see cref="Details"/> is the whole answer.
+/// </summary>
+public sealed record StatisticsHeader(StatisticsDetails Details, bool ReadsBody)
+{
+    /// <summary>
+    /// What says its histogram and density are the same as when they were read: its <c>last_updated</c>,
+    /// rows, rows sampled and steps. Null when it was never built or the header wasn't all read, so
+    /// nothing is kept against it.
+    /// </summary>
+    public string? Validator => ReadsBody && Details is { Failures.Count: 0, Properties: { LastUpdated: { } updated } p }
+        ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{updated:O}|{p.Rows}|{p.RowsSampled}|{p.Steps}")
+        : null;
+}
+
 /// <summary>What a finding is about.</summary>
 public enum StatisticsFindingKind
 {

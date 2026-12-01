@@ -101,7 +101,8 @@ public sealed partial class CacheCategoryViewModel : SettingsCategoryViewModel
 
     /// <summary>What the chosen freshness means, kind by kind.</summary>
     public string FreshnessText => $"{_saved.Freshness}: {AgesText(_saved.Freshness)}. " +
-                                   "Results that never change once read (closed Query Store intervals, query text and plans by id) have no limit.";
+                                   "Results that never change once read (closed Query Store intervals, query text and plans by id, a statistic's histogram " +
+                                   "until it is updated) have no limit. Table Statistics' table list is shown past its limit while it is read again.";
 
     private static string AgesText(CacheFreshness freshness)
     {

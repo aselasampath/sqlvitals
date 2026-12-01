@@ -6,9 +6,10 @@ namespace SqlVitals.Engine.Cache;
 /// A validator read at most once per cached call (#257, #258): to check the entry, or to keep with
 /// a new one, whichever comes first. A query error reading it (a timeout, an engine without the
 /// view, no row where one was expected) is no validator: the result is read live and not reused. A
-/// failure to reach the server is thrown, so the caller doesn't wait for it twice.
+/// failure to reach the server is thrown, so the caller doesn't wait for it twice. A read that
+/// answers null (#260: the table is locked now) is no validator either.
 /// </summary>
-internal sealed class ValidatorRead(Func<CancellationToken, Task<string>> read)
+internal sealed class ValidatorRead(Func<CancellationToken, Task<string?>> read)
 {
     private Task<string?>? _read;
 

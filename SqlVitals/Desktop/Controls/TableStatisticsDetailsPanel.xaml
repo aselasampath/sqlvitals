@@ -51,6 +51,8 @@
                        Visibility="{Binding ReadDenied, Converter={StaticResource Shown}}"/>
             <TextBlock x:Name="TxtProblem" Text="{Binding Problem}" Foreground="{StaticResource StaleText}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"
                        Visibility="{Binding Problem, Converter={StaticResource Shown}}"/>
+            <TextBlock x:Name="TxtHistogramSource" Text="{Binding HistogramSource}" Foreground="{StaticResource TextMuted}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"
+                       Visibility="{Binding HistogramSource, Converter={StaticResource Shown}}"/>
 
             <!-- ── Its header ── -->
             <WrapPanel x:Name="HeaderFigures" Margin="0,12,0,0" Visibility="{Binding CanRead, Converter={StaticResource Shown}}">

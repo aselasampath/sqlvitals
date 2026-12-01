@@ -4,6 +4,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SqlVitals.Desktop.Services;
+using SqlVitals.Engine.Cache;
 using SqlVitals.Engine.Repositories;
 using SqlVitals.Engine.TableStatistics;
 using SqlVitals.Engine.Verdicts;
@@ -20,6 +21,9 @@ namespace SqlVitals.Desktop.ViewModels.Pages;
 /// when it fails. The Statistics tab's state is in <see cref="TableStatisticsDetailsViewModel"/>.
 /// A link opens it on a table by name (#244, <see cref="OpenOn"/>); one it can't find is said in
 /// <see cref="TargetProblem"/>, and the page goes on with what it can show.
+/// Through the cache (#260), the database and table lists show at once, and past their maximum age
+/// are read again in the background (<see cref="ReadExpiredAsync"/>) under the selection and filters;
+/// a table's indexes and a statistic's histogram read on their own tell the source chip where they came from.
 /// </summary>
 public sealed partial class TableStatisticsViewModel : PageViewModel
 {
@@ -50,7 +54,8 @@ public sealed partial class TableStatisticsViewModel : PageViewModel
     {
         _repo = repo;
         _navigator = navigator;
-        Statistics = new TableStatisticsDetailsViewModel(repo, dialogs, time ?? TimeProvider.System, ShowReading, ReportSideError);
+        Statistics = new TableStatisticsDetailsViewModel(repo, dialogs, time ?? TimeProvider.System, ShowReading, ReportSideError,
+                                                         ShowPartSource, () => DataSource.AlwaysLive);
         Health.Replace(TableStatisticsHealthText.Chips);
         Schema.PropertyChanged += (_, e) => Follow(e, TableFiltersChanged);
         Health.PropertyChanged += (_, e) => Follow(e, TableFiltersChanged);
@@ -369,6 +374,88 @@ public sealed partial class TableStatisticsViewModel : PageViewModel
 
     protected override void ShowLoadError(Exception exception) => ShowError($"the tables in {SelectedDatabase ?? "this database"}", exception);
 
+    // The database and table lists are shown past their maximum age, and read again here (#260).
+    protected override bool RefreshesExpired => true;
+
+    /// <summary>
+    /// The database or table list was shown from the cache past its maximum age (#260): read again
+    /// now, and put on screen under the selection and filters, which stay. Another database chosen
+    /// meanwhile stops it, as it stops the page's own read.
+    /// </summary>
+    protected override async Task ReadExpiredAsync(IReadOnlyList<CacheKind> expired, CancellationToken cancel)
+    {
+        using var run = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        _tablesRun = run;
+        try
+        {
+            var database = SelectedDatabase;
+            if (expired.Contains(CacheKind.TableDatabases))
+            {
+                var databases = await _repo.GetTableDatabasesAsync(run.Token);
+                run.Token.ThrowIfCancellationRequested();
+                ShowDatabases(databases);
+            }
+            if (SelectedDatabase != database)
+            {
+                // The database shown has gone: the one shown now, as on opening.
+                var list = await _repo.GetTableSizesAsync(DatabaseRead, run.Token);
+                run.Token.ThrowIfCancellationRequested();
+                await ShowTablesAsync(list, run.Token);
+            }
+            else if (expired.Contains(CacheKind.TableSizes))
+            {
+                var list = await _repo.GetTableSizesAsync(DatabaseRead, run.Token);
+                run.Token.ThrowIfCancellationRequested();
+                ShowRefreshedTables(list);
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_tablesRun, run))
+                _tablesRun = null;
+        }
+    }
+
+    // The table list read again in the background (#260): its rows replace the old ones under the
+    // selection and filters. Health already rated carries over; the tables not yet rated are rated
+    // now. The table selected stays selected, and its details aren't read again.
+    private void ShowRefreshedTables(TableSizeList list)
+    {
+        var database = SelectedDatabase ?? ConnectedDatabase ?? "";
+        Verdict = TableStatisticsVerdict.From(database, list.Tables, list.Failures);
+
+        var largest = list.Tables.Max(t => t.TotalPages) ?? 0;
+        var rated = Tables.Where(r => r.Health is not null).ToDictionary(r => r.Table.ObjectId, r => r.Health!);
+        var rows = list.Tables.Select(t => new TableSizeRow(t, largest)).ToList();
+        foreach (var row in rows)
+            if (rated.TryGetValue(row.Table.ObjectId, out var health))
+                row.ShowHealth(health);
+
+        var selected = SelectedTable?.Table.ObjectId;
+        TableSizeRow? again;
+        _holding = true;
+        try
+        {
+            _noneVisible = list.Failures.Any(f => f.What == TableReadFailure.Names);
+            Schema.Replace(rows.Select(r => r.SchemaName));
+            Tables.Replace(rows);
+            again = rows.FirstOrDefault(r => r.Table.ObjectId == selected);
+            SelectedTable = again;
+        }
+        finally
+        {
+            _holding = false;
+        }
+
+        // Every table rated already: what the rating said (a missing permission) stays said.
+        if (rows.Where(r => r.Health is null).ToList() is { Count: > 0 } unrated)
+            StartHealth(unrated);
+        TableHealthArrived?.Invoke();
+        // The table selected has gone since: its details go too.
+        if (again is null && selected is not null)
+            ShowNoTable();
+    }
+
     protected override void OnLeaving()
     {
         _detailsRun?.Cancel();
@@ -567,15 +654,23 @@ public sealed partial class TableStatisticsViewModel : PageViewModel
         using var run = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         _detailsRun = run;
         ShowFigures(row.Table);
+        var page = CacheScope.Current;
         try
         {
-            var list = await _repo.GetTableIndexesAsync(DatabaseRead, row.Table.ObjectId, run.Token);
+            TableIndexList list;
+            CacheReadSummary used;
+            using (var part = CacheScope.Begin(page?.Live ?? DataSource.AlwaysLive))
+            {
+                list = await _repo.GetTableIndexesAsync(DatabaseRead, row.Table.ObjectId, run.Token);
+                used = part.Summary;
+            }
             if (run.IsCancellationRequested)
             {
                 ShowStopped(row, run);
                 return false;
             }
             ShowDetails(row.Table, list);
+            TellChip(page, used);
             return true;
         }
         catch (Exception ex) when (run.IsCancellationRequested || ex is OperationCanceledException)
@@ -596,6 +691,17 @@ public sealed partial class TableStatisticsViewModel : PageViewModel
             if (ReferenceEquals(_detailsRun, run))
                 _detailsRun = null;
         }
+    }
+
+    // Where a part read on its own came from (#260): the page's read hears of it when it is within
+    // one; otherwise the chip takes it in, in place of the same kinds read before.
+    private void TellChip(CacheScope? page, CacheReadSummary used)
+    {
+        if (page is not null)
+            foreach (var read in used.Reads)
+                page.Record(read);
+        else
+            ShowPartSource(used);
     }
 
     // Cancelled with no other choice made: the loading bar's Stop. Its grid is empty, and this says why.

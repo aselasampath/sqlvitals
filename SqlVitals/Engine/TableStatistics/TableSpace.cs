@@ -113,7 +113,7 @@ public static class TableSpace
     public static IReadOnlyList<TableSize> Merge(IEnumerable<(int ObjectId, string Schema, string Table)> tables,
                                                  IReadOnlyDictionary<int, (long Rows, long DataPages, long IndexPages)>? sizes,
                                                  IReadOnlySet<int> locked) =>
-        tables.Select(t =>
+        Sorted(tables.Select(t =>
               {
                   if (locked.Contains(t.ObjectId))
                       return new TableSize(t.ObjectId, t.Schema, t.Table, null, null, null, true);
@@ -121,8 +121,11 @@ public static class TableSpace
                       return new TableSize(t.ObjectId, t.Schema, t.Table, null, null, null, false);
                   var size = sizes.GetValueOrDefault(t.ObjectId);
                   return new TableSize(t.ObjectId, t.Schema, t.Table, size.Rows, size.DataPages, size.IndexPages, false);
-              })
-              .OrderByDescending(t => t.TotalPages ?? -1)
+              }));
+
+    /// <summary>The largest first, then by name; those with no size (locked, or unread) last.</summary>
+    public static IReadOnlyList<TableSize> Sorted(IEnumerable<TableSize> tables) =>
+        tables.OrderByDescending(t => t.TotalPages ?? -1)
               .ThenBy(t => t.SchemaName, StringComparer.OrdinalIgnoreCase)
               .ThenBy(t => t.TableName, StringComparer.OrdinalIgnoreCase)
               .ToList();

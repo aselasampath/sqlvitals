@@ -168,7 +168,7 @@ public sealed class ResultCacheStore
             : conn.Execute("DELETE FROM entries WHERE kind = @Kind;", new { Kind = kind }), 0);
 
     /// <summary>
-    /// What no longer counts (#257): entries past their kind's maximum age, of a kind this version
+    /// What no longer counts (#257): entries past their kind's maximum age (or how long it is kept, #260), of a kind this version
     /// doesn't know or another schema version of it, and the least recently used past the size limit.
     /// </summary>
     /// <param name="kinds">The kinds this version knows; <see cref="CacheKind.All"/> in the app.</param>
@@ -189,7 +189,7 @@ public sealed class ResultCacheStore
                     deleted += conn.Execute("DELETE FROM entries WHERE kind = @Kind AND schema_version = @Schema;", new { Kind = name, Schema = schema });
             }
             foreach (var kind in kinds)
-                if (settings.MaxAge(kind) is { } age)
+                if (settings.KeepFor(kind) is { } age)
                     deleted += conn.Execute("DELETE FROM entries WHERE kind = @Kind AND as_of_utc < @Before;",
                                             new { Kind = kind.Name, Before = now - (long)age.TotalMilliseconds });
             return deleted + TrimTo(conn, settings.SizeLimitBytes);

@@ -4,7 +4,11 @@ namespace SqlVitals.Engine.Cache;
 
 /// <summary>A result read from the server, and its validator then.</summary>
 /// <param name="Validator">What tells whether it has changed since (the server's version and start time); null for none.</param>
-public readonly record struct Fresh<T>(T Value, string? Validator);
+/// <param name="Keep">
+/// Whether to keep it (#260): false for a result that holds something passing (a table locked
+/// while it was read, a part that failed), which is shown but not kept. What was kept before stays.
+/// </param>
+public readonly record struct Fresh<T>(T Value, string? Validator, bool Keep = true);
 
 /// <summary>What a read in parts (<see cref="ResultCache.ReadMergedAsync{TPart, T}"/>) answered (#259).</summary>
 /// <param name="Value">The result: the cached part and the live one, merged.</param>
@@ -64,7 +68,14 @@ public sealed class ResultCache(ResultCacheStore store, Func<CacheSettings> sett
                 var utc = _time.GetUtcNow().UtcDateTime;
                 if (now.MaxAge(key.Kind) is { } age && utc - entry.AsOfUtc > age)
                 {
-                    // Past its maximum age: never shown as if current.
+                    // Past its maximum age: never shown as if current. A kind the page reads again in
+                    // the background is shown as it is, saying so, if it still holds (#260).
+                    if (scope is { RefreshesExpired: true } && key.Kind.RefreshedInBackground && now.KeepFor(key.Kind) is { } kept && utc - entry.AsOfUtc <= kept
+                        && (readValidator is null || await readValidator(cancellationToken) is { } still && entry.IsValidFor(still)))
+                    {
+                        scope.Record(new CacheRead(key.Kind, CacheSource.Cache, entry.AsOfUtc, Expired: true));
+                        return entry.Value;
+                    }
                     await Task.Run(() => store.Delete(key), CancellationToken.None);
                 }
                 else if (readValidator is null)
@@ -103,8 +114,9 @@ public sealed class ResultCache(ResultCacheStore store, Func<CacheSettings> sett
         var limit = settings().SizeLimitBytes;
         // Turned off, or made stricter, while it read: not kept. Asked again inside the store's
         // lock, so a Clear that ran meanwhile isn't undone by this write.
-        await Task.Run(() => store.Put(key, fresh.Value, fresh.Validator, asOf, limit, () => settings().Allows(key.Kind)),
-                       CancellationToken.None);
+        if (fresh.Keep)
+            await Task.Run(() => store.Put(key, fresh.Value, fresh.Validator, asOf, limit, () => settings().Allows(key.Kind)),
+                           CancellationToken.None);
         scope?.Record(new CacheRead(key.Kind, CacheSource.Live, asOf));
         return fresh.Value;
     }

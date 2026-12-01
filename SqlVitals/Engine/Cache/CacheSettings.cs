@@ -86,6 +86,14 @@ public sealed record CacheKind(string Name, int SchemaVersion, CacheAgeClass Age
     /// <summary>What a page's chip calls it: "Index fragmentation". Its <see cref="Name"/> unless set.</summary>
     public string Title { get; init; } = Name;
 
+    /// <summary>
+    /// Past its maximum age, it is still shown at once, as cached and with its age, while the page
+    /// reads it again in the background (#260: Table Statistics' table list); it is kept for
+    /// <see cref="CacheSettings.KeepFor"/> rather than its maximum age. Only inside a page's read
+    /// (a <see cref="CacheScope"/>), whose page reads it again; otherwise it is read live as any kind.
+    /// </summary>
+    public bool RefreshedInBackground { get; init; }
+
     /// <summary>The server's edition, version, Azure flag and the login's permissions (<c>ServerCapabilities</c>).</summary>
     public static CacheKind ServerInfo { get; } = new("server-info", 1, CacheAgeClass.ServerInfo, Shown: false) { Title = "Server info" };
 
@@ -121,13 +129,39 @@ public sealed record CacheKind(string Name, int SchemaVersion, CacheAgeClass Age
     /// <summary>A Query Store plan's XML by its plan_id (#259), checked against its query, hash and first compile.</summary>
     public static CacheKind QueryStorePlan { get; } = new("query-store-plan", 1, CacheAgeClass.Immutable, CacheSensitivity.Plan) { Title = "Plan" };
 
+    /// <summary>Table Statistics' list of databases (#260): kept by age alone, and shown past it while it is read again.</summary>
+    public static CacheKind TableDatabases { get; } =
+        new("table-databases", 1, CacheAgeClass.CatalogSnapshot) { Title = "Database list", RefreshedInBackground = true };
+
+    /// <summary>
+    /// Table Statistics' table list and sizes, per database (#260): checked against the database's
+    /// create date and its user tables (how many, and the last one created or altered), and shown
+    /// past its maximum age while it is read again. A list with a locked table or a failure isn't kept.
+    /// </summary>
+    public static CacheKind TableSizes { get; } =
+        new("table-sizes", 1, CacheAgeClass.CatalogSnapshot) { Title = "Table sizes", RefreshedInBackground = true };
+
+    /// <summary>
+    /// One table's index sizes and usage (#260): checked against the server's start time (usage
+    /// resets), the database's create date, and the table and its indexes as the catalog has them.
+    /// </summary>
+    public static CacheKind TableIndexes { get; } = new("table-indexes", 1, CacheAgeClass.CatalogSnapshot) { Title = "Index sizes and usage" };
+
+    /// <summary>
+    /// One statistic's histogram and density vector (#260), checked against its <c>last_updated</c>,
+    /// rows and steps before each use. The histogram's keys are real values from the table.
+    /// </summary>
+    public static CacheKind StatisticsHistogram { get; } =
+        new("statistics-histogram", 1, CacheAgeClass.Immutable, CacheSensitivity.StatisticsValues) { Title = "Histogram and density" };
+
     /// <summary>
     /// Every kind this version of SqlVitals knows. An entry of any other kind (a newer or older
     /// version's) is deleted at start. The later stories of #256 add theirs.
     /// </summary>
     public static IReadOnlyList<CacheKind> All { get; } =
         [ServerInfo, IndexHealth, IndexUsage, IndexFragmentation, StaleStatistics,
-         QueryStoreIntervals, QueryStoreQueryIntervals, QueryStoreText, QueryStorePlan];
+         QueryStoreIntervals, QueryStoreQueryIntervals, QueryStoreText, QueryStorePlan,
+         TableDatabases, TableSizes, TableIndexes, StatisticsHistogram];
 
     /// <summary>The kind called <paramref name="name"/>; null when this version doesn't know it.</summary>
     public static CacheKind? Find(string name) => All.FirstOrDefault(k => k.Name == name);
@@ -153,6 +187,12 @@ public static class CacheAges
         (CacheAgeClass.UsageStats, _)                           => TimeSpan.FromMinutes(30),
         _                                                       => null,
     };
+
+    /// <summary>
+    /// How long a kind shown past its maximum age while it is read again
+    /// (<see cref="CacheKind.RefreshedInBackground"/>, #260) is kept at most: 1, 7 or 30 days, as server info.
+    /// </summary>
+    public static TimeSpan KeptExpired(CacheFreshness freshness) => MaxAge(CacheAgeClass.ServerInfo, freshness)!.Value;
 
     /// <summary>"7 d", "12 h", "30 min", for Settings.</summary>
     public static string Describe(TimeSpan? age) => age switch
@@ -196,6 +236,15 @@ public sealed record CacheSettings(
 
     /// <summary>How long a kind's results stay good with these settings; null for no limit.</summary>
     public TimeSpan? MaxAge(CacheKind kind) => CacheAges.MaxAge(kind.Age, Freshness);
+
+    /// <summary>
+    /// How long a kind's entries stay in <c>cache.db</c>: its maximum age, or for a kind shown past
+    /// it while it is read again (#260), <see cref="CacheAges.KeptExpired"/>. Null for no limit.
+    /// </summary>
+    public TimeSpan? KeepFor(CacheKind kind) =>
+        kind.RefreshedInBackground && MaxAge(kind) is { } age ? Max(age, CacheAges.KeptExpired(Freshness)) : MaxAge(kind);
+
+    private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
 
     /// <summary>
     /// Whether a kind may be cached with these settings: query text as <see cref="QueryText"/>
