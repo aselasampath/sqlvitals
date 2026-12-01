@@ -416,18 +416,36 @@ public class QueryStoreRepository(SqlTarget target, ServerCapabilitiesCache? cap
     public async Task<QueryStoreQueryDetails> GetQueryStoreQueryDetailsAsync(long queryId, QueryStorePeriod period, CancellationToken cancellationToken = default)
     {
         using var conn = CreateConnection();
-        var features = await FeaturesAsync(conn, cancellationToken: cancellationToken);
-
         var info = Row(await QFirst(conn, QueryInfoSql, cancellationToken, new { queryId }));
         if (info is null)
             return new QueryStoreQueryDetails(null, [], []);
 
         var query = new QueryStoreQueryInfo(Long(info, "QueryId"), Long(info, "ObjectId"), StrOrNull(info, "ObjectName"), Str(info, "QueryText"));
+        var plans = await ReadQueryPlansAsync(conn, queryId, cancellationToken);
+        var intervals = await ReadQueryIntervalsAsync(conn, queryId, period, cancellationToken);
+        return new QueryStoreQueryDetails(query, intervals, plans);
+    }
 
-        var plans = Rows(await Q(conn, QueryPlansSql, cancellationToken, new { queryId })).Select(r => new QueryStorePlanState(
+    public async Task<IReadOnlyList<QueryStorePlanState>> GetQueryStoreQueryPlansAsync(long queryId, CancellationToken cancellationToken = default)
+    {
+        using var conn = CreateConnection();
+        return await ReadQueryPlansAsync(conn, queryId, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<QueryStorePlanInterval>> GetQueryStoreQueryIntervalsAsync(long queryId, QueryStorePeriod period, CancellationToken cancellationToken = default)
+    {
+        using var conn = CreateConnection();
+        return await ReadQueryIntervalsAsync(conn, queryId, period, cancellationToken);
+    }
+
+    private async Task<List<QueryStorePlanState>> ReadQueryPlansAsync(IDbConnection conn, long queryId, CancellationToken cancellationToken) =>
+        Rows(await Q(conn, QueryPlansSql, cancellationToken, new { queryId })).Select(r => new QueryStorePlanState(
             Long(r, "PlanId"), Bool(r, "IsForced"), Long(r, "ForceFailures"), StrOrNull(r, "LastFailureReason"))).ToList();
 
-        var intervals = Rows(await Q(conn, QueryIntervalsSql(features.LogBytes, features.TempDb),
+    private async Task<List<QueryStorePlanInterval>> ReadQueryIntervalsAsync(IDbConnection conn, long queryId, QueryStorePeriod period, CancellationToken cancellationToken)
+    {
+        var features = await FeaturesAsync(conn, cancellationToken: cancellationToken);
+        return Rows(await Q(conn, QueryIntervalsSql(features.LogBytes, features.TempDb),
                 cancellationToken, Parameters(period, new { queryId }), ExtendedTimeoutSec))
             .Select(r => new QueryStorePlanInterval(
                 Utc(r, "StartTime") ?? DateTime.MinValue,
@@ -435,10 +453,71 @@ public class QueryStoreRepository(SqlTarget target, ServerCapabilitiesCache? cap
                 Long(r, "Failed"),
                 ReadTotals(r),
                 Utc(r, "FirstExecution"),
-                Utc(r, "LastExecution")))
+                Utc(r, "LastExecution"),
+                Utc(r, "EndTime")))
             .ToList();
+    }
 
-        return new QueryStoreQueryDetails(query, intervals, plans);
+    // ── What the cache reads on its own (#259) ────────────────────────────
+
+    internal static readonly string CacheStateSql = SqlScripts.Get("QueryStore/CacheState").Replace("/*OBJECT_NAME*/", ObjectNameSql);
+
+    public async Task<QueryStoreCacheState> GetQueryStoreCacheStateAsync(long? queryId, DateTime? intervalStartUtc, CancellationToken cancellationToken = default)
+    {
+        using var conn = CreateConnection();
+        var intervalStart = intervalStartUtc is { } start ? new DateTimeOffset(DateTime.SpecifyKind(start, DateTimeKind.Utc)) : (DateTimeOffset?)null;
+        var r = Row(await QFirst(conn, CacheStateSql, cancellationToken, new { queryId, intervalStart }))
+                ?? throw new InvalidOperationException("Query Store's state read no row.");
+        return new QueryStoreCacheState(
+            (int)Long(r, "DatabaseId"),
+            Value(r, "CreatedAt") is DateTime created ? created : DateTime.MinValue,
+            Str(r, "ActualState"),
+            (int)Long(r, "IntervalLengthMinutes"),
+            Utc(r, "ServerNow") ?? throw new InvalidOperationException("Query Store's state read no server time."),
+            Value(r, "IntervalFound") is null ? null : Bool(r, "IntervalFound"),
+            LongOrNull(r, "QueryTextId"),
+            Long(r, "ObjectId"),
+            StrOrNull(r, "ObjectName"),
+            StrOrNull(r, "TextHandle"));
+    }
+
+    /// <summary>The database's totals per interval: what Over Time sums per slot, with each interval's end.</summary>
+    internal static string IntervalTotalsSql(bool hasLogBytes, bool hasTempDb) => SqlScripts.Get("QueryStore/IntervalTotals")
+        .Replace("/*PERIOD*/", PeriodSql)
+        .Replace("/*TOTALS*/", TotalsSql(hasLogBytes, hasTempDb));
+
+    public Task<QueryStoreRows<QueryStoreIntervalTotals>> GetQueryStoreIntervalTotalsAsync(QueryStorePeriod period, CancellationToken cancellationToken = default) =>
+        ReadAsync(async conn =>
+        {
+            var features = await FeaturesAsync(conn, cancellationToken: cancellationToken);
+            var rows = await Q(conn, IntervalTotalsSql(features.LogBytes, features.TempDb), cancellationToken, Parameters(period), ExtendedTimeoutSec);
+            return Rows(rows)
+                .Select(r => new QueryStoreIntervalTotals(Utc(r, "StartTime") ?? DateTime.MinValue, Utc(r, "EndTime") ?? DateTime.MaxValue, ReadTotals(r)))
+                .ToList();
+        });
+
+    internal static readonly string QueryTextSql = SqlScripts.Get("QueryStore/QueryText");
+
+    public async Task<string?> GetQueryStoreQueryTextAsync(long queryTextId, CancellationToken cancellationToken = default)
+    {
+        using var conn = CreateConnection();
+        return Row(await QFirst(conn, QueryTextSql, cancellationToken, new { queryTextId })) is { } r ? Str(r, "QueryText") : null;
+    }
+
+    internal static readonly string PlanIdentitySql = SqlScripts.Get("QueryStore/PlanIdentity");
+
+    public async Task<string?> GetQueryStorePlanIdentityAsync(long planId, CancellationToken cancellationToken = default)
+    {
+        using var conn = CreateConnection();
+        return Row(await QFirst(conn, PlanIdentitySql, cancellationToken, new { planId })) is { } r ? StrOrNull(r, "PlanIdentity") : null;
+    }
+
+    internal static readonly string PlanSql = SqlScripts.Get("QueryRegression/QueryStorePlan");
+
+    public async Task<string?> GetQueryStorePlanAsync(long planId, CancellationToken cancellationToken = default)
+    {
+        using var conn = CreateConnection();
+        return Row(await QFirst(conn, PlanSql, cancellationToken, new { planId })) is { } r ? StrOrNull(r, "QueryPlan") : null;
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────

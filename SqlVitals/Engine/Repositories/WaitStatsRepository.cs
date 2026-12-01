@@ -52,7 +52,11 @@ public class WaitStatsRepository(SqlTarget target, ServerCapabilitiesCache capab
     private readonly QueryRegressionRepository _regressions = new(target, capabilities);
 
     // Remembers which Query Store views and columns the server has, so one instance per connection.
-    private readonly QueryStoreRepository _queryStore = new(target, capabilities);
+    // Its decorator keeps closed intervals, query text and plans (#259); Query Regressions' View
+    // Plan reads its plans through it too.
+    private readonly IQueryStoreRepository _queryStore = decorators?.QueryStore is { } decorateQueryStore
+        ? decorateQueryStore(new QueryStoreRepository(target, capabilities))
+        : new QueryStoreRepository(target, capabilities);
 
     private readonly DeadlockRepository _deadlocks = new(target, capabilities);
 
@@ -190,7 +194,7 @@ public class WaitStatsRepository(SqlTarget target, ServerCapabilitiesCache capab
         => _regressions.GetQueryStoreTextsAsync(queryIds, cancellationToken: cancellationToken);
 
     public Task<string?> GetQueryStorePlanAsync(long planId, CancellationToken cancellationToken = default)
-        => _regressions.GetQueryStorePlanAsync(planId, cancellationToken: cancellationToken);
+        => _queryStore.GetQueryStorePlanAsync(planId, cancellationToken: cancellationToken);
 
     public Task<string?> GetCachedPlanForQueryHashAsync(string queryHash, CancellationToken cancellationToken = default)
         => _regressions.GetCachedPlanForQueryHashAsync(queryHash, cancellationToken: cancellationToken);
@@ -224,6 +228,24 @@ public class WaitStatsRepository(SqlTarget target, ServerCapabilitiesCache capab
 
     public Task<QueryStoreQueryDetails> GetQueryStoreQueryDetailsAsync(long queryId, QueryStore.QueryStorePeriod period, CancellationToken cancellationToken = default)
         => _queryStore.GetQueryStoreQueryDetailsAsync(queryId, period, cancellationToken: cancellationToken);
+
+    public Task<QueryStoreCacheState> GetQueryStoreCacheStateAsync(long? queryId, DateTime? intervalStartUtc, CancellationToken cancellationToken = default)
+        => _queryStore.GetQueryStoreCacheStateAsync(queryId, intervalStartUtc, cancellationToken: cancellationToken);
+
+    public Task<QueryStoreRows<QueryStoreIntervalTotals>> GetQueryStoreIntervalTotalsAsync(QueryStore.QueryStorePeriod period, CancellationToken cancellationToken = default)
+        => _queryStore.GetQueryStoreIntervalTotalsAsync(period, cancellationToken: cancellationToken);
+
+    public Task<string?> GetQueryStoreQueryTextAsync(long queryTextId, CancellationToken cancellationToken = default)
+        => _queryStore.GetQueryStoreQueryTextAsync(queryTextId, cancellationToken: cancellationToken);
+
+    public Task<IReadOnlyList<QueryStorePlanState>> GetQueryStoreQueryPlansAsync(long queryId, CancellationToken cancellationToken = default)
+        => _queryStore.GetQueryStoreQueryPlansAsync(queryId, cancellationToken: cancellationToken);
+
+    public Task<IReadOnlyList<QueryStorePlanInterval>> GetQueryStoreQueryIntervalsAsync(long queryId, QueryStore.QueryStorePeriod period, CancellationToken cancellationToken = default)
+        => _queryStore.GetQueryStoreQueryIntervalsAsync(queryId, period, cancellationToken: cancellationToken);
+
+    public Task<string?> GetQueryStorePlanIdentityAsync(long planId, CancellationToken cancellationToken = default)
+        => _queryStore.GetQueryStorePlanIdentityAsync(planId, cancellationToken: cancellationToken);
 
     // ── Deadlock history (delegated to DeadlockRepository) ────────────
     public Task<Deadlocks.DeadlockHistory> GetDeadlockHistoryAsync(CancellationToken cancellationToken = default)

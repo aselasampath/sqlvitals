@@ -11,6 +11,11 @@ namespace SqlVitals.Engine.Repositories;
 /// Wraps the index repository (#258); given a server repository for its validators, which are
 /// never cached.
 /// </param>
+/// <param name="QueryStore">
+/// Wraps the Query Store repository (#259), which reads its own validators. Query Store's plans
+/// are read through it, Query Regressions' too.
+/// </param>
 public sealed record RepositoryDecorators(
     Func<IServerRepository, ServerCapabilitiesCache, IServerRepository>? Server = null,
-    Func<IIndexRepository, IServerRepository, IIndexRepository>? Index = null);
+    Func<IIndexRepository, IServerRepository, IIndexRepository>? Index = null,
+    Func<IQueryStoreRepository, IQueryStoreRepository>? QueryStore = null);

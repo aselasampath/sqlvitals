@@ -50,13 +50,14 @@ public sealed class RepositoryFactory(IConfiguration appSettings, CacheService? 
         };
 
     // The cache's decorators wrap their areas: server info (#257), Index Health and Stale
-    // Statistics (#258). appsettings.json's connection has no id to key them by, so it reads the
-    // server only.
+    // Statistics (#258), Query Store (#259). appsettings.json's connection has no id to key them
+    // by, so it reads the server only.
     public IWaitStatsRepository Create(SqlTarget target) =>
         cache is not null && target.ConnectionId is { } id
             ? new WaitStatsRepository(target, new ServerCapabilitiesCache(), new RepositoryDecorators(
                   Server: (server, shared) => new CachingServerRepository(server, cache.Cache, id, shared),
-                  Index:  (indexes, server) => new CachingIndexRepository(indexes, server, cache.Cache, id)))
+                  Index:  (indexes, server) => new CachingIndexRepository(indexes, server, cache.Cache, id),
+                  QueryStore: queryStore => new CachingQueryStoreRepository(queryStore, cache.Cache, id)))
             : new WaitStatsRepository(target);
 
     /// <summary>

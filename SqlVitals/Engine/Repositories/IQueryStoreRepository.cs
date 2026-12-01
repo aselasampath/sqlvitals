@@ -8,7 +8,7 @@ namespace SqlVitals.Engine.Repositories;
 /// read only. Rows are grouped and ranked on the server, so only the top N come back. A tab whose
 /// view or column this version lacks gets its rows empty with the reason, never an error.
 /// </summary>
-public interface IQueryStoreRepository
+public interface IQueryStoreRepository : IQueryStorePlanReader
 {
     /// <summary>Query Store's settings and the top 20 queries by CPU in the last 24 hours, for Export for AI.</summary>
     Task<(QueryStoreHealth? Health, IEnumerable<QueryStoreTopQuery> TopQueries)> GetQueryStoreAsync(CancellationToken cancellationToken = default);
@@ -38,4 +38,31 @@ public interface IQueryStoreRepository
 
     /// <summary>One query's text, its plans, and each plan's executions per interval in the period.</summary>
     Task<QueryStoreQueryDetails> GetQueryStoreQueryDetailsAsync(long queryId, QueryStorePeriod period, CancellationToken cancellationToken = default);
+
+    // ── The parts the cache reads on their own (#259) ──────────────────────
+
+    /// <summary>
+    /// What says a cached result still holds, in one cheap query: the database, Query Store's state,
+    /// whether the interval starting at <paramref name="intervalStartUtc"/> is still there, the
+    /// server's clock, and what identifies query <paramref name="queryId"/>.
+    /// </summary>
+    Task<QueryStoreCacheState> GetQueryStoreCacheStateAsync(long? queryId, DateTime? intervalStartUtc, CancellationToken cancellationToken = default);
+
+    /// <summary>The database's totals per interval in the period, with when each interval ends; those with nothing recorded are left out.</summary>
+    Task<QueryStoreRows<QueryStoreIntervalTotals>> GetQueryStoreIntervalTotalsAsync(QueryStorePeriod period, CancellationToken cancellationToken = default);
+
+    /// <summary>A query text by its query_text_id; null when Query Store no longer has it.</summary>
+    Task<string?> GetQueryStoreQueryTextAsync(long queryTextId, CancellationToken cancellationToken = default);
+
+    /// <summary>One query's plans, and whether each is forced now.</summary>
+    Task<IReadOnlyList<QueryStorePlanState>> GetQueryStoreQueryPlansAsync(long queryId, CancellationToken cancellationToken = default);
+
+    /// <summary>One query's executions per interval and plan in the period, with when each interval ends.</summary>
+    Task<IReadOnlyList<QueryStorePlanInterval>> GetQueryStoreQueryIntervalsAsync(long queryId, QueryStorePeriod period, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// What identifies a plan (its database, query, hash and first compile), checked before a cached
+    /// plan is shown; null when Query Store no longer has it.
+    /// </summary>
+    Task<string?> GetQueryStorePlanIdentityAsync(long planId, CancellationToken cancellationToken = default);
 }

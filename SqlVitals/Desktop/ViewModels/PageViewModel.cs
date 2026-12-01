@@ -491,7 +491,7 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
                 _hasRead  = true;
                 LoadState = PageLoadState.Ready;
                 _lastReadUsedCache = scope.Summary.OldestCachedUtc is not null;
-                ShowSource(scope.Summary);
+                ShowSource(ShownSource ?? scope.Summary);
                 shown = true;
                 _barRead.Done();
                 _shell?.ReportRead(this, _runRead);
@@ -614,6 +614,24 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
             return;
         }
         DataSource.ShowPart(part);
+        TickSource();
+    }
+
+    /// <summary>
+    /// What the chip says, for a page that shows one part at a time (#259: Query Store's tabs): what
+    /// the part on screen used, in place of what the page's read used. Null for the read's.
+    /// </summary>
+    protected virtual CacheReadSummary? ShownSource => null;
+
+    /// <summary>
+    /// The part on screen changed, or was read on its own (#259): the chip says <see cref="ShownSource"/>.
+    /// While the page reads, its end does.
+    /// </summary>
+    protected void ShowSourceAgain()
+    {
+        if (IsBusy || ShownSource is not { } shown)
+            return;
+        DataSource.Show(shown);
         TickSource();
     }
 

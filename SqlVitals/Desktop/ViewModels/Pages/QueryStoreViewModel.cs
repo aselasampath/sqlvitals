@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiveChartsCore.Defaults;
 using SqlVitals.Desktop.Services;
+using SqlVitals.Engine.Cache;
 using SqlVitals.Engine.History;
 using SqlVitals.Engine.Models;
 using SqlVitals.Engine.QueryStore;
@@ -160,9 +161,16 @@ public sealed partial class QueryStoreViewModel : PageViewModel
 
     partial void OnSelectedTabChanged(int value)
     {
+        ShowSourceAgain();
         if (_storeStatus is not null && !_tabCurrent[value])
             _ = ReportErrorsOf(LoadTabAsync((Tab)value));
     }
+
+    // What each tab's last read used (#259): the source chip says the one on screen. Over Time is
+    // partly cached; the other tabs are read live, so the chip is hidden on them.
+    private readonly CacheReadSummary[] _tabSources = Tabs.Select(_ => CacheReadSummary.Empty).ToArray();
+
+    protected override CacheReadSummary? ShownSource => _tabSources[Math.Clamp(SelectedTab, 0, Tabs.Length - 1)];
 
     /// <summary>The latest read of a tab; for tests.</summary>
     internal Task TabLoaded { get; private set; } = Task.CompletedTask;
@@ -200,6 +208,8 @@ public sealed partial class QueryStoreViewModel : PageViewModel
             SetNotice(tab, new Notice(status.UnavailableReason!, status.EnableScript));
             SetTabStatus(tab, string.Empty);
             ClearTab(tab);
+            _tabSources[(int)tab] = CacheReadSummary.Empty;
+            ShowSourceAgain();
             return;
         }
 
@@ -208,10 +218,25 @@ public sealed partial class QueryStoreViewModel : PageViewModel
         using var reading = own is null ? NoReading.Instance : ShowReading($"Reading {TabName(tab)}", $"{TabName(tab)} read", own.Cancel);
         try
         {
-            var show = await ReadAsync(tab, status, pageRead ?? own!.Token);
+            // The tab's own scope says what it used (#259); within the page's read, the page hears
+            // of it too. A read of its own bypasses the cache when the page always shows live data.
+            var page = CacheScope.Current;
+            Action show;
+            CacheReadSummary used;
+            using (var part = CacheScope.Begin(page?.Live ?? DataSource.AlwaysLive))
+            {
+                show = await ReadAsync(tab, status, pageRead ?? own!.Token);
+                used = part.Summary;
+            }
             if (version == _tabVersion[(int)tab])
             {
                 show();
+                _tabSources[(int)tab] = used;
+                if (page is not null)
+                    foreach (var read in used.Reads)
+                        page.Record(read);
+                else if ((int)tab == SelectedTab)
+                    ShowSourceAgain();
                 reading.Done();
             }
         }
