@@ -94,6 +94,7 @@ public sealed class CachingConfigSecurityRepositoryTests : IDisposable
     [Theory]
     [InlineData("DatabaseName")]     // another default database: another one is "current"
     [InlineData("ServerState")]      // VIEW SERVER STATE granted: the processors and memory can be read
+    [InlineData("PerformanceState")] // VIEW SERVER PERFORMANCE STATE granted, on SQL Server 2022 and later
     [InlineData("Options")]          // sp_configure MAXDOP, cost threshold or max server memory
     [InlineData("Databases")]        // a database added or dropped
     [InlineData("DatabaseOptions")]  // auto-shrink, page verify or compatibility level changed
@@ -112,6 +113,34 @@ public sealed class CachingConfigSecurityRepositoryTests : IDisposable
         await Config().GetConfigurationChecksAsync();
 
         Assert.Equal(2, _config.CheckReads);
+    }
+
+    [Theory]
+    [InlineData("LogicalProcessors")]     // process affinity changed while the server runs
+    [InlineData("NumaNodes")]
+    [InlineData("ProcessorsPerNumaNode")]
+    [InlineData("PhysicalMemoryMb")]      // memory hot-added
+    public async Task WhenTheLoginMayReadThem_AProcessorOrMemoryChange_ReadsTheChecksAgain(string column)
+    {
+        await Config().GetConfigurationChecksAsync();
+        _config.Hardware[column] = (int)_config.Hardware[column]! + 1;
+
+        await Config().GetConfigurationChecksAsync();
+
+        Assert.Equal(2, _config.CheckReads);
+    }
+
+    [Fact]
+    public async Task WhenTheLoginMayNotReadThem_TheProcessorsAndMemoryArentRead()
+    {
+        // The checks can't see them either: they say "not checked" until a GRANT, which the validator sees.
+        _config.Row["ServerState"] = 0;
+        await Config().GetConfigurationChecksAsync();
+        _config.Hardware["LogicalProcessors"] = 64;
+
+        await Config().GetConfigurationChecksAsync();
+
+        Assert.Equal((1, 0), (_config.CheckReads, _config.HardwareReads));
     }
 
     [Fact]
@@ -219,6 +248,37 @@ public sealed class CachingConfigSecurityRepositoryTests : IDisposable
         Assert.Equal("Azure SQL Database has no sysadmin role.", cached.Problem);
     }
 
+    [Fact]
+    public async Task AResultReadBeforeAForget_IsShown_ButNotKeptAfterIt()
+    {
+        // A permission check (ForgetKinds) while the audit is still reading: what it read was read
+        // before a GRANT the check may follow, so it isn't kept for the next open.
+        var hold = new TaskCompletionSource();
+        _audit.Hold = hold.Task;
+        var reading = Audit().GetSecurityAuditAsync();
+        await _audit.Reading.Task;
+
+        _cache.ForgetKinds(Sales, [CacheKind.SecurityAudit]);
+        hold.SetResult();
+        Assert.Equal(_audit.Findings.Findings, (await reading).Findings);
+        Assert.Equal(0, _cache.Store.Count);
+
+        // A read that begins after it is kept, as before; another connection's never was forgotten.
+        _audit.Hold = null;
+        await Audit().GetSecurityAuditAsync();
+        await Audit().GetSecurityAuditAsync();
+        Assert.Equal(2, _audit.Reads);
+        hold = new TaskCompletionSource();
+        _audit.Hold = hold.Task;
+        _audit.Reading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        reading = Audit(Hr).GetSecurityAuditAsync();
+        await _audit.Reading.Task;
+        _cache.ForgetKinds(Sales, [CacheKind.SecurityAudit]);
+        hold.SetResult();
+        await reading;
+        Assert.NotNull(_cache.Store.Get<SecurityFindingList>(new CacheKey(Hr, CacheKind.SecurityAudit)));
+    }
+
     // ── Refresh and Settings ──────────────────────────────────────────────
 
     [Fact]
@@ -278,10 +338,26 @@ public sealed class CachingConfigSecurityRepositoryTests : IDisposable
         row["TempDbFiles"] = null;
         row.Remove("TempDbFileSizes");
 
-        Assert.Equal("Microsoft SQL Server 2022 (RTM-CU15)|2026-11-01T08:00:00.0000000|Sales|1|-1234|12|98765|-|?",
+        Assert.Equal("Microsoft SQL Server 2022 (RTM-CU15)|2026-11-01T08:00:00.0000000|Sales|1|0|-1234|12|98765|-|?",
                      ConfigurationRepository.Validator(row));
+        Assert.Equal("Microsoft SQL Server 2022 (RTM-CU15)|2026-11-01T08:00:00.0000000|Sales|1|0|-1234|12|98765|-|?||16|2|8|65536",
+                     ConfigurationRepository.Validator(row, FakeConfiguration.NewHardware()));
         // The dictionary's order doesn't matter.
         Assert.Equal(ConfigurationRepository.Validator(row), ConfigurationRepository.Validator(row.Reverse().ToDictionary()));
+    }
+
+    [Theory]
+    [InlineData(1, 0, true)]
+    [InlineData(0, 1, true)]       // VIEW SERVER PERFORMANCE STATE alone, from SQL Server 2022
+    [InlineData(0, 0, false)]
+    [InlineData(null, null, false)] // Azure SQL Database: no server permissions, no processors to read
+    public void TheProcessorsAndMemory_AreReadWhenTheLoginMay(int? serverState, int? performanceState, bool reads)
+    {
+        var row = FakeConfiguration.NewRow();
+        row["ServerState"] = serverState;
+        row["PerformanceState"] = performanceState;
+
+        Assert.Equal(reads, ConfigurationRepository.ReadsHardware(row));
     }
 
     private static WaitStatsException Failure(int number, string message) =>
@@ -300,9 +376,19 @@ public sealed class CachingConfigSecurityRepositoryTests : IDisposable
             "This login can't see the processors or memory.");
 
         public Dictionary<string, object?> Row { get; } = NewRow();
+        public Dictionary<string, object?> Hardware { get; } = NewHardware();
         public int CheckReads { get; private set; }
         public int ValidatorReads { get; private set; }
+        public int HardwareReads { get; private set; }
         public Exception? ValidatorFails { get; set; }
+
+        public static Dictionary<string, object?> NewHardware() => new()
+        {
+            ["LogicalProcessors"]     = 16,
+            ["NumaNodes"]             = 2,
+            ["ProcessorsPerNumaNode"] = 8,
+            ["PhysicalMemoryMb"]      = 65536,
+        };
 
         public static Dictionary<string, object?> NewRow() => new()
         {
@@ -310,6 +396,7 @@ public sealed class CachingConfigSecurityRepositoryTests : IDisposable
             ["StartedAt"]       = Started,
             ["DatabaseName"]    = "Sales",
             ["ServerState"]     = 1,
+            ["PerformanceState"] = 0,
             ["Options"]         = -1234,
             ["Databases"]       = 12,
             ["DatabaseOptions"] = 98765,
@@ -326,9 +413,12 @@ public sealed class CachingConfigSecurityRepositoryTests : IDisposable
         public Task<string> GetConfigurationValidatorAsync(CancellationToken cancellationToken = default)
         {
             ValidatorReads++;
-            return ValidatorFails is { } failure
-                ? Task.FromException<string>(failure)
-                : Task.FromResult(ConfigurationRepository.Validator(Row));
+            if (ValidatorFails is { } failure)
+                return Task.FromException<string>(failure);
+            if (!ConfigurationRepository.ReadsHardware(Row))
+                return Task.FromResult(ConfigurationRepository.Validator(Row));
+            HardwareReads++;
+            return Task.FromResult(ConfigurationRepository.Validator(Row, Hardware));
         }
     }
 
@@ -347,10 +437,19 @@ public sealed class CachingConfigSecurityRepositoryTests : IDisposable
 
         public int Reads { get; private set; }
 
-        public Task<SecurityFindingList> GetSecurityAuditAsync(CancellationToken cancellationToken = default)
+        /// <summary>Holds the read until it completes: a read still running.</summary>
+        public Task? Hold { get; set; }
+
+        /// <summary>Completed when a read reaches the server.</summary>
+        public TaskCompletionSource Reading { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<SecurityFindingList> GetSecurityAuditAsync(CancellationToken cancellationToken = default)
         {
             Reads++;
-            return Task.FromResult(Findings);
+            Reading.TrySetResult();
+            if (Hold is { } hold)
+                await hold;
+            return Findings;
         }
     }
 }

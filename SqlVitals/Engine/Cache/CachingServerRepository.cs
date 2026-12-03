@@ -84,11 +84,8 @@ public sealed class CachingServerRepository : IServerRepository
         // may results that said what the login couldn't read (#261). Deleted before it returns, so
         // a page read straight after it reads the server.
         _shared.Forget();
-        await Task.Run(() =>
-        {
-            foreach (var kind in CacheKind.All.Where(k => k.ReadAgainAfterPermissionCheck))
-                _cache.Store.DeleteKind(kind.Name, _key.ConnectionId);
-        }, CancellationToken.None);
+        await Task.Run(() => _cache.ForgetKinds(_key.ConnectionId, CacheKind.All.Where(k => k.ReadAgainAfterPermissionCheck)),
+                       CancellationToken.None);
         return probe;
     }
 

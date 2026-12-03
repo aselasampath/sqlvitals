@@ -96,16 +96,41 @@ public class ConfigurationRepository(SqlTarget target, ServerCapabilitiesCache? 
         var isAzure = (await CapabilitiesAsync(cancellationToken)).EngineEdition == ServerConfiguration.AzureSqlDatabaseEdition;
         var row = await QFirst(conn, isAzure ? CacheStateAzureSql : CacheStateSql, cancellationToken)
                   ?? throw new InvalidOperationException("The server didn't say what its configuration is.");
-        return Validator((IDictionary<string, object?>)row);
+        var state = (IDictionary<string, object?>)row;
+        if (!ReadsHardware(state))
+            return Validator(state);
+
+        // The processors and memory, as the checks read them: process affinity or hot-added memory
+        // changes them without a restart. Read only when the login may, as the checks do.
+        var hardware = await QFirst(conn, HardwareSql, cancellationToken)
+                       ?? throw new InvalidOperationException("The server didn't say what its processors are.");
+        return Validator(state, (IDictionary<string, object?>)hardware);
     }
 
     // The cache-state row's columns, in the order the validator joins them: both files answer all of them.
     internal static readonly string[] CacheStateColumns =
-        ["Version", "StartedAt", "DatabaseName", "ServerState", "Options", "Databases", "DatabaseOptions", "TempDbFiles", "TempDbFileSizes"];
+        ["Version", "StartedAt", "DatabaseName", "ServerState", "PerformanceState", "Options", "Databases", "DatabaseOptions",
+         "TempDbFiles", "TempDbFileSizes"];
 
-    /// <summary>The cache-state row as one string; the cache keeps only its hash.</summary>
-    internal static string Validator(IDictionary<string, object?> row) =>
-        string.Join("|", CacheStateColumns.Select(c => row.TryGetValue(c, out var value) ? Format(value) : "?"));
+    // Hardware.sql's columns, added when the login may read them.
+    internal static readonly string[] HardwareColumns = ["LogicalProcessors", "NumaNodes", "ProcessorsPerNumaNode", "PhysicalMemoryMb"];
+
+    /// <summary>Whether the login may read the processors and memory (VIEW SERVER STATE, or VIEW SERVER PERFORMANCE STATE from 2022).</summary>
+    internal static bool ReadsHardware(IDictionary<string, object?> state) =>
+        IsSet(state, "ServerState") || IsSet(state, "PerformanceState");
+
+    private static bool IsSet(IDictionary<string, object?> row, string column) =>
+        row.TryGetValue(column, out var value) && value is not null and not DBNull && Convert.ToInt32(value, CultureInfo.InvariantCulture) == 1;
+
+    /// <summary>The cache-state row, and the hardware row when it was read, as one string; the cache keeps only its hash.</summary>
+    internal static string Validator(IDictionary<string, object?> state, IDictionary<string, object?>? hardware = null)
+    {
+        var text = Join(state, CacheStateColumns);
+        return hardware is null ? text : $"{text}||{Join(hardware, HardwareColumns)}";
+    }
+
+    private static string Join(IDictionary<string, object?> row, string[] columns) =>
+        string.Join("|", columns.Select(c => row.TryGetValue(c, out var value) ? Format(value) : "?"));
 
     private static string Format(object? value) => value switch
     {

@@ -105,9 +105,10 @@ public sealed partial class ConfigChecksViewModel(IConfigurationRepository repo,
     }
 
     // "Checked 20 min ago." for checks from the cache, its age moving on while shown; "Checked at 09:41:12." for checks read now.
-    private string ReadNoteText() =>
-        $"Checked {(_cachedUtc is { } cached ? PageSource.AgeText(_time.GetUtcNow().UtcDateTime - DateTime.SpecifyKind(cached, DateTimeKind.Utc)) : $"at {_readAt:HH:mm:ss}")}. " +
-        "Settings are read as the server is using them now; nothing is changed.";
+    private string ReadNoteText() => _cachedUtc is { } cached
+        ? $"Checked {PageSource.AgeText(_time.GetUtcNow().UtcDateTime - DateTime.SpecifyKind(cached, DateTimeKind.Utc))}. " +
+          "Settings as the server was using them then; nothing is changed."
+        : $"Checked at {_readAt:HH:mm:ss}. Settings are read as the server is using them now; nothing is changed.";
 
     // Nothing read yet: the verdict says why. Later, the results read last stay shown, and the top bar says it failed.
     protected override void ShowLoadError(Exception exception)

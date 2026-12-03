@@ -8,8 +8,9 @@ namespace SqlVitals.Engine.Cache;
 /// (<see cref="IConfigurationCacheSource.GetConfigurationValidatorAsync"/>) checks them: the
 /// server's version and start time (an upgrade, a restart, and with it the processors and
 /// memory), and everything else the checks read that changes while the server runs (the three
-/// options, each database's settings, TempDB's data files, the login's VIEW SERVER STATE). When
-/// any of it changed, the checks are read again.
+/// options, each database's settings, TempDB's data files, the login's VIEW SERVER STATE, and the
+/// processors and memory when it may read them: process affinity, hot-added memory). When any of
+/// it changed, the checks are read again.
 /// </summary>
 /// <remarks>
 /// Checks read while a part failed for a reason that may pass (<see cref="ConfigCheckList.PartlyFailed"/>)

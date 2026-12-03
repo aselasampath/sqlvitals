@@ -166,7 +166,8 @@ public sealed record CacheKind(string Name, int SchemaVersion, CacheAgeClass Age
     /// <summary>
     /// Config Checks (#261): checked against the server's version and start time and, in one cheap
     /// query, everything the checks read that changes while it runs (the options, each database's
-    /// settings, TempDB's files, VIEW SERVER STATE). A list with a part it couldn't read isn't kept.
+    /// settings, TempDB's files, VIEW SERVER STATE, and the processors and memory when the login may
+    /// read them). A list with a part it couldn't read isn't kept.
     /// </summary>
     public static CacheKind ConfigChecks { get; } =
         new("config-checks", 1, CacheAgeClass.CatalogSnapshot) { Title = "Config checks", ReadAgainAfterPermissionCheck = true };

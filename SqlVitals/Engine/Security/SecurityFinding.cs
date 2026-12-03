@@ -77,9 +77,12 @@ public sealed record SecurityFindingList(IReadOnlyList<SecurityFinding> Findings
     public bool Available { get; init; } = true;
 
     /// <summary>
-    /// A database's users couldn't be read for a reason that may pass (a timeout, a database
-    /// changing state), so its orphaned users weren't checked now but may be next time: shown, but
-    /// not cached (#261). A missing permission isn't counted: it stays until a GRANT.
+    /// A database's users couldn't be read for a reason that may pass (a timeout, a database that
+    /// went offline as it was read), so its orphaned users weren't checked now but may be next time:
+    /// shown, but not cached (#261). A missing permission isn't counted: it stays until a GRANT. Nor
+    /// is a database skipped as it was listed (offline, restoring, an unreadable secondary): such a
+    /// state can last (a log shipping secondary is always restoring), so it is kept, as other
+    /// changes are, until the audit's maximum age or Audit again.
     /// </summary>
     public bool PartlyFailed { get; init; }
 

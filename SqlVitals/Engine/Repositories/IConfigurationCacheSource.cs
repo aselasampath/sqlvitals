@@ -9,9 +9,10 @@ public interface IConfigurationCacheSource : IConfigurationRepository
 {
     /// <summary>
     /// One string for what the checks read that can change: the server's version and start time,
-    /// the connection's database, whether the login has VIEW SERVER STATE, the three options, each
-    /// database's options and TempDB's data files. Read in one query of catalog views. A failure is
-    /// thrown: then the cached checks aren't used.
+    /// the connection's database, whether the login has VIEW SERVER STATE (or VIEW SERVER
+    /// PERFORMANCE STATE), the three options, each database's options and TempDB's data files, in
+    /// one query of catalog views; and, when the login may read them, the processors and memory, in
+    /// a second. A failure is thrown: then the cached checks aren't used.
     /// </summary>
     Task<string> GetConfigurationValidatorAsync(CancellationToken cancellationToken = default);
 }

@@ -74,7 +74,7 @@ public sealed class ConfigSecurityCacheViewModelTests : IDisposable
 
         Assert.Equal(1, _source.CheckReads);
         Assert.Equal(_source.Checks.Checks.Count, page.Checks.Count);
-        Assert.Equal("Checked 20 min ago. Settings are read as the server is using them now; nothing is changed.", page.ReadNote);
+        Assert.Equal("Checked 20 min ago. Settings as the server was using them then; nothing is changed.", page.ReadNote);
         Assert.Equal(PageSourceState.Verified, page.DataSource.State);
         Assert.Contains("Config checks from cache", page.DataSource.ToolTip, StringComparison.Ordinal);
     }

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using SqlVitals.Engine.Errors;
 
 namespace SqlVitals.Engine.Cache;
@@ -36,6 +37,11 @@ public sealed record MergedRead<TPart, T>(T Value, CacheSource Source, Fresh<TPa
 public sealed class ResultCache(ResultCacheStore store, Func<CacheSettings> settings, TimeProvider? time = null)
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
+
+    // #261: when each connection's kind was last forgotten (ForgetKinds), counted in forgets, not
+    // time; a read that began before it keeps nothing, so a result read before a GRANT isn't kept after it.
+    private readonly ConcurrentDictionary<(Guid ConnectionId, string Kind), long> _forgotten = new();
+    private long _forgets;
 
     public ResultCacheStore Store => store;
 
@@ -98,6 +104,7 @@ public sealed class ResultCache(ResultCacheStore store, Func<CacheSettings> sett
     private async Task<T> ReadLiveAsync<T>(CacheKey key, Func<CancellationToken, Task<Fresh<T>>> readLive, CacheScope? scope,
                                            CancellationToken cancellationToken)
     {
+        var began = Interlocked.Read(ref _forgets);
         Fresh<T> fresh;
         try
         {
@@ -112,10 +119,10 @@ public sealed class ResultCache(ResultCacheStore store, Func<CacheSettings> sett
 
         var asOf  = _time.GetUtcNow().UtcDateTime;
         var limit = settings().SizeLimitBytes;
-        // Turned off, or made stricter, while it read: not kept. Asked again inside the store's
-        // lock, so a Clear that ran meanwhile isn't undone by this write.
+        // Turned off, or made stricter, while it read, or forgotten (#261): not kept. Asked again
+        // inside the store's lock, so a Clear or a forget that ran meanwhile isn't undone by this write.
         if (fresh.Keep)
-            await Task.Run(() => store.Put(key, fresh.Value, fresh.Validator, asOf, limit, () => settings().Allows(key.Kind)),
+            await Task.Run(() => store.Put(key, fresh.Value, fresh.Validator, asOf, limit, () => StillKept(key, began)),
                            CancellationToken.None);
         scope?.Record(new CacheRead(key.Kind, CacheSource.Live, asOf));
         return fresh.Value;
@@ -134,6 +141,7 @@ public sealed class ResultCache(ResultCacheStore store, Func<CacheSettings> sett
                                                    CancellationToken cancellationToken)
     {
         var scope = CacheScope.Current;
+        var began = Interlocked.Read(ref _forgets);
         var entry = await Task.Run(() => store.Get<TPart>(key), CancellationToken.None);
         if (entry is not null && settings().MaxAge(key.Kind) is { } age && _time.GetUtcNow().UtcDateTime - entry.AsOfUtc > age)
         {
@@ -156,7 +164,7 @@ public sealed class ResultCache(ResultCacheStore store, Func<CacheSettings> sett
         if (result.Keep is { } keep)
         {
             var limit = settings().SizeLimitBytes;
-            await Task.Run(() => store.Put(key, keep.Value, keep.Validator, now, limit, () => settings().Allows(key.Kind)),
+            await Task.Run(() => store.Put(key, keep.Value, keep.Validator, now, limit, () => StillKept(key, began)),
                            CancellationToken.None);
         }
         else if (result.Forget)
@@ -173,6 +181,26 @@ public sealed class ResultCache(ResultCacheStore store, Func<CacheSettings> sett
 
     /// <summary>Forgets one result now, for example once the login's permissions may have changed.</summary>
     public void Forget(CacheKey key) => store.Delete(key);
+
+    /// <summary>
+    /// Forgets a connection's results of <paramref name="kinds"/> now (#261: after a permission
+    /// check), and what a read that is running already would keep of them: it read before.
+    /// </summary>
+    public void ForgetKinds(Guid connectionId, IEnumerable<CacheKind> kinds)
+    {
+        // Counted before it deletes: a write that checks in between is deleted after it.
+        var forget = Interlocked.Increment(ref _forgets);
+        foreach (var kind in kinds)
+        {
+            _forgotten[(connectionId, kind.Name)] = forget;
+            store.DeleteKind(kind.Name, connectionId);
+        }
+    }
+
+    // Asked under the store's lock, just before a write: still allowed, and not forgotten since the read began.
+    private bool StillKept(CacheKey key, long began) =>
+        settings().Allows(key.Kind)
+        && !(_forgotten.TryGetValue((key.ConnectionId, key.Kind.Name), out var forgot) && forgot > began);
 
     /// <summary>A connection was deleted, or its server or database changed: its results are no longer its.</summary>
     public Task ForgetConnectionAsync(Guid connectionId) => Task.Run(() => store.DeleteConnection(connectionId));
