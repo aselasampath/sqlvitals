@@ -15,7 +15,7 @@ Everything is read from the catalog views. SqlVitals changes nothing: for a warn
 
    ![Config Checks: the verdict names the riskiest failing check, above the checks](images/page-template/config-checks.png)
 
-3. The list beside the **Checks** title narrows it: *Warnings*, *Server settings*, *Database settings* or *Not checked*. **↻ Check again**, beside the page title (or **Refresh** in the top bar, **F5**), reads the settings again, after you've changed one, say.
+3. The list beside the **Checks** title narrows it: *Warnings*, *Server settings*, *Database settings* or *Not checked*. **↻ Check again**, beside the page title (or **Refresh** in the top bar, **F5**), reads the settings again, after you've changed one, say. From 0.94.0, with the [cache](Cache.md) on, opening the page again shows the last checks at once, checked first by one cheap query that nothing they read has changed (the version, a restart, the options, a database's settings, TempDB's files, `VIEW SERVER STATE`): the line under the grid says *Checked 20 min ago*, and the chip *Cached · verified* ([#261](https://github.com/aselasampath/sqlvitals/issues/261)).
 4. Each row is one check:
 
    | Column | Meaning |

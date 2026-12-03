@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SqlVitals.Desktop.Services;
+using SqlVitals.Engine.Cache;
 using SqlVitals.Engine.Repositories;
 using SqlVitals.Engine.Security;
 using SqlVitals.Engine.Verdicts;
@@ -11,7 +12,8 @@ namespace SqlVitals.Desktop.ViewModels.Pages;
 /// Security Audit (#43, #186): who is sysadmin (or holds CONTROL SERVER), whether the sa login is
 /// enabled, databases marked TRUSTWORTHY, and orphaned users. Each finding is a Risk, something to
 /// Review, or a Pass, with the risk explained; a risk comes with the T-SQL to remove it, which is
-/// never run here. The verdict names the risks, the highest first (#150).
+/// never run here. The verdict names the risks, the highest first (#150). An audit kept in the cache
+/// (#261) says how old it is: "Audited 20 min ago".
 /// </summary>
 /// <param name="serverName">The connection's name, in the fix script's header.</param>
 public sealed partial class SecurityAuditViewModel(ISecurityAuditRepository repo, IDialogService dialogs, string? serverName, TimeProvider? time = null)
@@ -45,6 +47,11 @@ public sealed partial class SecurityAuditViewModel(ISecurityAuditRepository repo
 
     // What was read last; changing the filter only filters it again.
     private SecurityFindingList? _findings;
+
+    // When it was read from the server (#261): from the cache, then (UTC); read now, the local time.
+    private DateTime? _cachedUtc;
+    private DateTimeOffset _readAt;
+    private bool _ageTicks;
 
     /// <summary>Which findings to list: the combo's choices.</summary>
     public IReadOnlyList<string> FilterNames { get; } = Filters.Select(f => f.Label).ToList();
@@ -90,10 +97,22 @@ public sealed partial class SecurityAuditViewModel(ISecurityAuditRepository repo
     {
         if (_findings is null)
             ReadNote = "Reading the logins, databases and users…";
-        _findings = await repo.GetSecurityAuditAsync(cancel);
+        _findings  = await repo.GetSecurityAuditAsync(cancel);
+        _cachedUtc = CachedAt(CacheKind.SecurityAudit);
+        _readAt    = _time.GetLocalNow();
         Verdict = SecurityAuditVerdict.From(_findings);
         Show();
+        if (_cachedUtc is not null && !_ageTicks)
+        {
+            _ageTicks = true;
+            WhileShownEvery(SourceTick, () => { if (_findings is { Available: true } && _cachedUtc is not null) ReadNote = ReadNoteText(); });
+        }
     }
+
+    // "Audited 20 min ago." for an audit from the cache, its age moving on while shown; "Audited at 09:41:12." for one read now.
+    private string ReadNoteText() =>
+        $"Audited {(_cachedUtc is { } cached ? PageSource.AgeText(_time.GetUtcNow().UtcDateTime - DateTime.SpecifyKind(cached, DateTimeKind.Utc)) : $"at {_readAt:HH:mm:ss}")}. " +
+        "Read from the catalog views; nothing is changed.";
 
     // Nothing read yet: the verdict says why. Later, the results read last stay shown, and the top bar says it failed.
     protected override void ShowLoadError(Exception exception)
@@ -123,7 +142,7 @@ public sealed partial class SecurityAuditViewModel(ISecurityAuditRepository repo
             : shown.Count == list.Findings.Count ? $"{list.Findings.Count:N0} finding{(list.Findings.Count == 1 ? "" : "s")}"
             : $"{shown.Count:N0} of {list.Findings.Count:N0} findings";
         Problem     = list.Available ? list.Problem : null;
-        ReadNote    = list.Available ? $"Audited at {_time.GetLocalNow():HH:mm:ss}. Read from the catalog views; nothing is changed." : string.Empty;
+        ReadNote    = list.Available ? ReadNoteText() : string.Empty;
         NoDataText  = !list.Available ? list.Problem : filter.Empty;
         ShowsNoData = shown.Count == 0;
         ScriptCommand.NotifyCanExecuteChanged();

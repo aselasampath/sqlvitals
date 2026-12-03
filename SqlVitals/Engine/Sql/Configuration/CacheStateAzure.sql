@@ -1,0 +1,16 @@
+-- What says cached config checks still hold on Azure SQL Database (#261): its version, the connection's
+-- database, the database's MAXDOP and each database's options it lists (this one and master). It has no
+-- start time, sp_configure options or TempDB files to read, so those columns are NULL.
+SELECT @@VERSION                                                          AS Version,
+       CAST(NULL AS DATETIME)                                             AS StartedAt,
+       DB_NAME()                                                          AS DatabaseName,
+       CAST(NULL AS INT)                                                  AS ServerState,
+       (SELECT CHECKSUM_AGG(CHECKSUM(CAST(value AS BIGINT)))
+        FROM sys.database_scoped_configurations
+        WHERE name = N'MAXDOP')                                           AS Options,
+       (SELECT COUNT(*) FROM sys.databases WHERE source_database_id IS NULL) AS Databases,
+       (SELECT CHECKSUM_AGG(CHECKSUM(database_id, name, compatibility_level, is_auto_shrink_on, page_verify_option))
+        FROM sys.databases
+        WHERE source_database_id IS NULL)                                 AS DatabaseOptions,
+       CAST(NULL AS INT)                                                  AS TempDbFiles,
+       CAST(NULL AS INT)                                                  AS TempDbFileSizes

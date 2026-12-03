@@ -129,6 +129,28 @@ public sealed class CachingServerRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task APermissionCheck_ForgetsTheConnectionsConfigChecksAndSecurityAudit_ButNothingElse()
+    {
+        // #261: the two say what the login couldn't read rather than fail, so a GRANT must be seen
+        // after a permission check. Other kinds, and other connections, are kept.
+        var hr = Guid.Parse("0b6a3c1e-7d0f-4b52-8e33-9c1f2a7d4e02");
+        var limit = _settings.SizeLimitBytes;
+        _cache.Store.Put(new CacheKey(Sales, CacheKind.ConfigChecks), "checks", "v", Noon.UtcDateTime, limit);
+        _cache.Store.Put(new CacheKey(Sales, CacheKind.SecurityAudit), "audit", null, Noon.UtcDateTime, limit);
+        _cache.Store.Put(new CacheKey(Sales, CacheKind.IndexFragmentation, "10|1000"), "scan", "v", Noon.UtcDateTime, limit);
+        _cache.Store.Put(new CacheKey(hr, CacheKind.SecurityAudit), "audit", null, Noon.UtcDateTime, limit);
+
+        var (repo, _) = Session();
+        await repo.CheckPermissionsAsync();
+
+        Assert.Null(_cache.Store.Get<string>(new CacheKey(Sales, CacheKind.ConfigChecks)));
+        Assert.Null(_cache.Store.Get<string>(new CacheKey(Sales, CacheKind.SecurityAudit)));
+        Assert.NotNull(_cache.Store.Get<string>(new CacheKey(Sales, CacheKind.IndexFragmentation, "10|1000")));
+        Assert.NotNull(_cache.Store.Get<string>(new CacheKey(hr, CacheKind.SecurityAudit)));
+        Assert.Equal([CacheKind.ConfigChecks, CacheKind.SecurityAudit], CacheKind.All.Where(k => k.ReadAgainAfterPermissionCheck));
+    }
+
+    [Fact]
     public async Task WithTheCacheOff_ItAsksTheServerAsBefore_WithoutTheIdentityCheck()
     {
         _settings = new CacheSettings(Enabled: false);

@@ -76,6 +76,13 @@ public sealed record SecurityFindingList(IReadOnlyList<SecurityFinding> Findings
     /// <summary>False when nothing could be read.</summary>
     public bool Available { get; init; } = true;
 
+    /// <summary>
+    /// A database's users couldn't be read for a reason that may pass (a timeout, a database
+    /// changing state), so its orphaned users weren't checked now but may be next time: shown, but
+    /// not cached (#261). A missing permission isn't counted: it stays until a GRANT.
+    /// </summary>
+    public bool PartlyFailed { get; init; }
+
     public static SecurityFindingList Unavailable(string problem) => new([], problem) { Available = false };
 
     public int RiskCount       => Findings.Count(f => f.Status == SecurityFindingStatus.Risk);

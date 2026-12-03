@@ -15,7 +15,7 @@ Everything is read from the catalog views. SqlVitals changes nothing: for a risk
 
    ![Security Audit: the verdict names the highest risk, above the findings](images/page-template/security-audit.png)
 
-3. The list beside the **Findings** title narrows it: *Risks*, *To review*, one check (*sysadmin members*, *sa login*, *TRUSTWORTHY*, *Orphaned users*) or *Not checked*. **↻ Audit again**, beside the page title (or **Refresh** in the top bar, **F5**), reads everything again, after you've fixed something, say.
+3. The list beside the **Findings** title narrows it: *Risks*, *To review*, one check (*sysadmin members*, *sa login*, *TRUSTWORTHY*, *Orphaned users*) or *Not checked*. **↻ Audit again**, beside the page title (or **Refresh** in the top bar, **F5**), reads everything again, after you've fixed something, say. From 0.94.0, with the [cache](Cache.md) on, opening the page again within the hour (Normal [freshness](Cache.md#freshness)) shows the last audit at once: the line under the grid says *Audited 20 min ago*, and the chip *Cached · 20 min ago*. Nothing cheap says that a login or a role member changed, so the audit is never shown as verified: audit again after a change ([#261](https://github.com/aselasampath/sqlvitals/issues/261)). A [permission check](Connections.md#check-permissions) drops the kept audit, so a `GRANT VIEW ANY DEFINITION` is seen at once.
 4. Each row is one finding:
 
    | Column | Meaning |
