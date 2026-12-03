@@ -143,6 +143,8 @@ The line beside it says what was found and when: *12 indexes with ≥ 10% fragme
 
 From 0.85.0; statistics health and the Statistics tab from 0.86.0. Nothing runs until you open the page, and it never polls: it reads again on **Refresh**, or when you choose another database or table. It uses documented views and functions and `DBCC SHOW_STATISTICS`, reads no table rows and changes nothing. See [Server Impact and Permissions](Server-Impact-and-Permissions.md#table-statistics-reading-statistics) for the permission it needs to read statistics.
 
+**From the cache** (from 0.93.0): with the [cache](Cache.md) on, a database's table list, a table's index sizes and a statistic's histogram open from the cache after one cheap check, and the chip beside the title says so. The table list shows at once even on a database with thousands of tables; past its maximum age (1 hour, Normal) it is read again in the background, the chip saying **Getting live data…**, and replaced under your selection and filters. A histogram is reused only while its statistic's `last_updated` is the same: the Statistics tab then says *Histogram and density: Cached · verified*. A locked table still shows **Locked**. Statistics health is always read live. **Refresh**, F5 or the chip reads everything live. See [Cache → What is cached](Cache.md#what-is-cached).
+
 ### Choose a database
 
 On SQL Server the **Database** box at the top right lists the online databases the login can open, starting on the connection's. Choosing one reads that database for this page only: the connection and the other pages stay where they were. On Azure SQL Database, where a connection can't change database, the page shows the connected database and no box.
@@ -279,7 +281,7 @@ See the recipe [Why did this query get a bad row estimate?](How-To-Recipes.md#wh
 
 ### Histogram keys are real values
 
-`RANGE_HI_KEY` values are real values from the table, and could be emails or names. They show only in the chart, its tooltip and the histogram grid. They aren't written to the history database, the activity log or notifications, and Export for AI doesn't include them. **Copy**, **Copy All** and **Export to CSV** on the grid do include them, because you're plainly exporting that grid.
+`RANGE_HI_KEY` values are real values from the table, and could be emails or names. They show only in the chart, its tooltip and the histogram grid. They aren't written to the history database, the activity log or notifications, and Export for AI doesn't include them. The [cache](Cache.md) (from 0.93.0) keeps them, encrypted for your Windows user, only while **Cache query text, plans and statistics values** is on in Settings → Cache; off, each histogram is read live. **Copy**, **Copy All** and **Export to CSV** on the grid do include them, because you're plainly exporting that grid.
 
 ### Filters
 

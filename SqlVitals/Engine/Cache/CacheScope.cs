@@ -27,8 +27,12 @@ public enum CacheSource
 /// For <see cref="CacheSource.Partly"/> (#259): the cached part covers what started before it,
 /// the rest was read live. Shown in the source chip's tooltip.
 /// </param>
+/// <param name="Expired">
+/// Past its kind's maximum age, shown while the page reads it again in the background (#260,
+/// <see cref="CacheKind.RefreshedInBackground"/>).
+/// </param>
 public sealed record CacheRead(CacheKind Kind, CacheSource Source, DateTime AsOfUtc, DateTime? VerifiedUtc = null, string? Note = null,
-                               DateTime? CachedThroughUtc = null)
+                               DateTime? CachedThroughUtc = null, bool Expired = false)
 {
     public bool FromCache => Source != CacheSource.Live;
 }
@@ -78,6 +82,9 @@ public sealed record CacheReadSummary(IReadOnlyList<CacheRead> Reads)
 
     public static CacheReadSummary Empty { get; } = new([]);
 
+    /// <summary>The kinds shown past their maximum age (#260), which the page is to read again in the background.</summary>
+    public IReadOnlyList<CacheKind> Expired => Reads.Where(r => r.Expired).Select(r => r.Kind).Distinct().ToList();
+
     /// <summary>
     /// <paramref name="earlier"/> with <paramref name="later"/>'s reads in place of its reads of the
     /// same kinds (#258): a part of a page read again on its own.
@@ -107,10 +114,11 @@ public sealed class CacheScope : IDisposable
     private readonly List<CacheRead> _reads = [];
     private bool _ended;
 
-    private CacheScope(bool live, CacheScope? outer)
+    private CacheScope(bool live, bool refreshesExpired, CacheScope? outer)
     {
-        Live   = live;
-        _outer = outer;
+        Live             = live;
+        RefreshesExpired = refreshesExpired;
+        _outer           = outer;
     }
 
     /// <summary>The read in progress on this flow; null outside one.</summary>
@@ -118,15 +126,22 @@ public sealed class CacheScope : IDisposable
 
     /// <summary>Starts a read on this flow.</summary>
     /// <param name="live">Read the server, bypassing the cache, and replace what it holds.</param>
-    public static CacheScope Begin(bool live)
+    /// <param name="refreshesExpired">
+    /// Whoever reads will read again in the background what was shown past its maximum age (#260):
+    /// only then is a <see cref="CacheKind.RefreshedInBackground"/> kind served expired.
+    /// </param>
+    public static CacheScope Begin(bool live, bool refreshesExpired = false)
     {
-        var scope = new CacheScope(live, Ambient.Value);
+        var scope = new CacheScope(live, refreshesExpired, Ambient.Value);
         Ambient.Value = scope;
         return scope;
     }
 
     /// <summary>Read the server, bypassing the cache, and replace what it holds.</summary>
     public bool Live { get; }
+
+    /// <summary>What is shown past its maximum age is read again in the background afterwards (#260).</summary>
+    public bool RefreshesExpired { get; }
 
     /// <summary>Says where a result came from. A kind no page shows (server info) isn't counted.</summary>
     public void Record(CacheRead read)

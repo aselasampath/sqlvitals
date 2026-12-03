@@ -66,7 +66,9 @@ public class WaitStatsRepository(SqlTarget target, ServerCapabilitiesCache capab
 
     private readonly ServerChecksRepository _serverChecks = new(target, capabilities);
 
-    private readonly TableStatisticsRepository _tableStatistics = new(target, capabilities);
+    private readonly ITableStatisticsRepository _tableStatistics = decorators?.TableStatistics is { } decorateTableStatistics
+        ? decorateTableStatistics(new TableStatisticsRepository(target, capabilities))
+        : new TableStatisticsRepository(target, capabilities);
 
     // Remembers which volume each file is on, so one instance per connection.
     private readonly FileIoRepository _fileIo = new(target, capabilities);

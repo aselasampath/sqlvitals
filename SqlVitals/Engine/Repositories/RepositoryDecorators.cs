@@ -15,7 +15,9 @@ namespace SqlVitals.Engine.Repositories;
 /// Wraps the Query Store repository (#259), which reads its own validators. Query Store's plans
 /// are read through it, Query Regressions' too.
 /// </param>
+/// <param name="TableStatistics">Wraps the Table Statistics repository (#260), which reads its own validators.</param>
 public sealed record RepositoryDecorators(
     Func<IServerRepository, ServerCapabilitiesCache, IServerRepository>? Server = null,
     Func<IIndexRepository, IServerRepository, IIndexRepository>? Index = null,
-    Func<IQueryStoreRepository, IQueryStoreRepository>? QueryStore = null);
+    Func<IQueryStoreRepository, IQueryStoreRepository>? QueryStore = null,
+    Func<ITableStatisticsCacheSource, ITableStatisticsRepository>? TableStatistics = null);

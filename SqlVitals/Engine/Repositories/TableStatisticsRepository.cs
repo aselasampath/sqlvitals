@@ -11,7 +11,7 @@ namespace SqlVitals.Engine.Repositories;
 /// wait on a schema change was checked on SQL Server 2017-2025; the .sql files say what was found.
 /// </summary>
 public sealed class TableStatisticsRepository(SqlTarget target, ServerCapabilitiesCache? capabilities = null)
-    : BaseRepository(target, capabilities), ITableStatisticsRepository
+    : BaseRepository(target, capabilities), ITableStatisticsCacheSource
 {
     private const string LockedList = "which tables are locked";
     private const string SizeList   = TableReadFailure.Sizes;
@@ -163,49 +163,95 @@ public sealed class TableStatisticsRepository(SqlTarget target, ServerCapabiliti
     public async Task<StatisticsDetails> GetStatisticsDetailsAsync(string? database, int objectId, int statsId, CancellationToken cancellationToken = default)
     {
         using var conn = CreateConnection();
+        var header = await HeaderAsync(conn, database, objectId, statsId, cancellationToken);
+        return header.ReadsBody ? await BodyAsync(conn, database, objectId, statsId, header.Details, cancellationToken) : header.Details;
+    }
+
+    public async Task<StatisticsHeader> GetStatisticsHeaderAsync(string? database, int objectId, int statsId, CancellationToken cancellationToken = default)
+    {
+        using var conn = CreateConnection();
+        return await HeaderAsync(conn, database, objectId, statsId, cancellationToken);
+    }
+
+    public async Task<StatisticsDetails> GetStatisticsBodyAsync(string? database, int objectId, int statsId, StatisticsDetails header,
+                                                                CancellationToken cancellationToken = default)
+    {
+        using var conn = CreateConnection();
+        return await BodyAsync(conn, database, objectId, statsId, header, cancellationToken);
+    }
+
+    // The header: the statistics' properties, which wait on a schema change, and the compatibility level.
+    private async Task<StatisticsHeader> HeaderAsync(IDbConnection conn, string? database, int objectId, int statsId, CancellationToken cancellationToken)
+    {
         var failures = new List<TableReadFailure>();
-        var isLocked = false;
-
-        // A part that can't be read costs only that part. Once one finds the table locked, the rest would just wait too.
-        async Task<IReadOnlyList<dynamic>> PartAsync(string sql, string what)
-        {
-            if (isLocked)
-                return [];
-            try
-            {
-                return (await In(conn, database, sql, cancellationToken, objectId, statsId)).ToList();
-            }
-            catch (WaitStatsException ex) when (ex.Failure.Kind == SqlFailureKind.LockTimeout)
-            {
-                isLocked = true;
-                return [];
-            }
-            catch (WaitStatsException ex)
-            {
-                failures.Add(await FailureAsync(conn, what, ex, SelectInDatabase, database, cancellationToken));
-                return [];
-            }
-        }
-
         var level = await CompatibilityLevelAsync(conn, database, failures, cancellationToken);
-        var header = await PartAsync(SqlScripts.Get("TableStatistics/StatisticsProperties"), StatisticsRead);
+        var (header, isLocked) = await StatisticsPartAsync(conn, database, objectId, statsId, SqlScripts.Get("TableStatistics/StatisticsProperties"),
+                                                           StatisticsRead, failures, cancellationToken);
 
         // No row at all, and no error: the login may not read it. The rest would say the same.
         if (header.Count == 0 && !isLocked && !failures.Exists(f => f.What == StatisticsRead))
         {
             if (await NoSelectAsync(conn, database, objectId, statsId, cancellationToken) is { } denied)
                 failures.Add(denied);
-            return new StatisticsDetails(null, [], [], level, false, failures);
+            return new StatisticsHeader(new StatisticsDetails(null, [], [], level, false, failures), ReadsBody: false);
         }
 
         StatisticsProperties? properties = header.Count > 0 ? PropertiesOf(header[0]) : null;
-        var histogram = await PartAsync(SqlScripts.Get("TableStatistics/StatisticsHistogram"), "the histogram");
-        var density = await PartAsync(SqlScripts.Get("TableStatistics/StatisticsDensity"), "the density vector");
+        // Locked: the rest would just wait too.
+        return new StatisticsHeader(new StatisticsDetails(properties, [], [], level, isLocked, failures), ReadsBody: !isLocked);
+    }
 
-        return new StatisticsDetails(properties,
-            histogram.Select(r => new HistogramStep((int)(long)r.Number, (string?)r.RangeHiKey, Real(r.RangeRows), Real(r.EqRows), Real(r.DistinctRangeRows), Real(r.AvgRangeRows))).ToList(),
-            density.Select(r => DensityOf(r)).OfType<DensityEntry>().ToList(),
-            level, isLocked, failures);
+    // The histogram and density vector, after the header. Once one finds the table locked, the other would just wait too.
+    private async Task<StatisticsDetails> BodyAsync(IDbConnection conn, string? database, int objectId, int statsId, StatisticsDetails header,
+                                                    CancellationToken cancellationToken)
+    {
+        var failures = header.Failures.ToList();
+        var (histogram, locked) = await StatisticsPartAsync(conn, database, objectId, statsId, SqlScripts.Get("TableStatistics/StatisticsHistogram"),
+                                                            "the histogram", failures, cancellationToken);
+        var (density, lockedToo) = locked
+            ? ([], true)
+            : await StatisticsPartAsync(conn, database, objectId, statsId, SqlScripts.Get("TableStatistics/StatisticsDensity"),
+                                        "the density vector", failures, cancellationToken);
+
+        return header with
+        {
+            Histogram = histogram.Select(r => new HistogramStep((int)(long)r.Number, (string?)r.RangeHiKey, Real(r.RangeRows), Real(r.EqRows), Real(r.DistinctRangeRows), Real(r.AvgRangeRows))).ToList(),
+            Density   = density.Select(r => DensityOf(r)).OfType<DensityEntry>().ToList(),
+            IsLocked  = header.IsLocked || lockedToo,
+            Failures  = failures,
+        };
+    }
+
+    // A part that can't be read costs only that part; a lock timeout says the table is locked.
+    private async Task<(IReadOnlyList<dynamic> Rows, bool IsLocked)> StatisticsPartAsync(IDbConnection conn, string? database, int objectId, int statsId,
+                                                                                       string sql, string what, List<TableReadFailure> failures,
+                                                                                       CancellationToken cancellationToken)
+    {
+        try
+        {
+            return ((await In(conn, database, sql, cancellationToken, objectId, statsId)).ToList(), false);
+        }
+        catch (WaitStatsException ex) when (ex.Failure.Kind == SqlFailureKind.LockTimeout)
+        {
+            return ([], true);
+        }
+        catch (WaitStatsException ex)
+        {
+            failures.Add(await FailureAsync(conn, what, ex, SelectInDatabase, database, cancellationToken));
+            return ([], false);
+        }
+    }
+
+    public async Task<TableCacheState> GetTableCacheStateAsync(string? database, int? objectId, CancellationToken cancellationToken = default)
+    {
+        using var conn = CreateConnection();
+        var state = (await In(conn, database, SqlScripts.Get("TableStatistics/CacheState"), cancellationToken, objectId)).Single();
+        var locked = (await In(conn, database, SqlScripts.Get("TableStatistics/LockedTables"), cancellationToken)).Select(r => (int)r.ObjectId).ToHashSet();
+        DateTime? started = objectId is null
+            ? null
+            : (DateTime?)(await QFirst(conn, SqlScripts.Get("TableStatistics/ServerStart"), cancellationToken))?.ServerStartTime;
+        return new TableCacheState((int)state.DatabaseId, (DateTime)state.CreatedAt, (int)state.UserTables, (DateTime?)state.TablesChangedAt, locked,
+                                   (DateTime?)state.TableChangedAt, (int?)state.IndexCount, (int?)state.IndexesChecksum, started);
     }
 
     // Never built: the function's row has nothing in it.

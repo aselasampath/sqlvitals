@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SqlVitals.Desktop.Services;
+using SqlVitals.Engine.Cache;
 using SqlVitals.Engine.Models;
 using SqlVitals.Engine.Repositories;
 using SqlVitals.Engine.Scripting;
@@ -19,7 +20,8 @@ namespace SqlVitals.Desktop.ViewModels;
 /// <remarks>
 /// Privacy: a histogram key is a real value from the table (#243, #175). Keys reach the chart and the
 /// grid's rows only. Nothing here logs, reports or saves one: the messages are built from names and
-/// counts, the findings hold step numbers, and what's kept on leaving is the object's name.
+/// counts, the findings hold step numbers, and what's kept on leaving is the object's name. The
+/// cache (#260) keeps a histogram's keys only when Settings allows statistics values, encrypted.
 /// </remarks>
 public sealed partial class TableStatisticsDetailsViewModel : ObservableObject
 {
@@ -34,6 +36,8 @@ public sealed partial class TableStatisticsDetailsViewModel : ObservableObject
     private readonly TimeProvider _time;
     private readonly Func<string, string, Action, IReading> _showReading;
     private readonly Action<string, Exception> _reportError;
+    private readonly Action<CacheReadSummary> _showSource;
+    private readonly Func<bool> _alwaysLive;
 
     private TableSize? _table;
     private string? _database;
@@ -57,14 +61,19 @@ public sealed partial class TableStatisticsDetailsViewModel : ObservableObject
 
     /// <param name="showReading">The loading bar: what it says, what it says when done, and what its Stop does.</param>
     /// <param name="reportError">A failed read beside the page's own: the top bar and the log.</param>
+    /// <param name="showSource">Where a statistic read on its own came from (#260): the page's source chip.</param>
+    /// <param name="alwaysLive">The page always shows live data: a statistic read on its own bypasses the cache too.</param>
     public TableStatisticsDetailsViewModel(ITableStatisticsRepository repo, IDialogService dialogs, TimeProvider time,
-                                           Func<string, string, Action, IReading> showReading, Action<string, Exception> reportError)
+                                           Func<string, string, Action, IReading> showReading, Action<string, Exception> reportError,
+                                           Action<CacheReadSummary>? showSource = null, Func<bool>? alwaysLive = null)
     {
         _repo = repo;
         _dialogs = dialogs;
         _time = time;
         _showReading = showReading;
         _reportError = reportError;
+        _showSource = showSource ?? (_ => { });
+        _alwaysLive = alwaysLive ?? (() => false);
     }
 
     // ── What's chosen ─────────────────────────────────────────────────────
@@ -170,6 +179,13 @@ public sealed partial class TableStatisticsDetailsViewModel : ObservableObject
     /// <summary>What couldn't be read, or that the table is locked; null when all of it was.</summary>
     [ObservableProperty]
     private string? _problem;
+
+    /// <summary>
+    /// Where the histogram and density came from, when the cache (#260): "Cached · verified", and
+    /// when they were read. Null when they were read live, or there are none.
+    /// </summary>
+    [ObservableProperty]
+    private string? _histogramSource;
 
     public GridRows<HistogramStepRow> Histogram { get; } = [];
 
@@ -313,10 +329,10 @@ public sealed partial class TableStatisticsDetailsViewModel : ObservableObject
             ShowList(table, list);
             if (SelectedObject is { } chosen)
             {
-                var details = await _repo.GetStatisticsDetailsAsync(_database, table.ObjectId, chosen.StatsId, run.Token);
+                var (details, used) = await ReadDetailsAsync(table, chosen, run.Token);
                 if (run.IsCancellationRequested)
                     return ShowStopped(table, run);
-                ShowDetails(table, chosen, details);
+                ShowDetails(table, chosen, details, used);
             }
             _read = true;
             return true;
@@ -349,13 +365,13 @@ public sealed partial class TableStatisticsDetailsViewModel : ObservableObject
         using var reading = _showReading("Reading the statistics", "Statistics read", Cancel);
         try
         {
-            var details = await _repo.GetStatisticsDetailsAsync(_database, table.ObjectId, chosen.StatsId, run.Token);
+            var (details, used) = await ReadDetailsAsync(table, chosen, run.Token);
             if (run.IsCancellationRequested)
             {
                 ShowStopped(table, run);
                 return;
             }
-            ShowDetails(table, chosen, details);
+            ShowDetails(table, chosen, details, used);
             _read = true;
             reading.Done();
         }
@@ -372,6 +388,17 @@ public sealed partial class TableStatisticsDetailsViewModel : ObservableObject
             if (ReferenceEquals(_run, run))
                 _run = null;
         }
+    }
+
+    // A statistic's details, in a cache scope of their own (#260): within the page's read it hears
+    // of them; read on their own, the chip is told once they're on screen.
+    private async Task<(StatisticsDetails Details, (CacheScope? Page, CacheReadSummary Used) Source)> ReadDetailsAsync(
+        TableSize table, StatisticsObject chosen, CancellationToken cancel)
+    {
+        var page = CacheScope.Current;
+        using var part = CacheScope.Begin(page?.Live ?? _alwaysLive());
+        var details = await _repo.GetStatisticsDetailsAsync(_database, table.ObjectId, chosen.StatsId, cancel);
+        return (details, (page, part.Summary));
     }
 
     // Cancelled with no other choice made: the loading bar's Stop. What's on screen stays, and this says why.
@@ -432,8 +459,15 @@ public sealed partial class TableStatisticsDetailsViewModel : ObservableObject
             NoHistogramText = "This table has no statistics objects yet: nothing has needed one, and it has no index.";
     }
 
-    private void ShowDetails(TableSize table, StatisticsObject chosen, StatisticsDetails details)
+    private void ShowDetails(TableSize table, StatisticsObject chosen, StatisticsDetails details, (CacheScope? Page, CacheReadSummary Used) source)
     {
+        if (source.Page is { } page)
+            foreach (var read in source.Used.Reads)
+                page.Record(read);
+        else
+            _showSource(source.Used);
+        HistogramSource = SourceText(source.Used);
+
         _properties = details.Properties;
         ShowHeader(details.Properties);
 
@@ -459,6 +493,14 @@ public sealed partial class TableStatisticsDetailsViewModel : ObservableObject
         Problem = Problems(table, details.IsLocked, details.Failures);
         StepFiltersChanged?.Invoke();
     }
+
+    // "Cached · verified": the histogram from the cache, after its last_updated was checked (#260).
+    private static string? SourceText(CacheReadSummary used) =>
+        used.Reads.FirstOrDefault(r => r.Kind == CacheKind.StatisticsHistogram) is { Source: CacheSource.Verified } read
+            ? string.Format(CultureInfo.CurrentCulture,
+                            "Histogram and density: Cached · verified. Read from the server {0:yyyy-MM-dd HH:mm}; the statistics haven't been updated since. Refresh (F5) reads them again.",
+                            DateTime.SpecifyKind(read.AsOfUtc, DateTimeKind.Utc).ToLocalTime())
+            : null;
 
     private string? Problems(TableSize table, bool locked, IReadOnlyList<TableReadFailure> failures)
     {
@@ -511,6 +553,7 @@ public sealed partial class TableStatisticsDetailsViewModel : ObservableObject
         NoStepsText = null;
         NoDensityText = null;
         Problem = null;
+        HistogramSource = null;
         Histogram.Replace([]);
         Density.Replace([]);
         HasDensity = false;

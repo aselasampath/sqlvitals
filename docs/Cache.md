@@ -33,7 +33,24 @@ Opening a 7-day report again reads only the intervals that started since the las
 
 Read live every time: Query Store's settings and health, Top Queries, High Variation, Waits, Forced Plans and hints, which rank or change too often to merge. Not seen until Refresh: Query Store's own cleanup (size-based, or of stale queries) or `sp_query_store_reset_exec_stats` removing a query's rows from an interval already kept.
 
-Later releases add Table Statistics' sizes and histograms, Config Checks and the Security Audit (see [#256](https://github.com/aselasampath/sqlvitals/issues/256)).
+From 0.93.0 ([#260](https://github.com/aselasampath/sqlvitals/issues/260)), **[Table Statistics](Index-and-Statistics-Maintenance.md#table-statistics)' table list, index sizes and histograms**:
+
+| Result | Checked against | Kept for (Normal) |
+|---|---|---|
+| The list of databases | Nothing: a database added or taken offline shows after it, or on Refresh | 1 h, then shown while it is read again |
+| A database's tables and their sizes | One query on that database's catalog views: its `create_date` (a restore), how many user tables it has, and the newest table `modify_date` (a table created or altered, an index created or rebuilt) | 1 h, then shown while it is read again |
+| A table's index sizes, reads and writes | The same query for that table: its `modify_date`, its indexes, and when the server started (reads and writes count from then) | 30 min, as Index Health's usage |
+| A statistic's histogram and density vector | Its header, read live each time: `last_updated`, rows, rows sampled and steps from `sys.dm_db_stats_properties` | Until the statistic is updated |
+
+**Locked stays Locked.** A table under a schema change (`ALTER TABLE`, an offline rebuild, `TRUNCATE`) is read live, so it shows as *Locked*, never as the sizes or histogram kept from before: the check reads which tables are locked now (`sys.dm_tran_locks`), and a statistic's header waits on the lock just as a live read does. A list read while a table was locked, or with a part that couldn't be read, is shown but not kept.
+
+**A statistic's header is always live**, because it is what the Statistics tab shows (its modifications move on with every write) and it is the check. Only when `last_updated`, rows, rows sampled and steps are what they were are the histogram and density taken from the cache: the tab then says *Histogram and density: Cached · verified*, with when they were read. After `UPDATE STATISTICS`, yours or SQL Server's own, the next open reads the new histogram.
+
+**The table list shows at once.** On a database with thousands of tables, the list from the cache shows straight away. Past its maximum age it still does, with its age, and the page reads it again in the background: the chip says **Getting live data…** until it arrives, then the rows are replaced under your selection and filters, which stay. Statistics health already rated is kept for each table; the tables not yet rated are rated then. Such a list is kept for at most 7 days (Normal; as long as server info), and isn't shown at all if its check says the database changed.
+
+Read live every time: Statistics health, and the list of a table's statistics objects.
+
+Later releases add Config Checks and the Security Audit (see [#256](https://github.com/aselasampath/sqlvitals/issues/256)).
 
 **Never cached:** live pages (Live charts, Waits, Processes, blocking, SP Trace, open transactions, TempDB, Alerts) and the [permission check](Connections.md#check-permissions), which always asks the server.
 
@@ -46,7 +63,7 @@ A page that shows data that can be cached has a chip beside its title:
 | 🕓 **Cached · 2 h ago** (accent outline) | Everything shown came from the cache |
 | 🕓 **Cached · verified 1 min ago** | From the cache, after a live check that it hasn't changed (a histogram whose `last_updated` is the same) |
 | 🕓 **Partly cached** | Merged from the cache and the server (Query Store's closed intervals and the current one) |
-| ⟳ **Getting live data…** | A live read is running; the cached rows stay on screen meanwhile |
+| ⟳ **Getting live data…** | A live read is running, or (Table Statistics) an expired list is read again in the background; the cached rows stay on screen meanwhile |
 | ✓ **Live · just now** | Read from the server on this load |
 | ⚠ **Live read failed · showing cached from 2 h ago** | The live read failed (server down, timeout, permission): the cached rows stayed, and the error is shown as usual |
 
@@ -60,8 +77,8 @@ A page that shows data that can be cached has a chip beside its title:
 ## When a cached result is no longer used
 
 1. **Refresh** on its page (or the chip, or F5) reads it again and replaces it.
-2. **It changed on the server**: each kind checks its own sign first, cheaply (server info: the version string and start time; Index Health and Stale Stats: the database, its `create_date` and its last index change; Query Store: the database's `create_date`, the interval length, and that the newest interval kept is still there; and see the tables above). If the check itself fails, the result is read live and not reused.
-3. **It's older than its kind's maximum age** (see [Freshness](#freshness)). An expired result is never shown as if current: the page reads the server, as it would without a cache.
+2. **It changed on the server**: each kind checks its own sign first, cheaply (server info: the version string and start time; Index Health and Stale Stats: the database, its `create_date` and its last index change; Query Store: the database's `create_date`, the interval length, and that the newest interval kept is still there; Table Statistics: the database's tables, a table's indexes, a statistic's `last_updated`; and see the tables above). If the check itself fails, the result is read live and not reused.
+3. **It's older than its kind's maximum age** (see [Freshness](#freshness)). An expired result is never shown as if current: the page reads the server, as it would without a cache. Table Statistics' database and table lists are the exception: shown with their age and *Getting live data…* while the page reads them again in the background, up to 7 days old (Normal).
 4. **The connection is deleted, or its server, database or login is changed** (the user name, the sign-in type, or its additional parameters). Renaming it, or a new password, keeps its results.
 5. **A query fails for a missing permission**: that connection's results of that kind are dropped, so a GRANT is seen. A [permission check](Connections.md#check-permissions) drops the connection's server info too.
 6. **The privacy settings get stricter** (see [Privacy](#privacy)): what they no longer allow is deleted straight away.
@@ -99,14 +116,16 @@ The longest a result stays good, by kind:
 
 Results that never change once read (closed Query Store intervals, a query's text or a plan by its id, a histogram for one `last_updated`) have no maximum age. Only the size limit, a clear, or their own check removes them.
 
+Table Statistics' database and table lists are shown past their maximum age while they're read again in the background, and kept for as long as server info (1, 7 or 30 days).
+
 Why between sessions by default: most of the time saved comes from the slow scans not running again on the next start. Choose *Only while SqlVitals is open* on a shared PC, or where policy says nothing may be left on disk.
 
 ## Privacy
 
 - **Its own file:** `%LocalAppData%\SqlVitals\cache.db` (SQLite), apart from the [monitoring history](Monitoring-History-Database.md). Deleting it loses nothing. The [collector service](Collector-Service.md) never reads or writes it.
 - **Encrypted:** each result is compressed JSON encrypted with Windows **DPAPI** for your Windows user, with SqlVitals' own entropy. Only your Windows account on this PC can read it; a copy taken elsewhere, or read by another user, is useless. As with `settings.dat`, a program running as you could ask Windows to decrypt it: see [What DPAPI protects](Security-and-Privacy.md#what-dpapi-protects-and-what-it-doesnt).
-- **No server name, login, password or connection string** is written. Results are kept under each connection's id; each entry's plain columns are that id, the kind, a scope within it (a database or an object's name), when it was read and last used, and a **hash** of its check.
-- **Query text follows** *Store query text in history* ([Monitoring & history](Settings.md#monitoring--history), from 0.77.0). Plans, and Query Store's query text (which the page shows and copies as it is, so a copy without literals couldn't stand in for it), are cached only when it is *Full*; with *Without literals* or *Off* neither is. Turning **Cache query text, plans and statistics values** off means query text, plan XML and histogram values are never cached. Making either stricter deletes what is already cached straight away.
+- **No server name, login, password or connection string** is written. Results are kept under each connection's id; each entry's plain columns are that id, the kind, a scope within it (a SHA-256 hash of a database's name, object and statistics ids, a query or plan id, or a fragmentation scan's criteria), when it was read and last used, and a **hash** of its check.
+- **Query text follows** *Store query text in history* ([Monitoring & history](Settings.md#monitoring--history), from 0.77.0). Plans, and Query Store's query text (which the page shows and copies as it is, so a copy without literals couldn't stand in for it), are cached only when it is *Full*; with *Without literals* or *Off* neither is. Turning **Cache query text, plans and statistics values** off means query text, plan XML and histogram values (`RANGE_HI_KEY`, real values from your tables) are never cached: the Statistics tab then reads each histogram live (a test scans `cache.db` for a key to make sure). Making either stricter deletes what is already cached straight away.
 - **A damaged or unreadable `cache.db`** (or one written by a newer SqlVitals, or for another user) is deleted and started again. It never stops SqlVitals starting, and a page simply reads the server.
 
 ## Under the hood
