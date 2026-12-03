@@ -70,6 +70,7 @@ public class SecurityAuditRepository(SqlTarget target, ServerCapabilitiesCache? 
 
         IReadOnlyList<SysadminMember>? members = null;
         OrphanScan? orphans = null;
+        var partlyFailed = false;
         if (canView)
         {
             members = (await Q(conn, SysadminSql, cancellationToken)).Select(r => new SysadminMember(
@@ -82,24 +83,27 @@ public class SecurityAuditRepository(SqlTarget target, ServerCapabilitiesCache? 
                 r.PolicyChecked is null ? null : Convert.ToInt32(r.PolicyChecked) == 1,
                 Convert.ToInt32(r.ViaControlServer) == 1)).ToList();
 
-            orphans = await ScanForOrphansAsync(conn, databases, cancellationToken: cancellationToken);
+            (orphans, partlyFailed) = await ScanForOrphansAsync(conn, databases, cancellationToken: cancellationToken);
         }
 
         return SecurityAudit.Run(new SecuritySnapshot(
             edition, windowsOnly, canView, sa, members,
             databases.Select(d => new DatabaseTrust(d.Name, d.IsTrustworthy, d.Owner, d.OwnerIsSysadmin)).ToList(),
-            orphans, connectedSids));
+            orphans, connectedSids)) with { PartlyFailed = partlyFailed };
     }
 
     private sealed record DatabaseRow(string Name, string State, bool HasAccess, bool IsTrustworthy, string? Owner, bool? OwnerIsSysadmin);
 
     // One light query per database, so one that can't be read (offline, restoring, a secondary
-    // that isn't readable) is reported on its own and the rest are still checked.
-    private async Task<OrphanScan> ScanForOrphansAsync(IDbConnection conn, IReadOnlyList<DatabaseRow> databases, CancellationToken cancellationToken)
+    // that isn't readable) is reported on its own and the rest are still checked. Failed says a
+    // query failed for a reason that may pass (not a permission), so the audit isn't cached (#261).
+    private async Task<(OrphanScan Scan, bool Failed)> ScanForOrphansAsync(IDbConnection conn, IReadOnlyList<DatabaseRow> databases,
+                                                                          CancellationToken cancellationToken)
     {
         var checkedDbs = new List<string>();
         var skipped    = new List<SkippedDatabase>();
         var users      = new List<OrphanedUser>();
+        var failed     = false;
 
         foreach (var db in databases)
         {
@@ -127,6 +131,7 @@ public class SecurityAuditRepository(SqlTarget target, ServerCapabilitiesCache? 
             catch (WaitStatsException ex)
             {
                 skipped.Add(new SkippedDatabase(db.Name, ex.InnerException?.Message ?? ex.Message));
+                failed |= !ex.Failure.IsPermission;
             }
         }
 
@@ -134,6 +139,6 @@ public class SecurityAuditRepository(SqlTarget target, ServerCapabilitiesCache? 
             ? []
             : (await Q(conn, SqlLoginsSql, cancellationToken)).Select(r => (string)r.Name).ToList();
 
-        return new OrphanScan(checkedDbs, skipped, users, logins);
+        return (new OrphanScan(checkedDbs, skipped, users, logins), failed);
     }
 }

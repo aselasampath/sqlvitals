@@ -16,8 +16,12 @@ namespace SqlVitals.Engine.Repositories;
 /// are read through it, Query Regressions' too.
 /// </param>
 /// <param name="TableStatistics">Wraps the Table Statistics repository (#260), which reads its own validators.</param>
+/// <param name="Configuration">Wraps the configuration repository (#261), which reads its own validator.</param>
+/// <param name="SecurityAudit">Wraps the security audit repository (#261), kept by age alone.</param>
 public sealed record RepositoryDecorators(
     Func<IServerRepository, ServerCapabilitiesCache, IServerRepository>? Server = null,
     Func<IIndexRepository, IServerRepository, IIndexRepository>? Index = null,
     Func<IQueryStoreRepository, IQueryStoreRepository>? QueryStore = null,
-    Func<ITableStatisticsCacheSource, ITableStatisticsRepository>? TableStatistics = null);
+    Func<ITableStatisticsCacheSource, ITableStatisticsRepository>? TableStatistics = null,
+    Func<IConfigurationCacheSource, IConfigurationRepository>? Configuration = null,
+    Func<ISecurityAuditRepository, ISecurityAuditRepository>? SecurityAudit = null);

@@ -39,7 +39,7 @@ To delete a connection, open it and choose **⋯ → Remove connection…**. Its
 
 ## Check permissions
 
-From 0.78.0, **Check permissions** on a connection's card (and the first-run flow's *Check* step) signs in with the saved details and reads which permissions the login holds, without waiting for a page to fail. It asks the server for nothing else and changes nothing.
+From 0.78.0, **Check permissions** on a connection's card (and the first-run flow's *Check* step) signs in with the saved details and reads which permissions the login holds, without waiting for a page to fail. It asks the server for nothing else and changes nothing. It is never [cached](Cache.md); from 0.94.0 it drops the connection's cached Config Checks and Security Audit too, so a page opened after a GRANT reads the server ([#261](https://github.com/aselasampath/sqlvitals/issues/261)).
 
 ![A connection's Check permissions: four areas, each granted or missing with the pages it affects, and the GRANT script](images/first-run/card-check.png)
 

@@ -94,6 +94,13 @@ public sealed record CacheKind(string Name, int SchemaVersion, CacheAgeClass Age
     /// </summary>
     public bool RefreshedInBackground { get; init; }
 
+    /// <summary>
+    /// It says what the login couldn't read rather than fail (#261: a check "not checked" without
+    /// VIEW SERVER STATE or VIEW ANY DEFINITION), so a GRANT changes it without a permission error to
+    /// say so. A permission check (#177) deletes the connection's entries, so the next read sees the GRANT.
+    /// </summary>
+    public bool ReadAgainAfterPermissionCheck { get; init; }
+
     /// <summary>The server's edition, version, Azure flag and the login's permissions (<c>ServerCapabilities</c>).</summary>
     public static CacheKind ServerInfo { get; } = new("server-info", 1, CacheAgeClass.ServerInfo, Shown: false) { Title = "Server info" };
 
@@ -157,13 +164,32 @@ public sealed record CacheKind(string Name, int SchemaVersion, CacheAgeClass Age
         new("statistics-histogram", 1, CacheAgeClass.Immutable, CacheSensitivity.StatisticsValues) { Title = "Histogram and density" };
 
     /// <summary>
+    /// Config Checks (#261): checked against the server's version and start time and, in one cheap
+    /// query, everything the checks read that changes while it runs (the options, each database's
+    /// settings, TempDB's files, VIEW SERVER STATE, and the processors and memory when the login may
+    /// read them). A list with a part it couldn't read isn't kept.
+    /// </summary>
+    public static CacheKind ConfigChecks { get; } =
+        new("config-checks", 1, CacheAgeClass.CatalogSnapshot) { Title = "Config checks", ReadAgainAfterPermissionCheck = true };
+
+    /// <summary>
+    /// Security Audit (#261): kept by age alone, since nothing cheap says a login, a role member or a
+    /// database's users changed. What the page shows is kept, encrypted as every payload is: logins'
+    /// and users' names, and the fix scripts (an orphaned user's holds its SID); never a password or
+    /// its hash. A list with a database it couldn't read isn't kept.
+    /// </summary>
+    public static CacheKind SecurityAudit { get; } =
+        new("security-audit", 1, CacheAgeClass.CatalogSnapshot) { Title = "Security audit", ReadAgainAfterPermissionCheck = true };
+
+    /// <summary>
     /// Every kind this version of SqlVitals knows. An entry of any other kind (a newer or older
     /// version's) is deleted at start. The later stories of #256 add theirs.
     /// </summary>
     public static IReadOnlyList<CacheKind> All { get; } =
         [ServerInfo, IndexHealth, IndexUsage, IndexFragmentation, StaleStatistics,
          QueryStoreIntervals, QueryStoreQueryIntervals, QueryStoreText, QueryStorePlan,
-         TableDatabases, TableSizes, TableIndexes, StatisticsHistogram];
+         TableDatabases, TableSizes, TableIndexes, StatisticsHistogram,
+         ConfigChecks, SecurityAudit];
 
     /// <summary>The kind called <paramref name="name"/>; null when this version doesn't know it.</summary>
     public static CacheKind? Find(string name) => All.FirstOrDefault(k => k.Name == name);

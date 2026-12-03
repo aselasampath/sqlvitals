@@ -76,6 +76,13 @@ public sealed record ConfigCheck(
 /// <param name="Problem">Something that left checks out.</param>
 public sealed record ConfigCheckList(IReadOnlyList<ConfigCheck> Checks, string? Problem)
 {
+    /// <summary>
+    /// A part couldn't be read for a reason that may pass (a timeout, TempDB's files busy), so its
+    /// checks say "not checked" now but may not next time: shown, but not cached (#261). A missing
+    /// permission isn't counted: it stays until a GRANT.
+    /// </summary>
+    public bool PartlyFailed { get; init; }
+
     public int WarnCount      => Checks.Count(c => c.Status == ConfigCheckStatus.Warn);
     public int PassCount       => Checks.Count(c => c.Status == ConfigCheckStatus.Pass);
     public int NotCheckedCount => Checks.Count(c => c.Status == ConfigCheckStatus.NotChecked);

@@ -73,9 +73,14 @@ public class WaitStatsRepository(SqlTarget target, ServerCapabilitiesCache capab
     // Remembers which volume each file is on, so one instance per connection.
     private readonly FileIoRepository _fileIo = new(target, capabilities);
 
-    private readonly ConfigurationRepository _configuration = new(target, capabilities);
+    // Their decorators keep the checks and the audit (#261); the permission check stays live.
+    private readonly IConfigurationRepository _configuration = decorators?.Configuration is { } decorateConfiguration
+        ? decorateConfiguration(new ConfigurationRepository(target, capabilities))
+        : new ConfigurationRepository(target, capabilities);
 
-    private readonly SecurityAuditRepository _securityAudit = new(target, capabilities);
+    private readonly ISecurityAuditRepository _securityAudit = decorators?.SecurityAudit is { } decorateSecurityAudit
+        ? decorateSecurityAudit(new SecurityAuditRepository(target, capabilities))
+        : new SecurityAuditRepository(target, capabilities);
 
     // ── Server (delegated to ServerRepository) ────────────────────────
     public Task<ServerCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default) =>

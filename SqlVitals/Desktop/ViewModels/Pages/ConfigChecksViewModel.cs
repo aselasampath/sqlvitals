@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SqlVitals.Desktop.Services;
+using SqlVitals.Engine.Cache;
 using SqlVitals.Engine.ConfigChecks;
 using SqlVitals.Engine.Repositories;
 using SqlVitals.Engine.Verdicts;
@@ -12,7 +13,8 @@ namespace SqlVitals.Desktop.ViewModels.Pages;
 /// threshold for parallelism, max server memory, TempDB's data files, and each database's
 /// auto-shrink, page verify and compatibility level. Each check is Pass or Warn, with the value
 /// now, the value recommended and why; a warning comes with the T-SQL to fix it, which is never
-/// run here. The verdict counts the checks that fail, the riskiest first (#150).
+/// run here. The verdict counts the checks that fail, the riskiest first (#150). Checks kept in the
+/// cache (#261) say how old they are: "Checked 20 min ago".
 /// </summary>
 /// <param name="serverName">The connection's name, in the fix script's header.</param>
 public sealed partial class ConfigChecksViewModel(IConfigurationRepository repo, IDialogService dialogs, string? serverName, TimeProvider? time = null)
@@ -40,6 +42,11 @@ public sealed partial class ConfigChecksViewModel(IConfigurationRepository repo,
 
     // What was read last; changing the filter only filters it again.
     private ConfigCheckList? _checks;
+
+    // When it was read from the server (#261): from the cache, then (UTC); read now, the local time.
+    private DateTime? _cachedUtc;
+    private DateTimeOffset _readAt;
+    private bool _ageTicks;
 
     /// <summary>Which checks to list: the combo's choices.</summary>
     public IReadOnlyList<string> FilterNames { get; } = Filters.Select(f => f.Label).ToList();
@@ -85,10 +92,23 @@ public sealed partial class ConfigChecksViewModel(IConfigurationRepository repo,
     {
         if (_checks is null)
             ReadNote = "Reading the server's configuration…";
-        _checks = await repo.GetConfigurationChecksAsync(cancel);
+        _checks    = await repo.GetConfigurationChecksAsync(cancel);
+        _cachedUtc = CachedAt(CacheKind.ConfigChecks);
+        _readAt    = _time.GetLocalNow();
         Verdict = ConfigChecksVerdict.From(_checks);
         Show();
+        if (_cachedUtc is not null && !_ageTicks)
+        {
+            _ageTicks = true;
+            WhileShownEvery(SourceTick, () => { if (_checks is not null && _cachedUtc is not null) ReadNote = ReadNoteText(); });
+        }
     }
+
+    // "Checked 20 min ago." for checks from the cache, its age moving on while shown; "Checked at 09:41:12." for checks read now.
+    private string ReadNoteText() => _cachedUtc is { } cached
+        ? $"Checked {PageSource.AgeText(_time.GetUtcNow().UtcDateTime - DateTime.SpecifyKind(cached, DateTimeKind.Utc))}. " +
+          "Settings as the server was using them then; nothing is changed."
+        : $"Checked at {_readAt:HH:mm:ss}. Settings are read as the server is using them now; nothing is changed.";
 
     // Nothing read yet: the verdict says why. Later, the results read last stay shown, and the top bar says it failed.
     protected override void ShowLoadError(Exception exception)
@@ -117,7 +137,7 @@ public sealed partial class ConfigChecksViewModel(IConfigurationRepository repo,
             ? $"{list.Checks.Count:N0} result{(list.Checks.Count == 1 ? "" : "s")}"
             : $"{shown.Count:N0} of {list.Checks.Count:N0} results";
         Problem     = list.Problem;
-        ReadNote    = $"Checked at {_time.GetLocalNow():HH:mm:ss}. Settings are read as the server is using them now; nothing is changed.";
+        ReadNote    = ReadNoteText();
         NoDataText  = filter.Empty;
         ShowsNoData = shown.Count == 0;
         ScriptCommand.NotifyCanExecuteChanged();

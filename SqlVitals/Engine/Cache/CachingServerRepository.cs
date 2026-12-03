@@ -80,8 +80,12 @@ public sealed class CachingServerRepository : IServerRepository
     public async Task<PermissionProbe> CheckPermissionsAsync(CancellationToken cancellationToken = default)
     {
         var probe = await _inner.CheckPermissionsAsync(cancellationToken);
-        // The login's permissions were just read again: the kept ones may be out of date.
+        // The login's permissions were just read again: the kept ones may be out of date, and so
+        // may results that said what the login couldn't read (#261). Deleted before it returns, so
+        // a page read straight after it reads the server.
         _shared.Forget();
+        await Task.Run(() => _cache.ForgetKinds(_key.ConnectionId, CacheKind.All.Where(k => k.ReadAgainAfterPermissionCheck)),
+                       CancellationToken.None);
         return probe;
     }
 

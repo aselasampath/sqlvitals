@@ -768,6 +768,14 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
     /// <summary>How often a page's ages move on: the chip's, and one a page shows beside a part.</summary>
     protected static readonly TimeSpan SourceTick = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// When the result of <paramref name="kind"/> that the read in progress took from the cache
+    /// was read from the server (UTC), for a page that says its age (#261: "Checked 20 min ago");
+    /// null when it was read live, or outside a read.
+    /// </summary>
+    protected static DateTime? CachedAt(CacheKind kind) =>
+        CacheScope.Current?.Summary.Reads.LastOrDefault(r => r.Kind == kind && r.FromCache)?.AsOfUtc;
+
     // The timer runs while the page is shown, has an interval and isn't paused; so does its countdown.
     private void Reschedule()
     {

@@ -50,7 +50,14 @@ From 0.93.0 ([#260](https://github.com/aselasampath/sqlvitals/issues/260)), **[T
 
 Read live every time: Statistics health, and the list of a table's statistics objects.
 
-Later releases add Config Checks and the Security Audit (see [#256](https://github.com/aselasampath/sqlvitals/issues/256)).
+From 0.94.0 ([#261](https://github.com/aselasampath/sqlvitals/issues/261)), **[Config Checks](Configuration-Checks.md) and the [Security Audit](Security-Audit.md)**, since server settings, logins and permissions change rarely:
+
+| Result | Checked against | Kept for (Normal) |
+|---|---|---|
+| Config checks | One query of catalog views: the server's version and start time (an upgrade or a restart, and with it the processors and memory), the connection's database, whether the login has `VIEW SERVER STATE` (or, from SQL Server 2022, `VIEW SERVER PERFORMANCE STATE`) and, when it has, the processors and memory SQL Server can use (process affinity, hot-added memory), the three `sp_configure` options (set or in use), each database's compatibility level, auto-shrink and page verify, and TempDB's data files (how many, their sizes and growth) | 1 h |
+| Security audit | Nothing: no cheap query says that a login was created or enabled, someone was added to sysadmin, a database was marked `TRUSTWORTHY` or a user orphaned | 1 h |
+
+So opening either page again shows the last results at once, with how old they are: *Checked 20 min ago* (Config Checks) or *Audited 20 min ago* (Security Audit) under the grid, and the chip says *Cached · verified* or *Cached · 20 min ago*. After you change something, **↻ Check again** or **↻ Audit again** (or Refresh, F5, the chip) reads the server. A result read while a query in it failed for a reason that may pass (a timeout, a database that went offline as it was read) is shown but not kept; a database already offline or restoring when the audit runs is shown as *Not checked*, and kept like that, until the audit's age or **Audit again**. A [permission check](Connections.md#check-permissions) drops both, since they say what the login couldn't read rather than fail, so a `GRANT VIEW SERVER STATE` or `VIEW ANY DEFINITION` is seen at once. The [health score](Health-Dot-and-Background-Monitoring.md) and the Home tiles don't read either page's results, cached or not.
 
 **Never cached:** live pages (Live charts, Waits, Processes, blocking, SP Trace, open transactions, TempDB, Alerts) and the [permission check](Connections.md#check-permissions), which always asks the server.
 
@@ -77,10 +84,10 @@ A page that shows data that can be cached has a chip beside its title:
 ## When a cached result is no longer used
 
 1. **Refresh** on its page (or the chip, or F5) reads it again and replaces it.
-2. **It changed on the server**: each kind checks its own sign first, cheaply (server info: the version string and start time; Index Health and Stale Stats: the database, its `create_date` and its last index change; Query Store: the database's `create_date`, the interval length, and that the newest interval kept is still there; Table Statistics: the database's tables, a table's indexes, a statistic's `last_updated`; and see the tables above). If the check itself fails, the result is read live and not reused.
+2. **It changed on the server**: each kind checks its own sign first, cheaply (server info: the version string and start time; Index Health and Stale Stats: the database, its `create_date` and its last index change; Query Store: the database's `create_date`, the interval length, and that the newest interval kept is still there; Table Statistics: the database's tables, a table's indexes, a statistic's `last_updated`; Config Checks: the version, start time and the settings they read; and see the tables above). If the check itself fails, the result is read live and not reused.
 3. **It's older than its kind's maximum age** (see [Freshness](#freshness)). An expired result is never shown as if current: the page reads the server, as it would without a cache. Table Statistics' database and table lists are the exception: shown with their age and *Getting live data…* while the page reads them again in the background, up to 7 days old (Normal).
 4. **The connection is deleted, or its server, database or login is changed** (the user name, the sign-in type, or its additional parameters). Renaming it, or a new password, keeps its results.
-5. **A query fails for a missing permission**: that connection's results of that kind are dropped, so a GRANT is seen. A [permission check](Connections.md#check-permissions) drops the connection's server info too.
+5. **A query fails for a missing permission**: that connection's results of that kind are dropped, so a GRANT is seen. A [permission check](Connections.md#check-permissions) drops the connection's server info, config checks and security audit too.
 6. **The privacy settings get stricter** (see [Privacy](#privacy)): what they no longer allow is deleted straight away.
 7. **A new version of SqlVitals** changes how a kind is stored: the older entries are ignored and deleted.
 8. **The size limit** is reached: the results used least recently go first.
