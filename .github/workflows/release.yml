@@ -39,9 +39,12 @@ jobs:
 
       # A release is built only from reviewed code: the tagged commit must be on main (#271).
       # Runs before anything else, so a tag on another branch builds and publishes nothing.
+      # This catches mistakes; the guarantee is the "Release tags" ruleset, because a tag runs the
+      # release.yml of the tagged commit, which could leave this step out.
       - name: Check tagged commit is on main
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $false   # exit code 1 is an answer, not an error
           $commit = git rev-parse HEAD
           git merge-base --is-ancestor $commit origin/main
           switch ($LASTEXITCODE) {

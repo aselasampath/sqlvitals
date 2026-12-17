@@ -167,8 +167,8 @@ What the workflow does:
 2. Checks that the tag is `v` + `<Version>`. If it isn't, it stops before building anything, so the tag, the Setup file name and the version in *Settings → Apps* always agree.
 3. Runs `Installer.Tests`, `Engine.Tests` and `Desktop.Tests` (Release) with coverage, which goes to the run summary.
 4. Builds Setup and the portable zip with `Build-Installer.ps1`.
-5. Uploads `SqlVitals-Setup-<version>` (the `.exe` and `.sha256`) and `SqlVitals-<version>-win-x64-portable` (the `.zip` and `.sha256`) as run artifacts, kept for up to **7 days**. The release itself keeps the files; the run's copies only matter when the release can't take them (see the table below).
-6. Creates the GitHub Release **as a draft**, titled *SqlVitals &lt;version&gt;*, with install and portable sections (each with its SHA-256) followed by notes generated from the PRs merged since the previous tag. It attaches all four files and checks that each arrived at full size.
+5. Uploads `SqlVitals-Setup-<version>` (the `.exe` and `.sha256`), `SqlVitals-<version>-win-x64-portable` and `SqlVitals-Collector-<version>-win-x64` (each a `.zip` and `.sha256`) as run artifacts, kept for up to **7 days**. The release itself keeps the files; the run's copies only matter when the release can't take them (see the table below).
+6. Creates the GitHub Release **as a draft**, titled *SqlVitals &lt;version&gt;*, with install and portable sections (each with its SHA-256) followed by notes generated from the PRs merged since the previous tag. It attaches all six files and checks that each arrived at full size.
 7. Publishes the release. A tag with a suffix, such as `v1.0.0-beta.1`, becomes a **pre-release**. Otherwise the release becomes *Latest*.
 
 **Why a draft first:** releases in this repository are **immutable**. Once a release is published, its files can't be changed and its tag can't be reused. If anything fails before publishing, the release stays a draft you can fix or delete, and the tag can be pushed again.
@@ -181,7 +181,7 @@ What the workflow does:
 | Failed after the draft was created (e.g. a network error) | Re-run the workflow (*Re-run all jobs*). The draft is reused: its files are uploaded again, checked, and it is published. If the problem is in the code, delete the draft on the Releases page and the tag, fix it, and tag again. |
 | The tag already has a published release (e.g. published from the GitHub web page) | The release can't be changed, so it has no Setup. The workflow says so in the run summary, and Setup is still in the run's **Artifacts** for 7 days (fewer if the repository's retention limit is lower). The tag of an immutable release can't be reused, so to put Setup on a release, bump `<Version>` (e.g. `0.34.0` → `0.34.1`) and push the new tag with `git`. |
 
-**Release tags are protected** (#271). The *Release tags* ruleset covers every `v*` tag: only a repository admin can create, move or delete one, and none can be force-pushed. Deleting a tag as the table above says therefore works for the maintainer only.
+**Release tags are protected** (#271). The *Release tags* ruleset covers every `v*` tag: only repository admins (today, only the maintainer) can create, move or delete one, and none can be force-pushed. Deleting a tag as the table above says therefore needs an admin. The ruleset is what keeps releases to reviewed code: a tag runs the `release.yml` of the commit it points at, so the workflow's *on `main`* check catches a mistake, not someone who could change the workflow.
 
 Releases are **unsigned** for now. Code signing and an in-app update check are tracked in [#49](https://github.com/aselasampath/sqlvitals/issues/49).
 
