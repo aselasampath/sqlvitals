@@ -45,14 +45,14 @@
   <!-- LiveCharts2 for WPF charts -->
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-    <PackageReference Include="LiveChartsCore.SkiaSharpView.WPF" Version="2.0.5" />
+    <PackageReference Include="LiveChartsCore.SkiaSharpView.WPF" Version="2.2.0" />
     <!-- appsettings.json under the saved connection (RepositoryFactory), the service container, and ILogger<T> over the log file. -->
-    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.12" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.12" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.12" />
-    <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.12" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.16" />
     <!-- The collector service's state, start and stop (#172). -->
-    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.12" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.16" />
   </ItemGroup>
 
   <!-- Defaults the repositories read (RepositoryFactory); copied beside the exe. -->
