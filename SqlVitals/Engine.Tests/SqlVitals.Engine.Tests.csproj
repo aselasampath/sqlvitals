@@ -11,8 +11,6 @@
     <!-- FakeTimeProvider: the chat queues' pacing and retries (#122) without waiting in real time. -->
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.10.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.10.1" />
-    <!-- Parses the Query Store SQL (#111): there is no SQL Server to run it against in the tests. -->
-    <PackageReference Include="Microsoft.SqlServer.TransactSql.ScriptDom" Version="180.117.0" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.0" />
   </ItemGroup>
@@ -21,6 +19,7 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!-- Also brings ScriptDom, which the SQL parse tests (#111) use: the same version the app ships. -->
   <ItemGroup>
     <ProjectReference Include="..\Engine\SqlVitals.Engine.csproj" />
   </ItemGroup>

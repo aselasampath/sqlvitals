@@ -27,7 +27,7 @@ dotnet run --project SqlVitals\Desktop   # start the app
 - **Or suppress that one finding, next to the code, with the reason:** `[SuppressMessage("Design", "CA1001", Justification = "…")]` on the member, or `#pragma warning disable` / `restore` around the line with a comment. Never in a project file or for the whole codebase.
 - `.editorconfig` turns a rule down only when it doesn't fit a whole kind of code, and says why: underscores in test names (`Method_Scenario_Result`), and CA1859's concrete types, which would replace the read-only interfaces the code keeps on purpose. Style rules the code doesn't follow everywhere yet (braces, `var`, expression bodies, collection expressions, primary constructors) are suggestions: the IDE hints, the build doesn't stop.
 - The two LiveCharts projects (Desktop and Desktop.Tests) set `NoWarn` for `NU1701`: SkiaSharp.Views.WPF and OpenTK only ship .NET Framework builds, and they run fine on .NET 10.
-- NuGet's vulnerability warnings (`NU1901`–`NU1904`) stay warnings: an advisory against a dependency shows in the build, but doesn't stop an unrelated fix from shipping. Update the package in its own PR.
+- NuGet's vulnerability warnings (`NU1901`–`NU1904`) stay warnings: an advisory against a dependency shows in the build, but doesn't stop an unrelated fix from shipping. Dependabot opens the PR that updates it (see [Dependency updates](#dependency-updates)).
 
 **Coverage**, as CI measures it:
 
@@ -81,6 +81,7 @@ SqlVitals.slnx
 .github/workflows/release.yml    Release: tag vX.Y.Z → tests, Setup build, GitHub Release
 .github/workflows/sql-integration.yml   The repositories' SQL against SQL Server 2017–2025 (Linux containers)
 .github/scripts/Test-WithCoverage.ps1   Both workflows' test step: tests, coverlet, ReportGenerator
+.github/dependabot.yml           Weekly NuGet and Actions updates, one PR each
 Directory.Build.props            Build rules for every project: warnings are errors, analyzers on
 .editorconfig                    Code style; which rules fail the build
 SqlVitals/
@@ -130,6 +131,17 @@ A new push cancels the build still running for the previous one. PR builds are u
 `.github/workflows/sql-integration.yml` (#46) runs on `ubuntu-latest`: one job per SQL Server version, **2017, 2019, 2022 and 2025**, each with that version's container (Developer edition, Agent on) as a service, running `Engine.IntegrationTests` (see [Against a real SQL Server](#against-a-real-sql-server)). It runs on pull requests and pushes to `main` that change `SqlVitals/Engine/`, `SqlVitals/Engine.IntegrationTests/`, `Directory.Build.props`, `.editorconfig` or the workflow itself. A change elsewhere can't change the SQL, so it skips the run. Version tags don't run it either, because a tag points at a commit `main` has already tested. It also runs every Monday on `main`, to catch what changes without a commit: a new cumulative update in the `:<version>-latest` images, or a new .NET SDK whose analyzers add a warning. To run it by hand, for example before a release, use *Actions → SQL Server integration tests → Run workflow* or `gh workflow run sql-integration.yml`. A version's failure doesn't cancel the others, and its test results are uploaded as an artifact (kept up to 3 days). Each job takes about a minute.
 
 **Artifact storage is billed** even though the runners are free for a public repository, so artifacts are kept only as long as they're useful. The repository's own limit (*Settings → Actions → General → Artifact and log retention*) caps the days set in the workflows. None of these checks is a required status check, so a workflow that skips a PR doesn't block its merge. If one becomes required, replace its `paths` filter with a job that always reports a result, or the PR waits forever.
+
+### Dependency updates
+
+Dependabot (#269) watches the NuGet packages and the GitHub Actions the workflows use.
+
+- **Security updates** are on in *Settings → Advanced Security*. When an advisory is published against a package SqlVitals uses, the repository shows a Dependabot alert, and Dependabot opens a PR with the fixed version straight away, one per advisory.
+- **Version updates** come from `.github/dependabot.yml`: every Monday, **one PR for NuGet and one for GitHub Actions**, each holding every update due. NuGet's is read from `SqlVitals.slnx`, so a new project is covered once it's in the solution.
+- A version is offered only once it's **7 days old** (`cooldown`), so a hijacked release is likely to be pulled before it reaches a PR. Security updates don't wait.
+- **No major versions of the runtime packages** (`Microsoft.Extensions.Configuration`, `.DependencyInjection`, `.Hosting` and `.Logging`, `Microsoft.Data.Sqlite`, `System.*`): they move with .NET, and SqlVitals stays on .NET 10, the LTS, until moving to the next one is a story of its own. Their 10.0.x patches still come. Other packages' major versions come in the weekly PR. If one breaks the build, comment `@dependabot ignore <package> major version` on that PR, and Dependabot rebuilds it without that update.
+
+A Dependabot PR runs `pr-setup.yml` like any other, and `sql-integration.yml` when it changes the Engine, so check that both pass before merging it. Read what a major version changes before merging it, even when the build passes.
 
 ## Release a new version
 

@@ -1,0 +1,54 @@
+# Version updates for the NuGet packages and the GitHub Actions (#269): once a week, one pull request
+# per ecosystem. Security updates are separate: they're turned on in Settings → Advanced Security, open
+# as soon as an advisory is published, and ignore the schedule, the group and the cooldown below.
+# Dependabot's pull requests run pr-setup.yml like any other, and sql-integration.yml when they touch
+# the Engine.
+version: 2
+
+updates:
+  # Dependabot reads the projects from SqlVitals.slnx. It looks only at the top of the directory it's
+  # given, so it's the repository root: /SqlVitals itself holds no project or solution file.
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    # A version is offered only once it's 7 days old, so a hijacked release is likely to be found and
+    # pulled before it reaches a PR. Security updates don't wait.
+    cooldown:
+      default-days: 7
+    groups:
+      nuget:
+        patterns: ['*']
+    # These packages move with the .NET runtime: 10.0.x is .NET 10, the LTS the app targets; 11.x is
+    # .NET 11. Moving to the next .NET is its own story (as #163 was), not a weekly bump, so only
+    # their patches and minors come here. Other packages' major versions do come, in the same PR; if
+    # one breaks the build, comment "@dependabot ignore <package> major version" on that PR. Security
+    # updates follow these rules too, which costs nothing: .NET 10's fixes ship as 10.0.x. Named by
+    # family rather than Microsoft.Extensions.*, which would also catch packages with their own
+    # version line, such as Microsoft.Extensions.TimeProvider.Testing.
+    ignore:
+      - dependency-name: 'Microsoft.Extensions.Configuration*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'Microsoft.Extensions.DependencyInjection*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'Microsoft.Extensions.Hosting*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'Microsoft.Extensions.Logging*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'Microsoft.Data.Sqlite'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'System.*'
+        update-types: ['version-update:semver-major']
+
+  # The actions the workflows in .github/workflows use.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ['*']
