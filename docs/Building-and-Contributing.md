@@ -82,6 +82,7 @@ SqlVitals.slnx
 .github/workflows/sql-integration.yml   The repositories' SQL against SQL Server 2017–2025 (Linux containers)
 .github/scripts/Test-WithCoverage.ps1   Both workflows' test step: tests, coverlet, ReportGenerator
 .github/dependabot.yml           Weekly NuGet and Actions updates, one PR each
+.github/CODEOWNERS               Who must review what: the maintainer, with the build, CI and Setup paths named
 Directory.Build.props            Build rules for every project: warnings are errors, analyzers on
 .editorconfig                    Code style; which rules fail the build
 SqlVitals/
@@ -190,7 +191,30 @@ Releases are **unsigned** for now. Code signing and an in-app update check are t
 - Bump `<Version>` in `SqlVitals.Desktop.csproj` when a change ships a feature. It reaches users when that version is tagged (see [Release a new version](#release-a-new-version)).
 - Document what users see in this wiki: a feature's page, the sidebar, Home's feature map and the reference pages it touches. The README stays a short front page (what SqlVitals is, features in a line each, getting started, how it compares, links here); only touch it when one of those changes.
 - Follow the MVVM rules in [Architecture](Architecture.md#mvvm). `MvvmGuardTests` names the file and line of a new offence. It also fails an allowlist entry that no longer offends, so when you move a page to its view model, take the page off the allowlists in the same PR.
+- Changes to the build, CI or Setup files get a closer read: see [Reviewing outside pull requests](#reviewing-outside-pull-requests).
 - Put pure logic in **Engine** and cover it with tests. Script generators, `RowFilter`, `DelimitedText`, `QueryRegressionDetector`, `HistoryDetailTracker`, `SpTraceXmlParser` and `ProcedureStatsDelta` are all database-free and unit-tested. Keep the WPF layer thin.
+
+## Reviewing outside pull requests
+
+The `mainbranch` ruleset requires a **code owner's review** before a pull request merges, and `.github/CODEOWNERS` (#270) names the maintainer as the owner of everything. The paths below are also listed there on their own, because they run with more power than the app itself. Read their changes line by line, not just the summary:
+
+| What | Why it matters |
+|---|---|
+| `.github/` (workflows, `scripts/`, `dependabot.yml`, `CODEOWNERS`) | Runs in CI with the repository's token, builds the release, and decides who reviews what |
+| `*.csproj`, `*.props`, `*.targets`, `*.slnx`, `nuget.config` (any casing), `packages.lock.json`, `global.json`, `.editorconfig` | MSBuild runs tasks and targets from project files at build time; a new package or source pulls in code; `.editorconfig` can turn off the analyzers that fail the build |
+| `*.ps1` (`Build-Installer.ps1`, `Build-Icon.ps1`, `Test-WithCoverage.ps1`) | Runs on your PC or in CI |
+| `SqlVitals/Installer/`, `*.manifest`, `SqlVitals/Collector/`, `Desktop/Services/CollectorControl.cs` | Setup runs as administrator; the collector runs as a Windows service, installed, started and stopped through an elevated `sc.exe` |
+| `SqlVitals/Engine/Sql/SpTrace/` | The one SQL that writes: it creates, starts and drops an event session |
+
+The same goes, wherever it is, for:
+
+- **`.sql` that writes** outside `Engine/Sql/SpTrace/`: anything other than a read, in a new `.sql` file or a script generator's output. CODEOWNERS can't tell a read from a write, so this one is up to the reviewer. SqlVitals is read-only on the server apart from what [Server Impact and Permissions](Server-Impact-and-Permissions.md) lists.
+- **Anything that downloads or runs a process**: `HttpClient`, `Process.Start`, a new URL, a new tool in a workflow step.
+- **A new or updated package**, including a Dependabot PR (see [Dependency updates](#dependency-updates)): check that the name is the one you expect, not a look-alike.
+
+A first-time contributor's pull request doesn't run CI until the maintainer approves it (*Approve and run* on the PR). That's the *Require approval for first-time contributors* setting in *Settings → Actions → General*; keep it, or the stricter *all outside collaborators*. Approve it only after reading the diff, above all anything under `.github/` or a project file. CI for a fork's PR runs with a read-only token and no secrets, but it still runs the PR's code on a runner. That holds only while no workflow uses `pull_request_target`, which runs with the base repository's token and secrets: don't add one.
+
+The maintainer is an admin, and admins can bypass the ruleset, so the maintainer's own pull requests merge without a second person's approval. A `/code-review` pass is the review then (see [Contribution workflow](#contribution-workflow)).
 
 ---
 
