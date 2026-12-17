@@ -38,7 +38,7 @@ monitoring platform first.
 
 - 🩺 **Live health.** A 0–100 health score and a 🟢 🟠 🔴 dot for every server, on a Home page that puts the ones in
   trouble first and opens a detail page for each; live metrics, sessions grouped by login, active waits and blocking
-  chains with the head blocker named.
+  chains with the head blocker named, and a transaction left open.
 - 🔔 **Watches in the background.** Start monitoring when you want it. Alerts with start, end and worst value, Windows
   notifications even with the window closed to the notification area, and a message in your team's Slack or
   Microsoft Teams channel when an alert starts, turns critical and ends.
@@ -48,11 +48,19 @@ monitoring platform first.
   orphaned users.
 - 📉 **Query performance.** The busiest queries, Query Store, query regressions with before and after plans,
   graphical execution plans, implicit conversions and a live stored-procedure trace.
+- 📏 **Where the space goes.** Table Statistics lists a database's tables with table and index sizes, then the
+  health of each statistics object, its histogram and density, with findings. Open it straight from Stale Stats,
+  Index Health or an execution plan.
 - 🛠️ **Fix, not just find.** Scripts for missing and unused indexes, fragmentation, stale statistics,
   misconfigured settings and security risks. You review and run them; SqlVitals never does.
+- ⚡ **Opens fast.** Slow, rarely changing results (server info, Index Health, Stale Stats, Query Store's past
+  intervals, Table Statistics, Config Checks, the Security Audit) are kept in an encrypted local
+  [cache](docs/Cache.md). A chip beside each page's title says whether you're looking at cached or live data, and live
+  is one click away.
 - 📤 **Easy to share.** Copy or export any grid to CSV, or export a report ready to paste into an AI assistant.
 
-See the [feature map](docs/Home.md#feature-map) in the wiki for every screen.
+Every screen is one click away in the sidebar, with a dot on the ones that have findings. See the
+[feature map](docs/Home.md#feature-map) in the wiki for each one.
 
 ## Get started
 
@@ -67,7 +75,8 @@ See the [feature map](docs/Home.md#feature-map) in the wiki for every screen.
    ```
 
    That covers almost every screen. Agent Jobs and Backups also read msdb, the Security Audit needs
-   `VIEW ANY DEFINITION` to list logins and users, and the SP Trace's per-call mode needs one more grant:
+   `VIEW ANY DEFINITION` to list logins and users, Table Statistics reads a statistics object only where the login
+   may read its columns, and the SP Trace's per-call mode needs one more grant:
    see [Server Impact and Permissions](docs/Server-Impact-and-Permissions.md). Not sure what your login has?
    SqlVitals checks it for you in the next step.
 3. On first launch SqlVitals walks you through three steps: **Connect** to your server, **Check** which permissions
@@ -76,13 +85,15 @@ See the [feature map](docs/Home.md#feature-map) in the wiki for every screen.
 
 ## Safe on production servers
 
-- **Read-only.** SqlVitals reads diagnostic views and never runs the scripts it writes: you review and run them. The
+- **Read-only.** SqlVitals reads diagnostic views (and, on Table Statistics, `DBCC SHOW_STATISTICS`, which only
+  reads) and never runs the scripts it writes: you review and run them. The
   one exception is SP Trace, which creates a temporary Extended Events session while you trace and drops it when you
   stop.
 - **Light.** Reads use `READ UNCOMMITTED` with a timeout. Nothing is monitored until you start it; then it runs one
   light query per server every 10 seconds (15 for the collector service) and a snapshot every 5 minutes. Heavy screens run only when you open them.
-- **Private.** No telemetry. Saved connections are encrypted with Windows DPAPI, and history is a local file on the
-  PC that collects it: yours, or the collector service's. Only what you set up leaves it: chat alerts and heartbeats
+- **Private.** No telemetry. Saved connections and cached results are encrypted with Windows DPAPI, and history is a
+  local file on the PC that collects it: yours, or the collector service's. The cache holds no server name, login or
+  password, and you can clear it on close or turn it off. Only what you set up leaves the PC: chat alerts and heartbeats
   to your Slack or Teams channels. See [Security and Privacy](docs/Security-and-Privacy.md).
 
 ## How it compares
@@ -118,6 +129,7 @@ Everything else is in the **[wiki](docs/Home.md)**:
 - **Using it:** [Installation](docs/Installation.md) ·
   [Getting Started](docs/Getting-Started.md) ·
   [How-To Recipes](docs/How-To-Recipes.md) ·
+  [Cache](docs/Cache.md) ·
   [Troubleshooting and FAQ](docs/Troubleshooting-and-FAQ.md) ·
   [Glossary](docs/Glossary.md)
 - **Before a DBA approves it:** [Server Impact and Permissions](docs/Server-Impact-and-Permissions.md) ·
