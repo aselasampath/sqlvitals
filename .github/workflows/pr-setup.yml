@@ -34,10 +34,10 @@ jobs:
 
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up .NET 10
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
 
@@ -117,7 +117,7 @@ jobs:
       # The repository's retention setting caps this and can make it shorter.
       - name: Upload Setup artifact
         if: ${{ !github.event.pull_request.draft }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: SqlVitals-Setup-${{ steps.version.outputs.version }}-pr${{ github.event.pull_request.number }}
           path: |
@@ -129,7 +129,7 @@ jobs:
 
       - name: Upload collector artifact
         if: ${{ !github.event.pull_request.draft }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: SqlVitals-Collector-${{ steps.version.outputs.version }}-win-x64-pr${{ github.event.pull_request.number }}
           path: |

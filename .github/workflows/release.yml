@@ -30,10 +30,10 @@ jobs:
 
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up .NET 10
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
 
@@ -83,7 +83,7 @@ jobs:
       # The release keeps the files; these run copies only matter when the release can't take them
       # (already published, see below), so a week is enough to notice. Storage is billed (#230).
       - name: Upload Setup artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: SqlVitals-Setup-${{ steps.version.outputs.version }}
           path: |
@@ -94,7 +94,7 @@ jobs:
           compression-level: 0   # the exe is already compressed
 
       - name: Upload portable artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: SqlVitals-${{ steps.version.outputs.version }}-win-x64-portable
           path: |
@@ -105,7 +105,7 @@ jobs:
           compression-level: 0   # the zip is already compressed
 
       - name: Upload collector artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: SqlVitals-Collector-${{ steps.version.outputs.version }}-win-x64
           path: |
