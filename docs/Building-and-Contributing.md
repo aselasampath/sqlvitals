@@ -83,7 +83,8 @@ SqlVitals.slnx
 .github/scripts/Test-WithCoverage.ps1   Both workflows' test step: tests, coverlet, ReportGenerator
 .github/dependabot.yml           Weekly NuGet and Actions updates, one PR each
 .github/CODEOWNERS               Who must review what: the maintainer, with the build, CI and Setup paths named
-Directory.Build.props            Build rules for every project: warnings are errors, analyzers on
+Directory.Build.props            Build rules for every project: warnings are errors, analyzers on, lock files
+nuget.config                     Packages come from nuget.org only, every id mapped to it
 .editorconfig                    Code style; which rules fail the build
 SqlVitals/
   Desktop/          WPF app: Pages/, ViewModels/, Controls/, Windows/, Helpers/, Services/, Styles/
@@ -143,6 +144,25 @@ Dependabot (#269) watches the NuGet packages and the GitHub Actions the workflow
 - **No major versions of the runtime packages** (`Microsoft.Extensions.Configuration`, `.DependencyInjection`, `.Hosting` and `.Logging`, `Microsoft.Data.Sqlite`, `System.*`): they move with .NET, and SqlVitals stays on .NET 10, the LTS, until moving to the next one is a story of its own. Their 10.0.x patches still come. Other packages' major versions come in the weekly PR. If one breaks the build, comment `@dependabot ignore <package> major version` on that PR, and Dependabot rebuilds it without that update.
 
 A Dependabot PR runs `pr-setup.yml` like any other, and `sql-integration.yml` when it changes the Engine, so check that both pass before merging it. Read what a major version changes before merging it, even when the build passes.
+
+### Lock files
+
+Every project has a `packages.lock.json` (#272) beside its `.csproj`. It pins every package the project restores, the ones it references and the ones those bring in, each with its exact version and content hash. Desktop, the collector and Engine also pin what they restore for `win-x64`, the runtime Setup publishes for, such as SqlClient's native SNI package. The two .NET Framework projects reference `Microsoft.NETFramework.ReferenceAssemblies` themselves, so their lock files are the same on every machine. `nuget.config` at the root allows only nuget.org and maps every package id to it, so no other feed on your PC or a runner can supply a package with the same name.
+
+The three workflows restore in **locked mode** (`RestoreLockedMode: true` in their `env`). If a project's packages don't match its lock file, restore fails with `NU1004` instead of quietly resolving something new. On your PC restore still writes the lock files, so they change when you change a package.
+
+To add, update or remove a package:
+
+1. Change the `PackageReference` in the `.csproj`.
+2. Run `dotnet restore SqlVitals.slnx --force-evaluate`. That rewrites the lock file of every project that uses the package, including the projects that reference it.
+3. Commit the `.csproj` and the changed `packages.lock.json` files together. Read what changed in the lock files: a new package there is new code in the build.
+
+Dependabot updates lock files in its own PRs, but a package that comes through a project reference is also in the lock files of the projects that reference it (Engine's packages are in all four test projects', for example), and Dependabot may miss some of them. If a Dependabot PR fails with `NU1004`, fix it on its branch: `gh pr checkout <number>`, run `dotnet restore SqlVitals.slnx --force-evaluate`, commit the lock files and push.
+
+The lock files don't cover everything the build downloads:
+
+- **The .NET runtime** bundled into Setup and the collector zip comes with the .NET SDK on the runner (`10.0.x` in the workflows), not from the lock files. So a new SDK patch brings that patch's runtime.
+- **ReportGenerator**, the coverage report tool, is installed by `Test-WithCoverage.ps1` at the latest `5.*`. It only writes the report, and none of it ships.
 
 ## Release a new version
 
@@ -414,4 +434,5 @@ Add unit tests for any pure logic and for the view model, run `dotnet test` (the
 | `Error converting data type nvarchar to bigint` | A `sql_variant` column holding text | `CASE WHEN ISNUMERIC(CAST(value AS NVARCHAR(256))) = 1 THEN CAST(CAST(value AS NVARCHAR(256)) AS BIGINT) ELSE 0 END` |
 | `Incorrect syntax near 'RowCount'` | Reserved word as an alias | Rename the alias |
 | `Incorrect syntax near 'THEN'` | `CASE WHEN EXISTS (…)` in a GROUP BY, or an alias in `ORDER BY` after `GROUP BY` on Azure SQL | Use `LEFT JOIN` + `MAX(CASE …)`; order by the full expression |
+| `NU1004: The package reference … has changed` or `… runtime identifiers have changed` | A package changed without its lock file (locked mode, as in CI) | `dotnet restore SqlVitals.slnx --force-evaluate` and commit the `packages.lock.json` files (see [Lock files](#lock-files)) |
 | IDE: "type not found" for Models | Stale IntelliSense cache | Run `dotnet build`; it will report 0 errors |

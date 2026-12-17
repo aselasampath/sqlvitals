@@ -4,11 +4,12 @@
 # one version, or returns a column of another type than the code reads, fails here.
 name: SQL Server integration tests
 
-# Only a change the SQL can feel runs it (#230): the engine, these tests, the build rules (a new
-# warning fails the build) or this file. Keep the two paths lists the same. No version tags: a tag
-# points at a commit main has just tested. workflow_dispatch runs it on demand, e.g. before tagging
-# a release. The weekly run catches what changes without a commit: a new CU in the :<version>-latest
-# images, or a new 10.0.x SDK whose analyzers add a warning.
+# Only a change the SQL can feel runs it (#230): the engine (and its lock file), these tests, the
+# package feed (nuget.config), the build rules (a new warning fails the build) or this file. Keep
+# the two paths lists the same. No version tags: a tag points at a commit main has just tested.
+# workflow_dispatch runs it on demand, e.g. before tagging a release. The weekly run catches what
+# changes without a commit: a new CU in the :<version>-latest images, or a new 10.0.x SDK whose
+# analyzers add a warning.
 # No required status check waits on this workflow, so a skipped run doesn't block a merge.
 on:
   schedule:
@@ -20,6 +21,7 @@ on:
       - 'SqlVitals/Engine/**'
       - 'SqlVitals/Engine.IntegrationTests/**'
       - 'Directory.Build.props'
+      - 'nuget.config'
       - '.editorconfig'
       - '.github/workflows/sql-integration.yml'
   push:
@@ -28,6 +30,7 @@ on:
       - 'SqlVitals/Engine/**'
       - 'SqlVitals/Engine.IntegrationTests/**'
       - 'Directory.Build.props'
+      - 'nuget.config'
       - '.editorconfig'
       - '.github/workflows/sql-integration.yml'
   workflow_dispatch:
@@ -67,6 +70,8 @@ jobs:
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
+      # Restore only what packages.lock.json pins; a lock file out of date fails the build (#272).
+      RestoreLockedMode: true
       # The fixture waits for the server to accept logins, then builds the SqlVitalsIT database.
       SQLVITALS_TEST_SERVER: 'Server=localhost,1433;User ID=sa;Password=SqlVitals-CI-2026!;Encrypt=True;TrustServerCertificate=True'
 

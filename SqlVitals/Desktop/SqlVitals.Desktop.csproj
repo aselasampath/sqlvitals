@@ -3,6 +3,8 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- Setup publishes for win-x64, so the lock file needs that runtime's packages too (#272). -->
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <UseWPF>true</UseWPF>
     <!-- Only for NotifyIcon: the notification-area icon and its Windows notifications. -->
     <UseWindowsForms>true</UseWindowsForms>
