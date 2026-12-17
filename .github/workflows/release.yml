@@ -29,8 +29,27 @@ jobs:
       TAG: ${{ github.ref_name }}
 
     steps:
+      # Full history (commits only, no file contents) so the next step can tell whether the
+      # tagged commit is in main.
       - name: Check out
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      # A release is built only from reviewed code: the tagged commit must be on main (#271).
+      # Runs before anything else, so a tag on another branch builds and publishes nothing.
+      - name: Check tagged commit is on main
+        shell: pwsh
+        run: |
+          $commit = git rev-parse HEAD
+          git merge-base --is-ancestor $commit origin/main
+          switch ($LASTEXITCODE) {
+            0 { Write-Host "$env:TAG ($commit) is on main." }
+            1 { throw "$env:TAG points at $commit, which isn't on main. Releases are built only from main: merge the change first, delete this tag (git push origin :refs/tags/$env:TAG), then tag the merge commit on main." }
+            default { throw "Couldn't check whether $commit is on main (git merge-base exited $LASTEXITCODE)." }
+          }
+          $global:LASTEXITCODE = 0
 
       - name: Set up .NET 10
         uses: actions/setup-dotnet@v6

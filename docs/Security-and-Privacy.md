@@ -123,6 +123,7 @@ The log files also replace whole connection strings with `[connection string rem
 - Every file is verified against a SHA-256 manifest before being installed. Manifest paths are validated so nothing is written outside the install folder.
 - Installs per-user without admin rights by default. Release builds can be code-signed.
 - Uninstall leaves your data unless you tick the box to remove it.
+- Releases are built by GitHub Actions from a version tag, never by hand. Only the maintainer can create, move or delete a release tag, and the build stops unless the tagged commit is on `main`, so every release is built from merged code. See [Building and Contributing → Release a new version](Building-and-Contributing.md#release-a-new-version).
 
 ## Dependencies
 

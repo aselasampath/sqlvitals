@@ -149,7 +149,7 @@ A Dependabot PR runs `pr-setup.yml` like any other, and `sql-integration.yml` wh
 Releases are built by `.github/workflows/release.yml` when a version tag is pushed. Nobody builds or uploads Setup by hand.
 
 1. **Bump the version** in a PR: `<Version>` in `SqlVitals/Desktop/SqlVitals.Desktop.csproj` (and the version in this wiki's Home banner and footer). Merge it.
-2. **Tag the merge commit on `main` and push the tag:**
+2. **Tag the merge commit on `main` and push the tag.** The workflow refuses a tag on a commit that isn't on `main`:
 
    ```powershell
    git switch main; git pull
@@ -163,21 +163,25 @@ Releases are built by `.github/workflows/release.yml` when a version tag is push
 
 What the workflow does:
 
-1. Checks that the tag is `v` + `<Version>`. If it isn't, it stops before building anything, so the tag, the Setup file name and the version in *Settings → Apps* always agree.
-2. Runs `Installer.Tests`, `Engine.Tests` and `Desktop.Tests` (Release) with coverage, which goes to the run summary.
-3. Builds Setup and the portable zip with `Build-Installer.ps1`.
-4. Uploads `SqlVitals-Setup-<version>` (the `.exe` and `.sha256`) and `SqlVitals-<version>-win-x64-portable` (the `.zip` and `.sha256`) as run artifacts, kept for up to **7 days**. The release itself keeps the files; the run's copies only matter when the release can't take them (see the table below).
-5. Creates the GitHub Release **as a draft**, titled *SqlVitals &lt;version&gt;*, with install and portable sections (each with its SHA-256) followed by notes generated from the PRs merged since the previous tag. It attaches all four files and checks that each arrived at full size.
-6. Publishes the release. A tag with a suffix, such as `v1.0.0-beta.1`, becomes a **pre-release**. Otherwise the release becomes *Latest*.
+1. Checks that the tagged commit is on `main` (`git merge-base --is-ancestor`). If it isn't, it stops before building anything, so every release is built from code that was reviewed and merged.
+2. Checks that the tag is `v` + `<Version>`. If it isn't, it stops before building anything, so the tag, the Setup file name and the version in *Settings → Apps* always agree.
+3. Runs `Installer.Tests`, `Engine.Tests` and `Desktop.Tests` (Release) with coverage, which goes to the run summary.
+4. Builds Setup and the portable zip with `Build-Installer.ps1`.
+5. Uploads `SqlVitals-Setup-<version>` (the `.exe` and `.sha256`) and `SqlVitals-<version>-win-x64-portable` (the `.zip` and `.sha256`) as run artifacts, kept for up to **7 days**. The release itself keeps the files; the run's copies only matter when the release can't take them (see the table below).
+6. Creates the GitHub Release **as a draft**, titled *SqlVitals &lt;version&gt;*, with install and portable sections (each with its SHA-256) followed by notes generated from the PRs merged since the previous tag. It attaches all four files and checks that each arrived at full size.
+7. Publishes the release. A tag with a suffix, such as `v1.0.0-beta.1`, becomes a **pre-release**. Otherwise the release becomes *Latest*.
 
 **Why a draft first:** releases in this repository are **immutable**. Once a release is published, its files can't be changed and its tag can't be reused. If anything fails before publishing, the release stays a draft you can fix or delete, and the tag can be pushed again.
 
 | Problem | What to do |
 |---|---|
+| *vX points at &lt;commit&gt;, which isn't on main* | The tag is on a branch or a local commit. Merge the change to `main` first, delete the tag as in the next row, then tag the merge commit on `main`. |
 | *Tag vX doesn't match &lt;Version&gt;* | Delete the tag (`git push origin :refs/tags/vX; git tag -d vX`), then either bump `<Version>` or tag the right number. |
 | Tests or the build failed | Fix on `main` in a PR, delete the tag as above, then tag the new merge commit. |
 | Failed after the draft was created (e.g. a network error) | Re-run the workflow (*Re-run all jobs*). The draft is reused: its files are uploaded again, checked, and it is published. If the problem is in the code, delete the draft on the Releases page and the tag, fix it, and tag again. |
 | The tag already has a published release (e.g. published from the GitHub web page) | The release can't be changed, so it has no Setup. The workflow says so in the run summary, and Setup is still in the run's **Artifacts** for 7 days (fewer if the repository's retention limit is lower). The tag of an immutable release can't be reused, so to put Setup on a release, bump `<Version>` (e.g. `0.34.0` → `0.34.1`) and push the new tag with `git`. |
+
+**Release tags are protected** (#271). The *Release tags* ruleset covers every `v*` tag: only a repository admin can create, move or delete one, and none can be force-pushed. Deleting a tag as the table above says therefore works for the maintainer only.
 
 Releases are **unsigned** for now. Code signing and an in-app update check are tracked in [#49](https://github.com/aselasampath/sqlvitals/issues/49).
 
