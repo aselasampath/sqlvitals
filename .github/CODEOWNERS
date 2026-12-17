@@ -1,0 +1,41 @@
+# Code owners (#270). The `mainbranch` ruleset requires a code owner's review
+# before a pull request merges, so every line here names who must approve.
+#
+# The last matching pattern wins, so the default comes first. The paths below
+# it are owned by the same person; they are listed on their own because they
+# run with more power than the app itself (CI with the repository's token,
+# MSBuild at build time, Setup with administrator rights, a Windows service),
+# so their changes are read line by line. See docs/Building-and-Contributing.md
+# (Reviewing outside pull requests).
+
+# Everything else
+*                       @aselasampath
+
+# CI, release, Dependabot, the scripts the workflows run, and this file
+/.github/               @aselasampath
+
+# Build: project files can run MSBuild tasks and pull packages
+*.csproj                @aselasampath
+*.props                 @aselasampath
+*.targets               @aselasampath
+*.slnx                  @aselasampath
+# Patterns are case-sensitive and take no [Nn] ranges, so each spelling is listed
+nuget.config            @aselasampath
+NuGet.config            @aselasampath
+NuGet.Config            @aselasampath
+packages.lock.json      @aselasampath
+global.json             @aselasampath
+/.editorconfig          @aselasampath
+
+# Scripts that run on a developer's PC or in CI
+*.ps1                   @aselasampath
+
+# Setup runs elevated; the collector is a Windows service, installed and
+# controlled through an elevated sc.exe
+/SqlVitals/Installer/   @aselasampath
+*.manifest              @aselasampath
+/SqlVitals/Collector/   @aselasampath
+/SqlVitals/Desktop/Services/CollectorControl.cs   @aselasampath
+
+# SQL that writes to the server (creates, starts and drops an event session)
+/SqlVitals/Engine/Sql/SpTrace/   @aselasampath
