@@ -33,6 +33,13 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
 
+  <!-- The 4.7.2 reference assemblies as a package, referenced always (#272). The SDK adds this
+       package only on a machine without the 4.7.2 targeting pack, which would make the lock file
+       differ between machines (and on Dependabot's Linux runner). Build-time only: ships nothing. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
   <ItemGroup>
     <Reference Include="System.IO.Compression" />
     <Reference Include="Microsoft.CSharp" />

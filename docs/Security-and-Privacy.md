@@ -128,6 +128,7 @@ The log files also replace whole connection strings with `[connection string rem
 ## Dependencies
 
 - Dependabot alerts and security updates are on for the repository: when a package SqlVitals uses, or a GitHub Action its builds use, has a known vulnerability, the maintainer is told and Dependabot opens a pull request with the fix.
+- Every NuGet package SqlVitals references, including the ones those packages bring in, is pinned with its content hash in lock files, and comes only from nuget.org. CI and the release build refuse a package that doesn't match, so a release is built from exactly the packages that were reviewed. The .NET runtime bundled with the app comes with the .NET SDK the release is built with, the latest 10.0 patch. See [Building and Contributing → Lock files](Building-and-Contributing.md#lock-files).
 - Routine updates come once a week, and only for versions released at least 7 days earlier. See [Building and Contributing → Dependency updates](Building-and-Contributing.md#dependency-updates).
 - A contributor's pull request needs the maintainer's review, as code owner, before it merges, and its CI doesn't run on a first-time contributor's PR until the maintainer has read it. The maintainer's own pull requests are reviewed with a `/code-review` pass instead. Changes to the build, CI and Setup files are asked to be read line by line. See [Building and Contributing → Reviewing outside pull requests](Building-and-Contributing.md#reviewing-outside-pull-requests).
 

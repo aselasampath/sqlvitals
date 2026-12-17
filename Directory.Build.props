@@ -15,4 +15,15 @@
     <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
   </PropertyGroup>
 
+  <!--
+    Every package, direct and transitive, is pinned with its content hash in the project's
+    packages.lock.json (#272). The workflows restore in locked mode (RestoreLockedMode in their
+    env), so a lock file that doesn't match the project fails the build instead of changing.
+    To update a package: change its version, restore SqlVitals.slnx with the force-evaluate switch,
+    and commit the lock files with it.
+  -->
+  <PropertyGroup>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
 </Project>
