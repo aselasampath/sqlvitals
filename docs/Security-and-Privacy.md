@@ -124,6 +124,11 @@ The log files also replace whole connection strings with `[connection string rem
 - Installs per-user without admin rights by default. Release builds can be code-signed.
 - Uninstall leaves your data unless you tick the box to remove it.
 
+## Dependencies
+
+- Dependabot alerts and security updates are on for the repository: when a package SqlVitals uses, or a GitHub Action its builds use, has a known vulnerability, the maintainer is told and Dependabot opens a pull request with the fix.
+- Routine updates come once a week, and only for versions released at least 7 days earlier. See [Building and Contributing → Dependency updates](Building-and-Contributing.md#dependency-updates).
+
 ## Reporting a vulnerability
 
 Please open an issue at [github.com/aselasampath/sqlvitals/issues](https://github.com/aselasampath/sqlvitals/issues). For anything sensitive, ask for a private contact in the issue rather than posting details publicly.
