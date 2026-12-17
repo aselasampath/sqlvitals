@@ -24,7 +24,7 @@
 
   <ItemGroup>
     <!-- Runs as a Windows service when Windows starts it, as a console app otherwise; logs to the Event Log as a service. -->
-    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.12" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.16" />
   </ItemGroup>
 
 </Project>
