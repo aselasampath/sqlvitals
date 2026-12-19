@@ -172,18 +172,20 @@ Every `uses:` in the workflows names its action by the full 40-character commit 
 uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 ```
 
-Whoever controls an action's repository can move a tag such as `v7` to another commit, but a commit SHA always names the same code. So the code that runs in CI, and in the release build with its `contents: write` token, changes only when a PR here changes the SHA.
+Whoever controls an action's repository can move a tag such as `v7` to another commit, but a commit SHA always names the same code. So the actions' code that runs in CI, and in the release build with its `contents: write` token, changes only when a PR here changes the SHA. (The .NET SDK and ReportGenerator still come at their latest patch: see [Lock files](#lock-files).)
 
 Two settings in *Settings → Actions → General → Actions permissions* enforce it:
 
 - **Require actions to be pinned to a full-length commit SHA** is on. A workflow that names an action by a tag or branch fails before its first step runs.
 - **Only actions created by GitHub** (the `actions/` and `github/` organisations) are allowed, plus any listed by name in the same section. The list is empty today. Adding to it lets someone else's code run with the repository's token, so review it like a new package.
 
-Dependabot's weekly GitHub Actions PR (see [Dependency updates](#dependency-updates)) changes the SHA and the version comment together. Check that the comment names the release you expect. To add an action yourself, or move one to a new major version, look up the commit its release tag points at and paste both:
+Dependabot's weekly GitHub Actions PR (see [Dependency updates](#dependency-updates)) changes the SHA and the version comment together. To add an action yourself, or move one to a new major version, look up the commit its release tag points at and paste both. Use the same command to review any PR that changes a pin, Dependabot's included: the SHA must be the one the tag in the comment points at in the action's own repository.
 
 ```powershell
 gh api repos/actions/checkout/commits/v7.0.1 --jq .sha
 ```
+
+The comment alone proves nothing. GitHub also runs `actions/checkout@<sha>` when that commit exists only in a fork of the repository, so a pin can carry the right comment and someone else's code.
 
 The SQL Server images `sql-integration.yml` runs are still named by tag (`2022-latest` and so on), on purpose. That workflow tests the newest cumulative update of each version, and nothing from those images ships.
 
