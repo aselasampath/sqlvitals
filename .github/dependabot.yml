@@ -41,7 +41,8 @@ updates:
       - dependency-name: 'System.*'
         update-types: ['version-update:semver-major']
 
-  # The actions the workflows in .github/workflows use.
+  # The actions the workflows in .github/workflows use. They're pinned by commit SHA with the release
+  # in a comment (#273); Dependabot updates both together.
   - package-ecosystem: github-actions
     directory: /
     schedule:
