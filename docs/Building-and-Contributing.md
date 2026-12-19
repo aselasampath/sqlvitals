@@ -164,6 +164,29 @@ The lock files don't cover everything the build downloads:
 - **The .NET runtime** bundled into Setup and the collector zip comes with the .NET SDK on the runner (`10.0.x` in the workflows), not from the lock files. So a new SDK patch brings that patch's runtime.
 - **ReportGenerator**, the coverage report tool, is installed by `Test-WithCoverage.ps1` at the latest `5.*`. It only writes the report, and none of it ships.
 
+### Pinned actions
+
+Every `uses:` in the workflows names its action by the full 40-character commit SHA, with the release it is in as a comment (#273):
+
+```yaml
+uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+```
+
+Whoever controls an action's repository can move a tag such as `v7` to another commit, but a commit SHA always names the same code. So the code that runs in CI, and in the release build with its `contents: write` token, changes only when a PR here changes the SHA.
+
+Two settings in *Settings → Actions → General → Actions permissions* enforce it:
+
+- **Require actions to be pinned to a full-length commit SHA** is on. A workflow that names an action by a tag or branch fails before its first step runs.
+- **Only actions created by GitHub** (the `actions/` and `github/` organisations) are allowed, plus any listed by name in the same section. The list is empty today. Adding to it lets someone else's code run with the repository's token, so review it like a new package.
+
+Dependabot's weekly GitHub Actions PR (see [Dependency updates](#dependency-updates)) changes the SHA and the version comment together. Check that the comment names the release you expect. To add an action yourself, or move one to a new major version, look up the commit its release tag points at and paste both:
+
+```powershell
+gh api repos/actions/checkout/commits/v7.0.1 --jq .sha
+```
+
+The SQL Server images `sql-integration.yml` runs are still named by tag (`2022-latest` and so on), on purpose. That workflow tests the newest cumulative update of each version, and nothing from those images ships.
+
 ## Release a new version
 
 Releases are built by `.github/workflows/release.yml` when a version tag is pushed. Nobody builds or uploads Setup by hand.
@@ -233,7 +256,7 @@ The `mainbranch` ruleset requires a **code owner's review** before a pull reques
 The same goes, wherever it is, for:
 
 - **`.sql` that writes** outside `Engine/Sql/SpTrace/`: anything other than a read, in a new `.sql` file or a script generator's output. CODEOWNERS can't tell a read from a write, so this one is up to the reviewer. SqlVitals is read-only on the server apart from what [Server Impact and Permissions](Server-Impact-and-Permissions.md) lists.
-- **Anything that downloads or runs a process**: `HttpClient`, `Process.Start`, a new URL, a new tool in a workflow step.
+- **Anything that downloads or runs a process**: `HttpClient`, `Process.Start`, a new URL, a new tool or action in a workflow step. A new action must be pinned by SHA (see [Pinned actions](#pinned-actions)).
 - **A new or updated package**, including a Dependabot PR (see [Dependency updates](#dependency-updates)): check that the name is the one you expect, not a look-alike.
 
 A first-time contributor's pull request doesn't run CI until the maintainer approves it (*Approve and run* on the PR). That's the *Require approval for first-time contributors* setting in *Settings → Actions → General*; keep it, or the stricter *all outside collaborators*. Approve it only after reading the diff, above all anything under `.github/` or a project file. CI for a fork's PR runs with a read-only token and no secrets, but it still runs the PR's code on a runner. That holds only while no workflow uses `pull_request_target`, which runs with the base repository's token and secrets: don't add one.
