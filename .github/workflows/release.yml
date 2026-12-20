@@ -1,5 +1,5 @@
-# Builds SqlVitals Setup and the portable zip when a version tag is pushed and publishes both on the
-# GitHub Release for that tag.
+# Builds SqlVitals Setup, the portable zip and the collector zip when a version tag is pushed, and
+# publishes them on the GitHub Release for that tag with SHA256SUMS.txt and build provenance (#274).
 # The tag must match <Version> in SqlVitals/Desktop/SqlVitals.Desktop.csproj, e.g. v0.34.0 for 0.34.0.
 # A tag with a suffix (v1.0.0-beta.1) is published as a pre-release.
 name: Release – Build and publish SqlVitals Setup
@@ -8,8 +8,8 @@ on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+*']
 
-permissions:
-  contents: write   # create the release and upload its files
+# Nothing at workflow level: each job asks for exactly what it needs (#274).
+permissions: {}
 
 # Never cancel a release half-way; a second push of the same tag waits for the first run.
 concurrency:
@@ -17,17 +17,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Build and publish Setup
+  # Tests and builds with a read-only token; the files go to the publish job as run artifacts.
+  build:
+    name: Build and test
     runs-on: windows-latest
     timeout-minutes: 30
+
+    permissions:
+      contents: read
+
+    outputs:
+      version: ${{ steps.version.outputs.version }}
 
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
       # Restore only what packages.lock.json pins; a lock file out of date fails the build (#272).
       RestoreLockedMode: true
-      GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_name }}
 
     steps:
@@ -74,7 +80,6 @@ jobs:
             throw "Tag $env:TAG doesn't match <Version>$version</Version> in SqlVitals.Desktop.csproj. Tag v$version instead, or bump <Version> first."
           }
           "version=$version" >> $env:GITHUB_OUTPUT
-          "prerelease=$(($version -like '*-*').ToString().ToLower())" >> $env:GITHUB_OUTPUT
           Write-Host "Release number: $version"
 
       # Coverage goes to the run summary; a release has no PR to comment on.
@@ -98,14 +103,12 @@ jobs:
             if (-not (Test-Path $file)) { throw "Expected $file was not produced." }
           }
           "exe=$exe" >> $env:GITHUB_OUTPUT
-          "sha256=$((Get-Content "$exe.sha256").Split(' ')[0])" >> $env:GITHUB_OUTPUT
           "zip=$zip" >> $env:GITHUB_OUTPUT
-          "zip_sha256=$((Get-Content "$zip.sha256").Split(' ')[0])" >> $env:GITHUB_OUTPUT
           "collector=$collector" >> $env:GITHUB_OUTPUT
-          "collector_sha256=$((Get-Content "$collector.sha256").Split(' ')[0])" >> $env:GITHUB_OUTPUT
 
-      # The release keeps the files; these run copies only matter when the release can't take them
-      # (already published, see below), so a week is enough to notice. Storage is billed (#230).
+      # The publish job takes the files from these artifacts. The release then keeps them; the run's
+      # copies only matter when the release can't take them (already published, see below), so a week
+      # is enough to notice. Storage is billed (#230).
       - name: Upload Setup artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -139,86 +142,221 @@ jobs:
           retention-days: 7
           compression-level: 0   # the zip is already compressed
 
-      # Releases in this repository are immutable once published, so the release is created as a
-      # draft, its files are uploaded and checked, and only then is it published.
-      - name: Publish GitHub Release
-        id: release
+  # Hashes, attests and publishes what the build job made. Only this job can write to the repository
+  # or sign provenance, and it runs no code from the repository or its packages: the tests and the
+  # build, which run third-party NuGet code, never hold these permissions (#274).
+  publish:
+    name: Hash, attest and publish
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    permissions:
+      contents: write       # create the release and upload its files
+      id-token: write       # sign the build provenance with a Sigstore certificate for this run
+      attestations: write   # store the provenance in this repository's attestations
+
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.build.outputs.version }}
+
+    steps:
+      # The run's three artifacts, into one folder. A file whose digest differs from the one
+      # recorded at upload fails the step.
+      - name: Download build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      # A published release can't be changed (see the Publish step), so its files must not get a
+      # second provenance either: a rebuild differs byte for byte, and attesting it would make
+      # `gh attestation verify` pass for files that were never on the release.
+      - name: Check for a published release
+        id: existing
         shell: pwsh
         run: |
-          $version = '${{ steps.version.outputs.version }}'
-          $exe     = '${{ steps.output.outputs.exe }}'
-          $zip     = '${{ steps.output.outputs.zip }}'
-          $collector = '${{ steps.output.outputs.collector }}'
-          $files   = @($exe, "$exe.sha256", $zip, "$zip.sha256", $collector, "$collector.sha256")
-
+          $PSNativeCommandUseErrorActionPreference = $false   # gh exits 1 when there's no release yet
           $existing = gh release view $env:TAG --json isDraft,url 2>$null | ConvertFrom-Json
+          $global:LASTEXITCODE = 0   # no release yet is the usual answer, not an error
           if ($existing -and -not $existing.isDraft) {
-            "status=A published release for $env:TAG already exists and was left unchanged. Setup and the portable zip are in this run's artifacts." >> $env:GITHUB_OUTPUT
+            "published=true" >> $env:GITHUB_OUTPUT
             "url=$($existing.url)" >> $env:GITHUB_OUTPUT
-            Write-Warning "Release $env:TAG is already published; not changing it."
-            return
+            Write-Warning "Release $env:TAG is already published; not attesting or changing it."
+          } else {
+            "published=false" >> $env:GITHUB_OUTPUT
           }
 
-          if ($existing) {
-            gh release upload $env:TAG @files --clobber
-          } else {
-            @(
-              "## Install"
-              ""
-              "Download **SqlVitals-Setup-$version.exe** below and run it. It needs no admin rights and no .NET install, and upgrades an existing SqlVitals in place, keeping your connections and history."
-              ""
-              "SHA-256: ``${{ steps.output.outputs.sha256 }}``"
-              ""
-              "Setup isn't code-signed yet, so Windows SmartScreen may ask you to confirm (**More info → Run anyway**)."
-              ""
-              "### Portable (no installer)"
-              ""
-              "Prefer not to run Setup? Download **SqlVitals-$version-win-x64-portable.zip**, unzip it anywhere and run **SqlVitals.Desktop.exe** from the ``SqlVitals-$version`` folder. It needs no admin rights and no .NET install. It adds no Start menu entry or uninstaller and doesn't upgrade itself: to update, unzip the new version and delete the old folder. Connections and history are kept in your Windows profile, so they carry over."
-              ""
-              "SHA-256: ``${{ steps.output.outputs.zip_sha256 }}``"
-              ""
-              "### Collector service (optional)"
-              ""
-              "To keep watching your servers when no one is signed in, download **SqlVitals-Collector-$version-win-x64.zip** on an always-on Windows PC or server, unzip it to a folder such as ``C:\Program Files\SqlVitals Collector`` and, as an administrator, run ``SqlVitals.Collector.exe install``. The app works the same without it. See Collector-Service in the docs."
-              ""
-              "SHA-256: ``${{ steps.output.outputs.collector_sha256 }}``"
-              ""
-            ) | Out-File release-notes.md -Encoding utf8
-            $flags = @('--draft', '--verify-tag', '--generate-notes')   # generated notes go below the install section
-            if ('${{ steps.version.outputs.prerelease }}' -eq 'true') { $flags += '--prerelease' }
-            gh release create $env:TAG @files @flags --title "SqlVitals $version" --notes-file release-notes.md
+      # SHA256SUMS.txt in the format sha256sum -c reads: lower-case hash, two spaces, file name, LF.
+      # Each hash is also checked against the .sha256 file the build wrote next to it.
+      - name: Write SHA256SUMS.txt
+        id: sums
+        shell: pwsh
+        run: |
+          $files = @(
+            "artifacts/SqlVitals-Setup-$env:VERSION.exe"
+            "artifacts/SqlVitals-$env:VERSION-win-x64-portable.zip"
+            "artifacts/SqlVitals-Collector-$env:VERSION-win-x64.zip"
+          )
+          $lines = foreach ($file in $files) {
+            if (-not (Test-Path $file)) { throw "Expected $file from the build job." }
+            $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            $built = (Get-Content "$file.sha256" -Raw).Split(' ')[0].Trim()
+            if ($hash -ne $built) { throw "$file has SHA-256 $hash here but $built when it was built." }
+            "$hash  $(Split-Path $file -Leaf)"
           }
+          [IO.File]::WriteAllText("$PWD/artifacts/SHA256SUMS.txt", (($lines -join "`n") + "`n"))
+          Get-Content artifacts/SHA256SUMS.txt
+          "exe=$($files[0])" >> $env:GITHUB_OUTPUT
+          "zip=$($files[1])" >> $env:GITHUB_OUTPUT
+          "collector=$($files[2])" >> $env:GITHUB_OUTPUT
+          "sha256=$($lines[0].Split(' ')[0])" >> $env:GITHUB_OUTPUT
+          "zip_sha256=$($lines[1].Split(' ')[0])" >> $env:GITHUB_OUTPUT
+          "collector_sha256=$($lines[2].Split(' ')[0])" >> $env:GITHUB_OUTPUT
+
+      # Signs a statement that these exact files were built by this workflow run, from this tag and
+      # commit, with a short-lived Sigstore certificate, and stores it with the repository. Anyone can
+      # check a download with `gh attestation verify`; a changed file fails it.
+      - name: Attest build provenance
+        id: attest
+        if: steps.existing.outputs.published != 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            ${{ steps.sums.outputs.exe }}
+            ${{ steps.sums.outputs.zip }}
+            ${{ steps.sums.outputs.collector }}
+            artifacts/SHA256SUMS.txt
+
+      # Releases in this repository are immutable once published, so the release is created as a
+      # draft, its files are uploaded and checked, and only then is it published. A draft left by an
+      # earlier attempt is deleted (its tag stays) and made again, so its notes and files always come
+      # from this build.
+      # Values reach the script through env, never pasted into it: this job can write releases.
+      - name: Publish GitHub Release
+        id: release
+        if: steps.existing.outputs.published != 'true'
+        shell: pwsh
+        env:
+          EXE: ${{ steps.sums.outputs.exe }}
+          ZIP: ${{ steps.sums.outputs.zip }}
+          COLLECTOR: ${{ steps.sums.outputs.collector }}
+          EXE_SHA256: ${{ steps.sums.outputs.sha256 }}
+          ZIP_SHA256: ${{ steps.sums.outputs.zip_sha256 }}
+          COLLECTOR_SHA256: ${{ steps.sums.outputs.collector_sha256 }}
+        run: |
+          $version = $env:VERSION
+          $files   = @($env:EXE, "$env:EXE.sha256", $env:ZIP, "$env:ZIP.sha256", $env:COLLECTOR, "$env:COLLECTOR.sha256", 'artifacts/SHA256SUMS.txt')
+
+          $PSNativeCommandUseErrorActionPreference = $false   # exit codes are checked below
+          $draft = gh release view $env:TAG --json isDraft 2>$null | ConvertFrom-Json
+          $global:LASTEXITCODE = 0
+          if ($draft) {
+            if (-not $draft.isDraft) { throw "Release $env:TAG was published while this run was working; it was left unchanged." }
+            gh release delete $env:TAG --yes   # the draft only; the tag stays
+            if ($LASTEXITCODE -ne 0) { throw "Deleting the earlier draft of $env:TAG failed." }
+          }
+
+          @(
+            "## Install"
+            ""
+            "Download **SqlVitals-Setup-$version.exe** below and run it. It needs no admin rights and no .NET install, and upgrades an existing SqlVitals in place, keeping your connections and history."
+            ""
+            "SHA-256: ``$env:EXE_SHA256``"
+            ""
+            "Setup isn't code-signed yet, so Windows SmartScreen may ask you to confirm (**More info → Run anyway**). If you got it from anywhere but this page, check it first: see *Verify the download* below."
+            ""
+            "### Portable (no installer)"
+            ""
+            "Prefer not to run Setup? Download **SqlVitals-$version-win-x64-portable.zip**, unzip it anywhere and run **SqlVitals.Desktop.exe** from the ``SqlVitals-$version`` folder. It needs no admin rights and no .NET install. It adds no Start menu entry or uninstaller and doesn't upgrade itself: to update, unzip the new version and delete the old folder. Connections and history are kept in your Windows profile, so they carry over."
+            ""
+            "SHA-256: ``$env:ZIP_SHA256``"
+            ""
+            "### Collector service (optional)"
+            ""
+            "To keep watching your servers when no one is signed in, download **SqlVitals-Collector-$version-win-x64.zip** on an always-on Windows PC or server, unzip it to a folder such as ``C:\Program Files\SqlVitals Collector`` and, as an administrator, run ``SqlVitals.Collector.exe install``. The app works the same without it. See Collector-Service in the docs."
+            ""
+            "SHA-256: ``$env:COLLECTOR_SHA256``"
+            ""
+            "### Verify the download"
+            ""
+            "**SHA256SUMS.txt** lists the SHA-256 of Setup and both zips. In PowerShell, in the folder you downloaded to:"
+            ""
+            "``````powershell"
+            "Get-FileHash .\SqlVitals-Setup-$version.exe -Algorithm SHA256"
+            "``````"
+            ""
+            "The hash must match the file's line in SHA256SUMS.txt (upper or lower case doesn't matter). With both downloaded from this page, a match shows the file arrived intact."
+            ""
+            "If you got the file anywhere else, or want proof of where it came from, check that it was built by this repository's release workflow from tag $env:TAG. With the [GitHub CLI](https://cli.github.com/) signed in (``gh auth login``):"
+            ""
+            "``````powershell"
+            "gh attestation verify .\SqlVitals-Setup-$version.exe --repo $env:GH_REPO --signer-workflow $env:GH_REPO/.github/workflows/release.yml"
+            "``````"
+            ""
+            "It passes only for the files this workflow built; any change to a file makes it fail. The same works for both zips. See Installation → Check the download in the docs."
+            ""
+          ) | Out-File release-notes.md -Encoding utf8
+          $flags = @('--draft', '--verify-tag', '--generate-notes')   # generated notes go below the install section
+          if ($version -like '*-*') { $flags += '--prerelease' }
+          gh release create $env:TAG @files @flags --title "SqlVitals $version" --notes-file release-notes.md
           if ($LASTEXITCODE -ne 0) { throw 'Creating the draft release failed.' }
 
-          # Check every file arrived intact before the release becomes immutable.
+          # Check every file arrived intact before the release is published: GitHub records each
+          # file's SHA-256 as it is uploaded, and it must match the file built.
           $assets = (gh release view $env:TAG --json assets | ConvertFrom-Json).assets
           foreach ($file in $files | ForEach-Object { Get-Item $_ }) {
             $asset = $assets | Where-Object name -eq $file.Name
-            if (-not $asset -or $asset.size -ne $file.Length) {
-              throw "Release file $($file.Name) is missing or incomplete; the release was left as a draft."
+            $digest = 'sha256:' + (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            if (-not $asset -or $asset.size -ne $file.Length -or $asset.digest -ne $digest) {
+              throw "Release file $($file.Name) is missing or doesn't match the build ($($asset.digest), expected $digest); the release was left as a draft."
             }
           }
 
           gh release edit $env:TAG --draft=false
           if ($LASTEXITCODE -ne 0) { throw 'Publishing the release failed; it was left as a draft.' }
-          "status=Published." >> $env:GITHUB_OUTPUT
           "url=$(gh release view $env:TAG --json url --jq .url)" >> $env:GITHUB_OUTPUT
 
       - name: Summary
+        if: always() && steps.sums.outcome == 'success'
         shell: pwsh
+        env:
+          EXE: ${{ steps.sums.outputs.exe }}
+          ZIP: ${{ steps.sums.outputs.zip }}
+          COLLECTOR: ${{ steps.sums.outputs.collector }}
+          EXE_SHA256: ${{ steps.sums.outputs.sha256 }}
+          ZIP_SHA256: ${{ steps.sums.outputs.zip_sha256 }}
+          COLLECTOR_SHA256: ${{ steps.sums.outputs.collector_sha256 }}
+          PUBLISHED_BEFORE: ${{ steps.existing.outputs.published }}
+          PUBLISHED_URL: ${{ steps.existing.outputs.url }}
+          RELEASE_OUTCOME: ${{ steps.release.outcome }}
+          RELEASE_URL: ${{ steps.release.outputs.url }}
+          ATTESTATION_URL: ${{ steps.attest.outputs.attestation-url }}
         run: |
-          $info = Get-Item '${{ steps.output.outputs.exe }}'
-          $zipInfo = Get-Item '${{ steps.output.outputs.zip }}'
+          $info = Get-Item $env:EXE
+          $zipInfo = Get-Item $env:ZIP
+          $colInfo = Get-Item $env:COLLECTOR
+          $status = if ($env:PUBLISHED_BEFORE -eq 'true') {
+            "A published release for $env:TAG already exists ($env:PUBLISHED_URL) and was left unchanged, without provenance for this build."
+          } elseif ($env:RELEASE_OUTCOME -eq 'success') {
+            "Published: $env:RELEASE_URL · Provenance: $env:ATTESTATION_URL"
+          } else {
+            "Not published: see the failed step above."
+          }
           @(
-            "### SqlVitals ${{ steps.version.outputs.version }}"
+            "### SqlVitals $env:VERSION"
             ""
-            "| | Setup | Portable zip |"
-            "|---|---|---|"
-            "| File | ``$($info.Name)`` | ``$($zipInfo.Name)`` |"
-            "| Size | $([math]::Round($info.Length / 1MB, 1)) MB | $([math]::Round($zipInfo.Length / 1MB, 1)) MB |"
-            "| SHA-256 | ``${{ steps.output.outputs.sha256 }}`` | ``${{ steps.output.outputs.zip_sha256 }}`` |"
+            "| | Setup | Portable zip | Collector zip |"
+            "|---|---|---|---|"
+            "| File | ``$($info.Name)`` | ``$($zipInfo.Name)`` | ``$($colInfo.Name)`` |"
+            "| Size | $([math]::Round($info.Length / 1MB, 1)) MB | $([math]::Round($zipInfo.Length / 1MB, 1)) MB | $([math]::Round($colInfo.Length / 1MB, 1)) MB |"
+            "| SHA-256 | ``$env:EXE_SHA256`` | ``$env:ZIP_SHA256`` | ``$env:COLLECTOR_SHA256`` |"
             ""
-            "Commit ``${{ github.sha }}`` · Release ${{ steps.release.outputs.url }}"
+            "Commit ``$env:GITHUB_SHA``"
             ""
-            "${{ steps.release.outputs.status }} Setup and the portable zip are also under **Artifacts** below for up to 7 days."
+            $status
+            ""
+            "Setup and the zips are also under **Artifacts** below for up to 7 days."
           ) | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8

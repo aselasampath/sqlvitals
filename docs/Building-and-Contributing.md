@@ -78,7 +78,7 @@ Start-Process "SqlVitals\Desktop\bin\Debug\net10.0-windows\SqlVitals.Desktop.exe
 ```text
 SqlVitals.slnx
 .github/workflows/pr-setup.yml   CI: tests + coverage on every PR to main, + Setup build once it's ready for review
-.github/workflows/release.yml    Release: tag vX.Y.Z → tests, Setup build, GitHub Release
+.github/workflows/release.yml    Release: tag vX.Y.Z → tests, Setup build, checksums, provenance, GitHub Release
 .github/workflows/sql-integration.yml   The repositories' SQL against SQL Server 2017–2025 (Linux containers)
 .github/scripts/Test-WithCoverage.ps1   Both workflows' test step: tests, coverlet, ReportGenerator
 .github/dependabot.yml           Weekly NuGet and Actions updates, one PR each
@@ -206,15 +206,17 @@ Releases are built by `.github/workflows/release.yml` when a version tag is push
 
 3. **Watch the run:** *Actions → Release – Build and publish SqlVitals Setup*, or `gh run watch`. It takes about as long as a PR build.
 
-What the workflow does:
+What the workflow does, in two jobs. **Build and test** runs on Windows with a read-only token. **Hash, attest and publish** runs on Linux after it, holds the only write and signing permissions, and runs no code from the repository or its packages (#274):
 
 1. Checks that the tagged commit is on `main` (`git merge-base --is-ancestor`). If it isn't, it stops before building anything, so every release is built from code that was reviewed and merged.
 2. Checks that the tag is `v` + `<Version>`. If it isn't, it stops before building anything, so the tag, the Setup file name and the version in *Settings → Apps* always agree.
 3. Runs `Installer.Tests`, `Engine.Tests` and `Desktop.Tests` (Release) with coverage, which goes to the run summary.
-4. Builds Setup and the portable zip with `Build-Installer.ps1`.
-5. Uploads `SqlVitals-Setup-<version>` (the `.exe` and `.sha256`), `SqlVitals-<version>-win-x64-portable` and `SqlVitals-Collector-<version>-win-x64` (each a `.zip` and `.sha256`) as run artifacts, kept for up to **7 days**. The release itself keeps the files; the run's copies only matter when the release can't take them (see the table below).
-6. Creates the GitHub Release **as a draft**, titled *SqlVitals &lt;version&gt;*, with install and portable sections (each with its SHA-256) followed by notes generated from the PRs merged since the previous tag. It attaches all six files and checks that each arrived at full size.
-7. Publishes the release. A tag with a suffix, such as `v1.0.0-beta.1`, becomes a **pre-release**. Otherwise the release becomes *Latest*.
+4. Builds Setup, the portable zip and the collector zip with `Build-Installer.ps1`.
+5. Uploads `SqlVitals-Setup-<version>` (the `.exe` and `.sha256`), `SqlVitals-<version>-win-x64-portable` and `SqlVitals-Collector-<version>-win-x64` (each a `.zip` and `.sha256`) as run artifacts, kept for up to **7 days**. The publish job takes the files from there. The release itself keeps them; the run's copies only matter when the release can't take them (see the table below).
+6. *(publish job)* Checks whether the tag's release is already published; if it is, the job neither attests nor changes anything (see the table below). Downloads the files, checks each against the `.sha256` the build wrote, and writes `SHA256SUMS.txt` (`sha256sum -c` format) for Setup and both zips.
+7. Attests their **build provenance** with `actions/attest-build-provenance`, for the three files and `SHA256SUMS.txt`: a statement of the repository, workflow, tag and commit that built them, signed with a short-lived Sigstore certificate issued for this run and stored with the repository. `gh attestation verify` checks it (see [Installation → Check the download](Installation.md#check-the-download)). This needs `id-token: write` and `attestations: write`, given to the publish job only; the workflow itself has no permissions.
+8. Creates the GitHub Release **as a draft**, titled *SqlVitals &lt;version&gt;*, with install, portable, collector and *Verify the download* sections (each download with its SHA-256) followed by notes generated from the PRs merged since the previous tag. It attaches all seven files and checks that the SHA-256 GitHub recorded for each matches the file built.
+9. Publishes the release. A tag with a suffix, such as `v1.0.0-beta.1`, becomes a **pre-release**. Otherwise the release becomes *Latest*.
 
 **Why a draft first:** releases in this repository are **immutable**. Once a release is published, its files can't be changed and its tag can't be reused. If anything fails before publishing, the release stays a draft you can fix or delete, and the tag can be pushed again.
 
@@ -223,12 +225,12 @@ What the workflow does:
 | *vX points at &lt;commit&gt;, which isn't on main* | The tag is on a branch or a local commit. Merge the change to `main` first, delete the tag as in the next row, then tag the merge commit on `main`. |
 | *Tag vX doesn't match &lt;Version&gt;* | Delete the tag (`git push origin :refs/tags/vX; git tag -d vX`), then either bump `<Version>` or tag the right number. |
 | Tests or the build failed | Fix on `main` in a PR, delete the tag as above, then tag the new merge commit. |
-| Failed after the draft was created (e.g. a network error) | Re-run the workflow (*Re-run all jobs*). The draft is reused: its files are uploaded again, checked, and it is published. If the problem is in the code, delete the draft on the Releases page and the tag, fix it, and tag again. |
-| The tag already has a published release (e.g. published from the GitHub web page) | The release can't be changed, so it has no Setup. The workflow says so in the run summary, and Setup is still in the run's **Artifacts** for 7 days (fewer if the repository's retention limit is lower). The tag of an immutable release can't be reused, so to put Setup on a release, bump `<Version>` (e.g. `0.34.0` → `0.34.1`) and push the new tag with `git`. |
+| Failed after the draft was created (e.g. a network error) | Re-run the workflow: *Re-run failed jobs* runs only the publish job again, on the same build, while the run's artifacts are kept; *Re-run all jobs* builds again. The earlier draft is deleted (its tag stays) and made again from the re-run's files, so its notes and `SHA256SUMS.txt` always match them; then it is checked and published. If the problem is in the code, delete the draft on the Releases page and the tag, fix it, and tag again. |
+| The tag already has a published release (e.g. published from the GitHub web page) | The release can't be changed, so it has no Setup, and the workflow makes no provenance for its rebuild, which would differ from anything on the release. The workflow says so in the run summary, and Setup is still in the run's **Artifacts** for 7 days (fewer if the repository's retention limit is lower). The tag of an immutable release can't be reused, so to put Setup on a release, bump `<Version>` (e.g. `0.34.0` → `0.34.1`) and push the new tag with `git`. |
 
 **Release tags are protected** (#271). The *Release tags* ruleset covers every `v*` tag: only repository admins (today, only the maintainer) can create, move or delete one, and none can be force-pushed. Deleting a tag as the table above says therefore needs an admin. The ruleset is what keeps releases to reviewed code: a tag runs the `release.yml` of the commit it points at, so the workflow's *on `main`* check catches a mistake, not someone who could change the workflow.
 
-Releases are **unsigned** for now. Code signing and an in-app update check are tracked in [#49](https://github.com/aselasampath/sqlvitals/issues/49).
+Releases are **unsigned** for now; `SHA256SUMS.txt` and the build provenance let a user check a download by hand, but Windows doesn't check them. Code signing and an in-app update check are tracked in [#49](https://github.com/aselasampath/sqlvitals/issues/49).
 
 ## Contribution workflow
 
