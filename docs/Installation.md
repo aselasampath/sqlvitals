@@ -13,7 +13,7 @@ SqlVitals installs with one guided setup file, or runs from a [portable zip](#po
 
 ## Install
 
-1. Open the [latest release](https://github.com/aselasampath/sqlvitals/releases/latest) and, under **Assets**, download `SqlVitals-Setup-<version>.exe`. The release notes list its SHA-256, and a `.sha256` file next to it lets you [check that the download is intact](#check-the-download).
+1. Open the [latest release](https://github.com/aselasampath/sqlvitals/releases/latest) and, under **Assets**, download `SqlVitals-Setup-<version>.exe`. `SHA256SUMS.txt` next to it, and the release notes, list its SHA-256, so you can [check the download](#check-the-download).
 2. Run it. The wizard goes through **Welcome → System check → Options → Review → Install → Finish**.
 3. **System check** confirms your Windows version, free disk space and write permission, and that SqlVitals isn't already running. If something fails, it tells you how to fix it and offers **Check again**.
 4. **Options**: by default SqlVitals installs for you only, in `%LocalAppData%\Programs\SqlVitals`, with Start menu and desktop shortcuts. No admin rights are needed. You can pick another folder. A folder outside your user profile, with admin rights, installs for all users.
@@ -27,19 +27,29 @@ On first launch the app walks you through adding your first connection, checking
 
 ### Check the download
 
-In PowerShell, in your Downloads folder:
+Setup and the zips aren't code-signed yet ([#49](https://github.com/aselasampath/sqlvitals/issues/49)), so SmartScreen can't tell a genuine copy from a tampered one. From the first release after 0.94.1, you can check both that a file arrived intact and that this repository built it. The same checks work for Setup, the portable zip and the collector zip.
+
+**That it arrived intact.** Download `SHA256SUMS.txt` from the same release. In PowerShell, in your Downloads folder:
 
 ```powershell
 (Get-FileHash .\SqlVitals-Setup-<version>.exe -Algorithm SHA256).Hash
 ```
 
-The result should match the SHA-256 in the release notes and in the `.sha256` file (ignore upper/lower case). If it doesn't, download it again. The same check works for the portable zip.
+The result should match the file's line in `SHA256SUMS.txt` (ignore upper/lower case), which is also in the release notes and the file's `.sha256`. If it doesn't, download it again. This only helps when both come from the [release page](https://github.com/aselasampath/sqlvitals/releases): someone who hands you a changed Setup can hand you a matching hash too.
+
+**That this repository built it.** Each release's files carry a signed *build provenance* attestation: a statement, signed for that one run of the release workflow, of which commit and tag it built them from and what their SHA-256 is. Anyone can check it, wherever the file came from. With the [GitHub CLI](https://cli.github.com/) installed and signed in (`gh auth login`):
+
+```powershell
+gh attestation verify .\SqlVitals-Setup-<version>.exe --repo aselasampath/sqlvitals --signer-workflow aselasampath/sqlvitals/.github/workflows/release.yml
+```
+
+It succeeds (exit code 0) only for a file the release workflow built, and shows the tag and commit it was built from. A file changed in any way, or built anywhere else, fails with *no attestations found* or a verification error: don't run it. Releases are built only from tags on commits in `main` (see [Security and Privacy](Security-and-Privacy.md#installer)).
 
 ## Portable zip (no installer)
 
 If you can't or would rather not run Setup, every release since 0.43.0 also has a portable zip. It is the same self-contained app that Setup installs.
 
-1. Open the [latest release](https://github.com/aselasampath/sqlvitals/releases/latest) and, under **Assets**, download `SqlVitals-<version>-win-x64-portable.zip` (and its `.sha256` if you want to [check it](#check-the-download)).
+1. Open the [latest release](https://github.com/aselasampath/sqlvitals/releases/latest) and, under **Assets**, download `SqlVitals-<version>-win-x64-portable.zip` (and `SHA256SUMS.txt` if you want to [check it](#check-the-download)).
 2. Right-click the zip → **Properties** → tick **Unblock** → **OK**. This stops Windows warning about each file downloaded from the internet.
 3. Unzip it anywhere you can write to, such as `Documents` or a USB drive. It creates a `SqlVitals-<version>` folder.
 4. Run `SqlVitals.Desktop.exe` in that folder.

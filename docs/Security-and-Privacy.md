@@ -123,6 +123,7 @@ The log files also replace whole connection strings with `[connection string rem
 - Every file is verified against a SHA-256 manifest before being installed. Manifest paths are validated so nothing is written outside the install folder.
 - Installs per-user without admin rights by default. Release builds can be code-signed.
 - Uninstall leaves your data unless you tick the box to remove it.
+- Releases after 0.94.1 have `SHA256SUMS.txt` and a signed build provenance attestation for Setup and both zips (#274), so you can check that a download is intact and that this repository's release workflow built it, even for a copy someone passed on. See [Installation → Check the download](Installation.md#check-the-download). They don't replace code signing ([#49](https://github.com/aselasampath/sqlvitals/issues/49)): Windows doesn't check them for you.
 - Releases are built by GitHub Actions from a version tag, never by hand. Only repository admins (today, only the maintainer) can create, move or delete a release tag, and the release build also stops when the tagged commit isn't on `main`, which catches a tag put on the wrong commit by mistake. See [Building and Contributing → Release a new version](Building-and-Contributing.md#release-a-new-version).
 
 ## Dependencies
