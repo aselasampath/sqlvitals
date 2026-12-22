@@ -12,8 +12,12 @@ namespace SqlVitals.Engine.History;
 /// </summary>
 public sealed class HistoryDetailTracker
 {
-    /// <summary>Hashes kept in the query baseline before the least recently seen half is dropped.</summary>
-    public const int MaxBaselineQueries = 50_000;
+    /// <summary>
+    /// Hashes kept in the query baseline before the least recently seen half is dropped. A query dropped
+    /// loses its next interval, so it holds many of the largest reads (#287); only a server running
+    /// thousands of different queries an interval gets near it.
+    /// </summary>
+    public const int MaxBaselineQueries = 200_000;
 
     private readonly Dictionary<string, (QueryTotals Totals, DateTime SeenServerTime)> _queryBaseline = new();
     private HistoryDetailSnapshot? _previous;
@@ -163,8 +167,10 @@ public sealed class HistoryDetailTracker
     {
         foreach (var now in current)
         {
-            // Every plan for this hash was compiled in the interval, so all its work is new.
-            var allNew = now.FirstPlanCreated >= previousServerTime;
+            // Every plan for this hash was compiled in the interval, so all its work is new. So is that
+            // of a query that has run once, since it is only read if that run ended in the interval: one
+            // that was blocked through the previous read was compiled before it (#287).
+            var allNew = now.FirstPlanCreated >= previousServerTime || now.Executions == 1;
 
             QueryDelta? delta = null;
             if (_queryBaseline.TryGetValue(now.QueryHash, out var then))

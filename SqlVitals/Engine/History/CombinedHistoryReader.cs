@@ -56,6 +56,9 @@ public sealed class CombinedHistoryReader(IHistoryReader primary, IReadOnlyList<
         ByTime(connectionId, (r, id) => r.ReadScores(id, fromUtc, toUtc, bucket), p => p.TimeUtc);
 
     // The same query_hash in both files is the same query on the same server: its work adds up.
+    public int ReadMostQueriesPerSnapshot(Guid connectionId, DateTime fromUtc, DateTime toUtc) =>
+        All(connectionId, (r, id) => new[] { r.ReadMostQueriesPerSnapshot(id, fromUtc, toUtc) }).DefaultIfEmpty().Max();
+
     public IReadOnlyList<HistoryQueryTotals> ReadQueryTotals(Guid connectionId, DateTime fromUtc, DateTime toUtc) =>
         All(connectionId, (r, id) => r.ReadQueryTotals(id, fromUtc, toUtc))
             .GroupBy(t => t.QueryHash)

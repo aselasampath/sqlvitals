@@ -1,4 +1,7 @@
--- One row per query_hash that ran since @since (every one, for the first read). @maxQueries is only a guard
+-- One row per query_hash that finished a run since @since (every one, for the first read). last_execution_time
+-- is when the last run started: one that waited on a lock past the previous read started before it, so its
+-- duration is added, rounded up to a second. One caught twice by that has no new work, and is left out later.
+-- @maxQueries is only a guard
 -- for a server that runs thousands of different queries in an interval. The interval's own figures aren't
 -- known here (they are worked out from the previous read), so past the guard a query is kept for its best rank
 -- of six (#287): CPU, duration and reads since it was cached, and those of its last execution, which put a
@@ -11,13 +14,14 @@ WITH ran AS (
            SUM(total_logical_reads)  AS LogicalReads,
            SUM(total_logical_writes) AS LogicalWrites,
            MIN(creation_time)        AS FirstPlanCreated,
-           MAX(CASE WHEN @since IS NULL OR last_execution_time >= @since THEN last_worker_time   END) AS LastWorkerTime,
-           MAX(CASE WHEN @since IS NULL OR last_execution_time >= @since THEN last_elapsed_time  END) AS LastElapsedTime,
-           MAX(CASE WHEN @since IS NULL OR last_execution_time >= @since THEN last_logical_reads END) AS LastLogicalReads
+           MAX(CASE WHEN @since IS NULL OR f.LastFinished >= @since THEN last_worker_time   END) AS LastWorkerTime,
+           MAX(CASE WHEN @since IS NULL OR f.LastFinished >= @since THEN last_elapsed_time  END) AS LastElapsedTime,
+           MAX(CASE WHEN @since IS NULL OR f.LastFinished >= @since THEN last_logical_reads END) AS LastLogicalReads
     FROM sys.dm_exec_query_stats
+    CROSS APPLY (SELECT DATEADD(SECOND, CAST(last_elapsed_time / 1000000 AS int) + 1, last_execution_time) AS LastFinished) AS f
     WHERE query_hash <> 0x0000000000000000
     GROUP BY query_hash
-    HAVING @since IS NULL OR MAX(last_execution_time) >= @since
+    HAVING @since IS NULL OR MAX(f.LastFinished) >= @since
 ),
 ranked AS (
     SELECT *,

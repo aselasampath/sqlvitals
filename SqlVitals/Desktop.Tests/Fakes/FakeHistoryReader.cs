@@ -43,6 +43,7 @@ public sealed class FakeHistoryReader : IHistoryReader
         Reading?.Invoke();
         return Counters.Where(b => b.TimeUtc >= fromUtc && b.TimeUtc < toUtc).ToList();
     }
+    public int ReadMostQueriesPerSnapshot(Guid connectionId, DateTime fromUtc, DateTime toUtc) => 0;
     public IReadOnlyList<HistoryQueryTotals> ReadQueryTotals(Guid connectionId, DateTime fromUtc, DateTime toUtc) => [];
     public IReadOnlyDictionary<string, QueryTextInfo> ReadQueryTexts(Guid connectionId, IReadOnlyCollection<string> queryHashes) =>
         new Dictionary<string, QueryTextInfo>();

@@ -80,6 +80,9 @@ public interface IHistoryReader
     /// <inheritdoc cref="HistoryReader.ReadCounters"/>
     IReadOnlyList<CounterHistoryBucket> ReadCounters(Guid connectionId, DateTime fromUtc, DateTime toUtc, TimeSpan bucket);
 
+    /// <inheritdoc cref="HistoryReader.ReadMostQueriesPerSnapshot"/>
+    int ReadMostQueriesPerSnapshot(Guid connectionId, DateTime fromUtc, DateTime toUtc);
+
     /// <inheritdoc cref="HistoryReader.ReadQueryTotals"/>
     IReadOnlyList<HistoryQueryTotals> ReadQueryTotals(Guid connectionId, DateTime fromUtc, DateTime toUtc);
 

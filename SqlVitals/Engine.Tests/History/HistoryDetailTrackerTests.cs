@@ -268,6 +268,18 @@ public class HistoryDetailTrackerTests
             detail.Counters);
     }
 
+    // #287: compiled and started before the previous read, blocked through it, finished after.
+    [Fact]
+    public void Add_CountsAQuerysOnlyRun_ThatWasBlockedThroughThePreviousRead()
+    {
+        var tracker = new HistoryDetailTracker();
+        tracker.Add(Snap(T0), 20);
+
+        var detail = tracker.Add(Snap(T1, queries: [Query("0xBLOCKED", 1, 2_000, T0.AddMinutes(-1)), Query("0xUNKNOWN", 2, 9_000, T0.AddMinutes(-1))]), 20)!;
+
+        Assert.Equal(("0xBLOCKED", 2_000L), (Assert.Single(detail.TopQueries).QueryHash, detail.TopQueries[0].WorkerTimeUs));
+    }
+
     [Fact]
     public void Add_LeavesOutZerosAndRatesWithNoTrueFigure()
     {

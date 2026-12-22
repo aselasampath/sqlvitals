@@ -176,6 +176,33 @@ public class QueryStoreTests(SqlServerFixture server)
             Assert.Contains(few, q => q.QueryHash == leader.QueryHash);
     }
 
+    // Code review of #287: last_execution_time is when a run started, so one blocked through a read was left out of the next.
+    [SqlServerFact]
+    public async Task HistoryQueries_HaveARunThatWasBlockedThroughThePreviousRead()
+    {
+        await using var blocker = new Microsoft.Data.SqlClient.SqlConnection(server.Target.ConnectionString);
+        await using var blocked = new Microsoft.Data.SqlClient.SqlConnection(server.Target.ConnectionString);
+        await blocker.OpenAsync();
+        await blocked.OpenAsync();
+        await using var tran = (Microsoft.Data.SqlClient.SqlTransaction)await blocker.BeginTransactionAsync();
+        await using (var hold = new Microsoft.Data.SqlClient.SqlCommand("SELECT TOP (1) 1 FROM dbo.Orders WITH (TABLOCKX, HOLDLOCK)", blocker, tran))
+            await hold.ExecuteScalarAsync();
+
+        await using var query = new Microsoft.Data.SqlClient.SqlCommand(
+            "SELECT COUNT(*) AS BlockedThroughARead, MIN(o.OrderId) AS FirstId FROM dbo.Orders AS o WITH (READCOMMITTEDLOCK)", blocked) { CommandTimeout = 60 };
+        var running = query.ExecuteScalarAsync();
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        var during = await _repo.GetHistoryDetailAsync(queriesExecutedSince: null, maxQueries: 20_000);
+        Assert.False(running.IsCompleted);
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        await tran.RollbackAsync();
+        await running;
+
+        var after = await _repo.GetHistoryDetailAsync(during.ServerTime, maxQueries: 5_000);
+        var before = during.Queries.Select(q => q.QueryHash).ToHashSet();
+        Assert.Contains(after.Queries, q => !before.Contains(q.QueryHash) && q is { Executions: 1, ElapsedTimeUs: > 3_000_000 });
+    }
+
     [SqlServerFact]
     public async Task HistoryQueries_SinceATime_AreOnlyThoseThatRanSince()
     {

@@ -38,6 +38,22 @@ public sealed class LowCpuRegressionTests : IDisposable
         Assert.True(regression is { DurationRegressed: true, CpuRegressed: false }, regression.ToString());
     }
 
+    // Code review: periods recorded by CPU alone (before 0.96.0) are told from those recorded since.
+    [Fact]
+    public void TheMostQueriesASnapshotHolds_TellHowItWasRecorded()
+    {
+        var path = Path.Combine(_dir, "history.db");
+        using (var store = new HistoryStore(path))
+        {
+            store.Open();
+            Record(store, Recent, blockedElapsedUs: 900_000_000);
+        }
+
+        IHistoryReader reader = new HistoryReader(path);
+        Assert.InRange(reader.ReadMostQueriesPerSnapshot(HistoryStoreTests.Conn.Id, Recent, Recent.AddHours(1)), HistoryRecorder.TopQueries + 1, HistoryRecorder.TopQueries * 3);
+        Assert.Equal(0, reader.ReadMostQueriesPerSnapshot(HistoryStoreTests.Conn.Id, Baseline, Baseline.AddHours(1)));
+    }
+
     // One interval in which 40 queries used more CPU than the blocked one, none of them for as long.
     private static void Record(HistoryStore store, DateTime at, long blockedElapsedUs)
     {
