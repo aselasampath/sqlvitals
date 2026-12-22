@@ -124,6 +124,9 @@ public sealed class LifetimeRepository(IWaitStatsRepository inner, Func<Cancella
     public Task<SqlVitals.Engine.Models.TraceSessionStatus> StopTraceAsync(CancellationToken cancellationToken = default)
         => inner.StopTraceAsync(cancellationToken: cancellationToken);
 
+    public Task<int> DropLeftoverTracesAsync(CancellationToken cancellationToken = default)
+        => Run(c => inner.DropLeftoverTracesAsync(cancellationToken: c), cancellationToken);
+
     public Task<SqlVitals.Engine.Models.TraceSessionStatus> GetTraceStatusAsync(CancellationToken cancellationToken = default)
         => Run(c => inner.GetTraceStatusAsync(cancellationToken: c), cancellationToken);
 

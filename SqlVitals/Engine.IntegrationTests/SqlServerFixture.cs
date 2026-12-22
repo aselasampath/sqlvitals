@@ -318,6 +318,14 @@ public sealed partial class SqlServerFixture : IAsyncLifetime
         return conn;
     }
 
+    /// <summary>Runs a test's own statement, on its own connection.</summary>
+    public async Task RunAsync(string sql)
+    {
+        await using var conn = new SqlConnection(Target.ConnectionString);
+        await conn.OpenAsync();
+        await ExecuteAsync(conn, sql);
+    }
+
     private static async Task ExecuteAsync(SqlConnection conn, string sql, SqlTransaction? transaction = null)
     {
         await using var cmd = new SqlCommand(sql, conn, transaction) { CommandTimeout = 300 };

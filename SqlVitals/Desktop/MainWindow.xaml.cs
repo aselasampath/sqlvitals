@@ -334,6 +334,23 @@ public partial class MainWindow : Window, IPageHost
             return;
         }
 
+        // An SP Trace is still running (#288): the window stays, saying so, until its session is
+        // dropped or the wait is over, then closes for good. Windows ending the session isn't held up.
+        if (((App)Application.Current).SessionEndingReason is null)
+        {
+            var stopping = _shell.StopTraceForExitAsync();
+            if (!stopping.IsCompleted)
+            {
+                e.Cancel = true;
+                if (!_closesOnceTraceStops)
+                {
+                    _closesOnceTraceStops = true;
+                    _ = CloseOnceTraceStopsAsync(stopping);
+                }
+                return;
+            }
+        }
+
         // A notification still to come mustn't reach the disposed icon.
         _shell.AlertNotified -= OnAlertNotified;
         _shell.Informed      -= OnInformed;
@@ -348,6 +365,19 @@ public partial class MainWindow : Window, IPageHost
         });
 
         base.OnClosing(e);
+    }
+
+    private bool _closesOnceTraceStops;
+
+    private async Task CloseOnceTraceStopsAsync(Task stopping)
+    {
+        // Closing again while it waits doesn't hide the window to the tray instead.
+        ((App)Application.Current).IsExiting = true;
+        ((UIElement)Content).IsEnabled = false;
+        await stopping;   // it never fails
+        // What is left of closing (the chat channels' last message) can hold the window's thread.
+        Hide();
+        Close();
     }
 
     // ── Keys ──────────────────────────────────────────────────────────────────

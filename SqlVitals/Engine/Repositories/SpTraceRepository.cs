@@ -25,7 +25,10 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
     /// </summary>
     private const int DedupWindowSize = 20_000;
 
-    private readonly string _sessionName = SanitiseIdentifier(target.TraceSessionName);
+    // The configured name, and this instance's own session: named after the process that made it, so
+    // two running copies never share one and a leftover can be told from one in use (#288).
+    private readonly string _baseName    = SanitiseIdentifier(target.TraceSessionName);
+    private readonly string _sessionName = TraceSessionName.New(SanitiseIdentifier(target.TraceSessionName));
 
     // Start/Stop can race a poll tick from the UI timer; serialise all server interaction.
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -36,7 +39,10 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
     private Dictionary<ProcStatsKey, ProcStatsSnapshot> _previousStats = [];
 
     private bool      _isRunning;
-    private bool      _sessionCreated;   // did we create it? only then may we drop it
+    // Did we create it, or begin to? Only then may we drop it. A create cut short may still have
+    // made it on the server. Read by StopTraceAsync before it has the gate, as _starting is.
+    private volatile bool _sessionCreated;
+    private volatile bool _starting;
     private bool      _filterModulesClientSide;  // server rejected the object_type predicate
     private bool      _isAzureSqlDb;
     private TraceMode _mode = TraceMode.DmvFallback;
@@ -49,9 +55,12 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
 
     public async Task<TraceSessionStatus> StartTraceAsync(SpTraceOptions options, CancellationToken cancellationToken = default)
     {
-        await _gate.WaitAsync(cancellationToken);
+        _starting = true;
+        var entered = false;
         try
         {
+            await _gate.WaitAsync(cancellationToken);
+            entered = true;
             ResetState();
 
             using var conn = CreateConnection();
@@ -67,12 +76,13 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
             }
             else
             {
+                TraceSessionName.Use(_sessionName);
+                _sessionCreated = true;
                 try
                 {
                     await CreateAndStartSessionAsync(conn, options, cancellationToken: cancellationToken);
                     _mode = TraceMode.ExtendedEvents;
                     _modeReason = null;
-                    _sessionCreated = true;
                 }
                 catch (WaitStatsException ex)
                 {
@@ -80,6 +90,7 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
                     // read-only replica, or a build that rejects one of the events.
                     _mode = TraceMode.DmvFallback;
                     _modeReason = $"Could not create the event session ({ex.InnerException?.Message ?? ex.Message}) — falling back to DMV counters.";
+                    await DropFailedSessionAsync(conn, cancellationToken);
                 }
             }
 
@@ -92,35 +103,45 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
         }
         finally
         {
-            _gate.Release();
+            _starting = false;
+            if (entered) _gate.Release();
         }
     }
 
     public async Task<TraceSessionStatus> StopTraceAsync(CancellationToken cancellationToken = default)
     {
+        // Nothing to drop: no wait for a poll in flight, so exiting is as quick as it can be.
+        if (!_sessionCreated && !_starting)
+        {
+            _isRunning = false;
+            return BuildStatus();
+        }
+
         // Bounded wait rather than an open-ended one: a poll in flight holds the gate for a
         // full server round trip, and on app shutdown there is a hard deadline. Dropping
         // opens its own connection, so going ahead without the gate is safe — the worst
-        // case is a poll reading a session that is about to disappear, which it tolerates.
-        var acquired = await _gate.WaitAsync(TimeSpan.FromSeconds(3), cancellationToken);
+        // case is a poll reading a session that is about to disappear, which it tolerates. Short of
+        // the 2 s that Windows signing out leaves (#288).
+        var acquired = await _gate.WaitAsync(TimeSpan.FromSeconds(1), cancellationToken);
         try
         {
+            _isRunning = false;
             if (_sessionCreated)
             {
                 try
                 {
                     using var conn = CreateConnection();
-                    await DropSessionAsync(conn, cancellationToken: cancellationToken);
+                    await DropSessionAsync(conn, _sessionName, cancellationToken);
+                    _sessionCreated = false;
                 }
-                catch (WaitStatsException)
+                finally
                 {
-                    // Best effort. The next start drops any leftover session by name, so a
-                    // failure here cannot strand one permanently.
+                    // Dropped or not, no trace uses it now: one that couldn't be dropped is a
+                    // leftover, which the next connection to this server drops (#288).
+                    TraceSessionName.Release(_sessionName);
                 }
-                _sessionCreated = false;
             }
 
-            _isRunning = false;
             return BuildStatus();
         }
         finally
@@ -151,6 +172,26 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
         {
             _gate.Release();
         }
+    }
+
+    public async Task<int> DropLeftoverTracesAsync(CancellationToken cancellationToken = default)
+    {
+        _isAzureSqlDb = (await CapabilitiesAsync(cancellationToken)).IsAzureSqlDatabase;
+
+        using var conn = CreateConnection();
+        var sql  = SqlScripts.Get("SpTrace/OwnSessions").Replace("/*CATALOG*/", SessionCatalog);
+        var rows = await Q(conn, sql, cancellationToken, new { prefix = TraceSessionName.Prefix(_baseName) });
+
+        var dropped = 0;
+        foreach (var row in rows)
+        {
+            var name = (string)row.Name;
+            if (!TraceSessionName.IsLeftover(name, _baseName))
+                continue;
+            await DropSessionAsync(conn, name, cancellationToken);
+            dropped++;
+        }
+        return dropped;
     }
 
     // ── Polling ──────────────────────────────────────────────────────────
@@ -253,9 +294,10 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
 
     private async Task CreateAndStartSessionAsync(System.Data.IDbConnection conn, SpTraceOptions options, CancellationToken cancellationToken)
     {
-        // A previous run killed mid-trace leaves the session behind; clear it first so the
-        // CREATE below cannot fail on a name collision.
-        await DropSessionAsync(conn, cancellationToken: cancellationToken);
+        // This instance's own session, if its last stop couldn't drop it; and the one named without
+        // an owner, which versions before 0.96.1 made and may have left behind.
+        await DropSessionAsync(conn, _sessionName, cancellationToken);
+        await DropSessionAsync(conn, _baseName, cancellationToken);
 
         var scope        = _isAzureSqlDb ? "DATABASE" : "SERVER";
         var minDurationUs = Math.Max(0, options.MinDurationMs) * 1000L;
@@ -311,7 +353,7 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
         {
             // A failed CREATE leaves nothing behind, but drop defensively in case the
             // statement partially applied before erroring.
-            await DropSessionAsync(conn, cancellationToken: cancellationToken);
+            await DropSessionAsync(conn, _sessionName, cancellationToken);
             await Exec(conn, BuildDdl(withObjectTypePredicate: false), cancellationToken);
             _filterModulesClientSide = true;
         }
@@ -319,15 +361,29 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
         await Exec(conn, SqlScripts.Get("SpTrace/StartSession").Replace("/*SESSION*/", _sessionName).Replace("/*SCOPE*/", scope), cancellationToken);
     }
 
-    private async Task DropSessionAsync(System.Data.IDbConnection conn, CancellationToken cancellationToken)
+    // The session was refused: whatever was made of it goes now. If that fails too, StopTraceAsync tries again.
+    private async Task DropFailedSessionAsync(System.Data.IDbConnection conn, CancellationToken cancellationToken)
     {
-        var scope   = _isAzureSqlDb ? "DATABASE" : "SERVER";
-        var catalog = _isAzureSqlDb ? "sys.database_event_sessions" : "sys.server_event_sessions";
+        try
+        {
+            await DropSessionAsync(conn, _sessionName, cancellationToken);
+            _sessionCreated = false;
+            TraceSessionName.Release(_sessionName);
+        }
+        catch (WaitStatsException) { /* _sessionCreated stays set */ }
+    }
+
+    private string SessionCatalog => _isAzureSqlDb ? "sys.database_event_sessions" : "sys.server_event_sessions";
+
+    // The name goes into the statement: it is the configured one, sanitised, or one TraceSessionName made or read.
+    private async Task DropSessionAsync(System.Data.IDbConnection conn, string name, CancellationToken cancellationToken)
+    {
+        var scope = _isAzureSqlDb ? "DATABASE" : "SERVER";
 
         // DROP EVENT SESSION has no IF EXISTS form, hence the catalog guard.
         var sql = SqlScripts.Get("SpTrace/DropSession")
-            .Replace("/*CATALOG*/", catalog).Replace("/*SESSION*/", _sessionName).Replace("/*SCOPE*/", scope);
-        await Exec(conn, sql, cancellationToken, new { name = _sessionName });
+            .Replace("/*CATALOG*/", SessionCatalog).Replace("/*SESSION*/", name).Replace("/*SCOPE*/", scope);
+        await Exec(conn, sql, cancellationToken, new { name });
     }
 
     private async Task<string?> ReadRingBufferXmlAsync(System.Data.IDbConnection conn, CancellationToken cancellationToken)

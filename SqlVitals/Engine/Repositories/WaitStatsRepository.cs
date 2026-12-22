@@ -174,6 +174,9 @@ public class WaitStatsRepository(SqlTarget target, ServerCapabilitiesCache capab
     public Task<SqlVitals.Engine.Models.TraceSessionStatus> StopTraceAsync(CancellationToken cancellationToken = default)
         => _spTrace.StopTraceAsync(cancellationToken: cancellationToken);
 
+    public Task<int> DropLeftoverTracesAsync(CancellationToken cancellationToken = default)
+        => _spTrace.DropLeftoverTracesAsync(cancellationToken: cancellationToken);
+
     public Task<SqlVitals.Engine.Models.TraceSessionStatus> GetTraceStatusAsync(CancellationToken cancellationToken = default)
         => _spTrace.GetTraceStatusAsync(cancellationToken: cancellationToken);
 

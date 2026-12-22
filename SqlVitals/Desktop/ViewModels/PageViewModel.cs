@@ -212,6 +212,14 @@ public abstract partial class PageViewModel : ObservableObject, IRefreshable
         OnLeaving();
     }
 
+    /// <summary>Cancels the page's reads, as leaving it does, while it stays on screen: the app is closing (#288).</summary>
+    protected void EndReads()
+    {
+        _run?.Cancel();
+        CancelExpiredRead();
+        _lifetime?.End();
+    }
+
     /// <summary>
     /// The page was left: a read of the page's own that isn't <see cref="LoadAsync(CancellationToken)"/>
     /// (the history of the row selected) is cancelled here.

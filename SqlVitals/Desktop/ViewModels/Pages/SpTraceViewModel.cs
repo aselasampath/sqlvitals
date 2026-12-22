@@ -131,16 +131,23 @@ public sealed partial class SpTraceViewModel : PageViewModel
         }
         catch (Exception ex)
         {
+            _status = _status with { IsRunning = false };
+            ApplyStatus();
             _dialogs.Warn($"The trace stopped, but the event session may not have been dropped: {ex.Message}", "SP Trace");
         }
     }
 
     /// <summary>
-    /// Stops polling without waiting on the server. The window calls it before it blocks on
-    /// dropping the event session as it closes: a poll in flight holds the repository's gate for a
-    /// full round trip, and on shutdown there is no time to spare for it.
+    /// The app is closing (#288): stops polling and cancels a poll or a start in flight, without
+    /// waiting on the server. Either holds the repository's gate for a full round trip, which
+    /// dropping the event session would wait for. A start that finishes anyway drops its session.
     /// </summary>
-    public void PrepareForShutdown() => Poll(false);
+    public void PrepareForShutdown()
+    {
+        _left = true;
+        Poll(false);
+        EndReads();
+    }
 
     protected override void OnShowing() => _left = false;
 

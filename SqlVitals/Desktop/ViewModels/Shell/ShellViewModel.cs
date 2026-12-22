@@ -37,6 +37,7 @@ public sealed partial class ShellViewModel : ObservableObject
     private readonly CollectorLink _collectors;
     private readonly IWatchStarter _starter;
     private readonly IUiDispatcher _ui;
+    private readonly TimeProvider _time;
 
     private IPageHost _host = NoHost.Instance;
 
@@ -53,6 +54,7 @@ public sealed partial class ShellViewModel : ObservableObject
         _collectors   = collectors;
         _starter      = starter;
         _ui           = ui;
+        _time         = time;
         LoadingBar    = new LoadingBarViewModel(time, scheduler);
 
         var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
@@ -98,8 +100,8 @@ public sealed partial class ShellViewModel : ObservableObject
         };
     }
 
-    /// <summary>The window's title: "SqlVitals v0.80.0".</summary>
-    public string Title { get; }
+    /// <summary>The window's title: "SqlVitals v0.80.0"; while it closes, that the trace is being stopped (#288).</summary>
+    public string Title { get; private set; }
 
     public TopBarViewModel TopBar { get; } = new();
 
@@ -342,10 +344,11 @@ public sealed partial class ShellViewModel : ObservableObject
 
         // Best effort: a trace session started against the old connection shouldn't be
         // left running on that server.
-        _ = Task.Run(async () =>
+        _previousTraceStop = Task.WhenAll(_previousTraceStop, Task.Run(async () =>
         {
-            try { await previous.StopTraceAsync(); } catch { /* old server may be unreachable */ }
-        });
+            try { await previous.StopTraceAsync(); }
+            catch (Exception ex) { AppLog.Error("SP Trace: dropping the session on the server left failed; it is dropped the next time SqlVitals connects there", ex); }
+        }));
 
         await DisablePagesAzureSqlLacksAsync();
 
@@ -447,13 +450,32 @@ public sealed partial class ShellViewModel : ObservableObject
             var cancel = _connectionWork.Token;
             try
             {
-                _activeIsAzureSql = await Repo.IsAzureSqlDatabaseAsync(cancel);
+                var repo = Repo;
+                _activeIsAzureSql = await repo.IsAzureSqlDatabaseAsync(cancel);
                 connecting.Done();
+                _ = DropLeftoverTracesAsync(repo, cancel);
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested) { return; /* switched meanwhile: the new server's check decides */ }
             catch { /* Edition check failed (e.g. server unreachable): leave the pages enabled. */ }
         }
         ApplyPagesAzureSqlLacks();
+    }
+
+    // Connected: an SP Trace session that a crash, or an exit the server didn't answer in time, left
+    // on it goes now (#288), in the background. A login that may not is one line in the log.
+    private static async Task DropLeftoverTracesAsync(IWaitStatsRepository repo, CancellationToken cancel)
+    {
+        try
+        {
+            var dropped = await Task.Run(() => repo.DropLeftoverTracesAsync(cancel), cancel);
+            if (dropped > 0)
+                AppLog.Info($"SP Trace: dropped {dropped} event session(s) left on the server earlier.");
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { /* switched, or closing: the next connection does it */ }
+        catch (Exception ex)
+        {
+            AppLog.Error("SP Trace: couldn't look for event sessions left on the server", ex);
+        }
     }
 
     // "Connecting to Sales-Prod…": until the timeout its connection string has. With Entra MFA a
@@ -678,10 +700,80 @@ public sealed partial class ShellViewModel : ObservableObject
         }
     }
 
+    // ── Closing with an SP Trace running (#288) ──────────────────────────────
+
+    /// <summary>
+    /// How long closing waits for the server to drop the trace's event session, saying so: a cold
+    /// connection to a remote server (Azure SQL routinely needs several seconds) and the DROP itself.
+    /// </summary>
+    internal static readonly TimeSpan TraceStopTime = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// How long when Windows is signing out or shutting down, which waits for the window's thread and
+    /// ends an app that takes 5 s. What isn't dropped goes the next time SqlVitals connects there.
+    /// </summary>
+    internal static readonly TimeSpan TraceStopTimeAtSignOut = TimeSpan.FromSeconds(2);
+
+    // How long the window's thread waits before the window says it is stopping the trace: with none
+    // running there is nothing to say, and a server nearby has answered.
+    private static readonly TimeSpan TraceStopUnsaid = TimeSpan.FromMilliseconds(250);
+
+    // The drop on servers switched away from, the one on closing, and the window's wait for it.
+    private Task _previousTraceStop = Task.CompletedTask;
+    private Task? _traceStop;
+    private Task? _traceStopWait;
+
+    /// <summary>
+    /// The user is closing SqlVitals: drops a live SP trace's event session, which would otherwise keep
+    /// collecting on the server. Already completed when there is none, or the server answered at
+    /// once. Otherwise the top bar and the title say what it waits for, up to
+    /// <see cref="TraceStopTime"/>. It never fails: a session that couldn't be dropped is logged, and
+    /// SqlVitals closes. The window closes once it completes.
+    /// </summary>
+    public Task StopTraceForExitAsync() => _traceStopWait ??= WaitForTraceStopAsync();
+
+    private async Task WaitForTraceStopAsync()
+    {
+        var stop = BeginTraceStop();
+        if (!CompletesWithin(stop, TraceStopUnsaid))
+        {
+            var server = Item(_activeConnectionId)?.Settings.DisplayName ?? "the server";
+            TopBar.ShowMessage($"Stopping the SP Trace on {server}, then SqlVitals closes…");
+            Title = "SqlVitals: stopping the SP Trace…";
+            OnPropertyChanged(nameof(Title));
+        }
+
+        try { await stop.WaitAsync(TraceStopTime, _time); }
+        catch (Exception ex) { LogTraceLeft(ex); }
+    }
+
+    // Off the window's thread: opening a connection can block the one that asks.
+    private Task BeginTraceStop()
+    {
+        if (_traceStop is not null)
+            return _traceStop;
+        if (_model is SpTraceViewModel trace)
+            trace.PrepareForShutdown();
+        return _traceStop = _repo is { } repo
+            ? Task.WhenAll(_previousTraceStop, Task.Run(() => repo.StopTraceAsync()))
+            : _previousTraceStop;
+    }
+
+    // Finished in time, whether it worked or not.
+    private static bool CompletesWithin(Task task, TimeSpan time)
+    {
+        try { return task.Wait(time); }
+        catch (AggregateException) { return true; }
+    }
+
+    private static void LogTraceLeft(Exception ex) =>
+        AppLog.Error("SP Trace: closing without having dropped its event session; it is dropped the next time SqlVitals connects to that server", ex);
+
     /// <summary>
     /// SqlVitals is quitting: monitoring stops polling, each chat channel gets one "stopped
     /// watching" message saying why (#123, #170), and a live SP trace session left running on the
-    /// server is dropped.
+    /// server is dropped, unless <see cref="StopTraceForExitAsync"/> has seen to it: Windows ending the
+    /// session doesn't wait for that, so it gets <see cref="TraceStopTimeAtSignOut"/> here.
     /// </summary>
     public void Shutdown(WatchStop why)
     {
@@ -694,6 +786,8 @@ public sealed partial class ShellViewModel : ObservableObject
         // channel's message sends while the history is flushed; then whatever is still waiting
         // gets the rest of a few seconds.
         var exitStarted = System.Diagnostics.Stopwatch.StartNew();
+        // The trace's drop runs meanwhile.
+        var traceStop = BeginTraceStop();
         _chat.BeginExit(why);
         _collectors.Dispose();
         _monitoring.Dispose();
@@ -702,29 +796,16 @@ public sealed partial class ShellViewModel : ObservableObject
         _connectionWork.Cancel();
         _connectionWork.Dispose();
 
-        // Last line of defence for the live SP trace: SP Trace's view model drops its event session
-        // when the user navigates away, but exiting while that page is open doesn't navigate away.
-        // Without this the session keeps collecting on the monitored server after the app is gone.
-        try
-        {
-            // Stop the page's poll timer first. Each poll holds the trace repository's gate
-            // for a full server round trip, so leaving it running eats the budget below and
-            // the session survives the app — which is what it did before this call existed.
-            if (_model is SpTraceViewModel trace)
-                trace.PrepareForShutdown();
-
-            // Task.Run keeps the await continuations off the UI thread — blocking on them
-            // here with a live SynchronizationContext would deadlock. The budget covers a
-            // cold connection to a remote server (Azure SQL routinely needs several
-            // seconds) plus the DROP itself.
-            if (_repo is { } repo)
-                Task.Run(() => repo.StopTraceAsync()).Wait(TimeSpan.FromSeconds(20));
-        }
-        catch
-        {
-            // Shutting down regardless. A session left behind is dropped by name on the
-            // next Start Trace.
-        }
+        // Last line of defence for the live SP trace: exiting while its page is open doesn't leave the
+        // page, so nothing else drops its session. The window has waited already, unless Windows is
+        // ending the session.
+        if (_traceStopWait is { IsCompleted: true })
+            return;
+        var left = TraceStopTimeAtSignOut - exitStarted.Elapsed;
+        if (!CompletesWithin(traceStop, left > TimeSpan.Zero ? left : TimeSpan.Zero))
+            LogTraceLeft(new TimeoutException("The server didn't answer in time."));
+        else if (traceStop.Exception is { } failed)
+            LogTraceLeft(failed.GetBaseException());
     }
 
     // ── Health score (#36) ───────────────────────────────────────────────────

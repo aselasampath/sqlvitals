@@ -523,6 +523,27 @@ public sealed class SpTraceViewModelTests
         Assert.Equal("<plan of dbo.usp_BillOrder/>", await model.PlanOfAsync("dbo.usp_BillOrder"));
     }
 
+    // #288: the app is closing. The shell drops the session; a start still running drops its own.
+    [Fact]
+    public async Task ClosingWhileAStartRuns_CancelsNothingOnScreen_AndDropsTheSessionOnceItStarts()
+    {
+        var calls    = new List<string>();
+        var starting = new TaskCompletionSource<TraceSessionStatus>();
+        var repo     = Repo(calls);
+        repo.StartTraceAsync = _ => { calls.Add("start"); return starting.Task; };
+        var (model, _) = Connected(repo);
+        await model.OnNavigatedToAsync();
+
+        var start = model.ToggleTraceCommand.ExecuteAsync(null);
+        model.PrepareForShutdown();
+        starting.SetResult(Running);
+        await start;
+
+        Assert.Equal(["start", "stop"], calls);
+        Assert.False(model.IsPolling);
+        Assert.Empty(_dialogs.Shown);
+    }
+
     [Fact]
     public async Task AStartCancelledByLeaving_SaysNothing_AndDropsWhatItMade()
     {
