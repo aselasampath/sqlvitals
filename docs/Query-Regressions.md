@@ -56,7 +56,7 @@ Figures that crossed the threshold are shown **in red**.
 
 | | Query Store | Monitoring history |
 |---|---|---|
-| **Covers** | Every query in the **connected database** | The **whole server**, but only the **top 20 queries by CPU** at each snapshot |
+| **Covers** | Every query in the **connected database** | The **whole server**, but only the **top 20 queries by CPU, by duration and by logical reads** in each snapshot's interval (before 0.96.0, by CPU only, so a query slowed by blocking or disk was often missing) |
 | **Plans** | Now and Before | Now only, and only if still in the plan cache |
 | **Needs** | Query Store on (read-write or read-only), SQL Server 2016+ or Azure SQL | A saved connection monitored for long enough to cover both periods |
 | **Clock** | The server's | This PC's |

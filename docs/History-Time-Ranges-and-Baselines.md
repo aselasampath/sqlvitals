@@ -54,7 +54,7 @@ Baselines need a week of history. See [Settings → Monitoring & history](Settin
 | What | How often | Examples |
 |---|---|---|
 | **Live Metrics samples** | Every Live Metrics interval (10 s by default) | CPU, waits per category, batch requests, compilations, transactions, physical I/O, page life expectancy, memory grants pending, buffer cache hit ratio |
-| **Detail snapshots** | Every **5 minutes** by default (1, 5, 15 or 30 in Settings) | Waits per type, file I/O per file, top 20 queries by CPU, memory, Perfmon counters |
+| **Detail snapshots** | Every **5 minutes** by default (1, 5, 15 or 30 in Settings) | Waits per type, file I/O per file, top 20 queries by CPU, by duration and by logical reads, memory, Perfmon counters |
 
 History is kept **14 days** by default (7, 14, 30 or 90 in Settings) and deleted automatically after that. The **Query Regressions** screen can also use it. See [Query Regressions](Query-Regressions.md).
 

@@ -309,7 +309,7 @@ public sealed partial class QueryRegressionsViewModel : PageViewModel
 
         return new CheckResult(rows, false,
             $"{windows.Describe()} · from the monitoring history{why} · periods on this PC's clock · " +
-            $"the server's top {HistoryRecorder.TopQueries} queries by CPU at each snapshot",
+            $"the server's top {HistoryRecorder.TopQueries} queries by CPU, duration and reads at each snapshot",
             EmptyText("The monitoring history", windows, criteria, hasRecent, hasBaseline), hasRecent && hasBaseline);
     }
 

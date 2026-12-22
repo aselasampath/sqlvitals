@@ -160,4 +160,30 @@ public class QueryStoreTests(SqlServerFixture server)
                 break;
         Assert.NotNull(plan);
     }
+
+    [SqlServerFact]
+    public async Task HistoryQueries_PastTheLimit_AreTheTopOnesByDurationAndReadsToo()
+    {
+        // #287: the leaders by CPU, duration and reads are all in a read cut to a few queries; room for the
+        // top two of each of its six rankings, as the tests' own queries move the totals a little.
+        var all = (await _repo.GetHistoryDetailAsync(queriesExecutedSince: null, maxQueries: 20_000)).Queries;
+        var few = (await _repo.GetHistoryDetailAsync(queriesExecutedSince: null, maxQueries: 12)).Queries;
+
+        Assert.True(all.Count > 12, $"only {all.Count} queries cached");
+        Assert.Equal(all.Count, all.Select(q => q.QueryHash).Distinct().Count());
+        Assert.Equal(12, few.Count);
+        foreach (var leader in new[] { all.MaxBy(q => q.WorkerTimeUs)!, all.MaxBy(q => q.ElapsedTimeUs)!, all.MaxBy(q => q.LogicalReads)! })
+            Assert.Contains(few, q => q.QueryHash == leader.QueryHash);
+    }
+
+    [SqlServerFact]
+    public async Task HistoryQueries_SinceATime_AreOnlyThoseThatRanSince()
+    {
+        var before = (await _repo.GetHistoryDetailAsync(queriesExecutedSince: null, maxQueries: 20_000));
+        await server.RunProceduresAsync(1);
+        var since = (await _repo.GetHistoryDetailAsync(before.ServerTime, maxQueries: 5_000)).Queries;
+
+        Assert.NotEmpty(since);
+        Assert.True(since.Count < before.Queries.Count, $"{since.Count} of {before.Queries.Count}");
+    }
 }
