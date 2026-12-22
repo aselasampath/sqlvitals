@@ -732,7 +732,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
     // How long the window's thread waits before the window says it is stopping the trace: with none
     // running there is nothing to say, and a server nearby has answered.
-    private static readonly TimeSpan TraceStopUnsaid = TimeSpan.FromMilliseconds(250);
+    internal TimeSpan TraceStopUnsaid { get; set; } = TimeSpan.FromMilliseconds(250);
 
     // The drop on servers switched away from, the one on closing, and the window's wait for it.
     private Task _previousTraceStop = Task.CompletedTask;

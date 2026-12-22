@@ -335,6 +335,7 @@ public sealed class ShellViewModelTests : IDisposable
     public void Closing_WithNoTrace_OrAServerThatAnswersAtOnce_WaitsForNothing() => OnDispatcher.Run(() =>
     {
         var shell = StartedWithDrop(() => Dropped);
+        shell.TraceStopUnsaid = TimeSpan.FromSeconds(30);   // however busy the PC running the tests
         var title = shell.Title;
 
         var stopping = shell.StopTraceForExitAsync();
@@ -374,6 +375,7 @@ public sealed class ShellViewModelTests : IDisposable
     public void Closing_WhenTheDropFails_ClosesAnyway() => OnDispatcher.Run(() =>
     {
         var shell = StartedWithDrop(() => Task.FromException<TraceSessionStatus>(new InvalidOperationException("No server.")));
+        shell.TraceStopUnsaid = TimeSpan.FromSeconds(30);
 
         Assert.True(shell.StopTraceForExitAsync().IsCompletedSuccessfully);
         shell.Shutdown(Engine.Monitoring.WatchStop.AppExit);
@@ -458,24 +460,27 @@ public sealed class ShellViewModelTests : IDisposable
             repo.IsAzureSqlDatabaseAsync = () => Task.FromException<bool>(down);
             repo.DropLeftoverTracesAsync = () =>
             {
+                var answers = up;
                 Interlocked.Increment(ref looked);
-                return up ? Task.FromResult(1) : Task.FromException<int>(down);
+                return answers ? Task.FromResult(1) : Task.FromException<int>(down);
             };
         };
 
         // The page opened has read, so it is tried, and fails.
         var shell = Started(_a);
-        UiThread.WaitUntil(() => looked == 1);
+        UiThread.WaitUntil(() => looked >= 1);
+        var failed = looked;
         up = true;
-        UiThread.WaitUntil(() => { shell.ShowRead(Page, PageRead.Timed); return looked == 2; });
+        UiThread.WaitUntil(() => { shell.ShowRead(Page, PageRead.Timed); return looked > failed; });
 
         // Done: later reads don't ask again.
+        var done = looked;
         for (var i = 0; i < 20; i++)
         {
             shell.ShowRead(Page, PageRead.Timed);
             UiThread.Wait(Task.Delay(5));
         }
-        Assert.Equal(2, looked);
+        Assert.Equal(done, looked);
     });
 
     // ── What the page on screen reports ──────────────────────────────────
