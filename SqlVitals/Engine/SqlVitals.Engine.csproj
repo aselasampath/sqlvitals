@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="SqlVitals.Engine.Tests" />
+    <InternalsVisibleTo Include="SqlVitals.Engine.IntegrationTests" />
     <!-- The chat service and webhook sender moved here from Desktop (#172); their tests stayed. -->
     <InternalsVisibleTo Include="SqlVitals.Desktop.Tests" />
     <InternalsVisibleTo Include="SqlVitals.Collector.Tests" />

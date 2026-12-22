@@ -1,5 +1,6 @@
 using SqlVitals.Engine.Cache;
 using SqlVitals.Engine.Errors;
+using SqlVitals.Engine.Indexes;
 using SqlVitals.Engine.Models;
 using SqlVitals.Engine.Permissions;
 using SqlVitals.Engine.Repositories;
@@ -75,6 +76,32 @@ public sealed class CachingIndexRepositoryTests : IDisposable
 
         Assert.Equal((2, 2, 2), (_indexes.HealthReads, _indexes.UsageReads, _indexes.StaleReads));
         Assert.Equal(1, _indexes.FragmentationScans);
+    }
+
+    [Fact]
+    public async Task SuggestionsNotCompared_AreShown_ButNotKept()
+    {
+        _indexes.Missing[0] = _indexes.Missing[0] with { Match = MissingIndexMatch.NotCompared };
+        Assert.Single((await Session().GetIndexHealthAsync()).Missing);
+        await Session().GetIndexHealthAsync();
+        Assert.Equal(2, _indexes.HealthReads);
+
+        _indexes.Missing[0] = _indexes.Missing[0] with { Match = MissingIndexMatch.New };
+        await Session().GetIndexHealthAsync();
+        await Session().GetIndexHealthAsync();
+        Assert.Equal(3, _indexes.HealthReads);
+    }
+
+    [Fact]
+    public async Task WhatDecidesAnAutomaticUpdate_Changed_ReadsTheStaleStatisticsAgain()
+    {
+        await ReadAll(Session());
+        _server.AutoUpdateStatistics = false;
+        await ReadAll(Session());
+        _server.CompatibilityLevel = 120;
+        await ReadAll(Session());
+
+        Assert.Equal((1, 3), (_indexes.HealthReads, _indexes.StaleReads));
     }
 
     [Fact]
@@ -306,7 +333,8 @@ public sealed class CachingIndexRepositoryTests : IDisposable
         Assert.Equal("5|Sales|2025-03-14T09:30:00.0000000|-", new DatabaseIdentity(5, "Sales", Created).Validator);
         var identity = new DatabaseIdentity(5, "Sales", Created, Created.AddDays(1), Created.AddDays(2));
         Assert.Equal("5|Sales|2025-03-14T09:30:00.0000000|2025-03-15T09:30:00.0000000", identity.Validator);
-        Assert.Equal($"{identity.Validator}|2025-03-16T09:30:00.0000000", identity.StatisticsValidator);
+        Assert.Equal($"{identity.Validator}|2025-03-16T09:30:00.0000000|-|-", identity.StatisticsValidator);
+        Assert.Equal($"{identity.Validator}|2025-03-16T09:30:00.0000000|160|True", (identity with { CompatibilityLevel = 160, AutoUpdateStatistics = true }).StatisticsValidator);
     }
 
     [Fact]
@@ -340,14 +368,14 @@ public sealed class CachingIndexRepositoryTests : IDisposable
     {
         public List<MissingIndex> Missing { get; } =
             [new("Sales", "dbo", "Orders", "[CustomerId]", null, "[Total]", 12, 31_000, 4, Captured, null, 41.2, 88.5, 1_129_000, "CRITICAL",
-                 "CREATE INDEX IX ON dbo.Orders ([CustomerId]) INCLUDE ([Total]);", Captured)];
+                 "CREATE INDEX IX ON dbo.Orders ([CustomerId]) INCLUDE ([Total]);", Captured) { Match = MissingIndexMatch.Extend, ExistingIndex = "IX_Mine", KeyColumnsToAdd = "[CustomerId]", IncludeColumnsToAdd = "[Total]", OverlappingOthers = 1 }];
         public List<UnusedIndex> Unused { get; } =
             [new("Sales", "dbo", "Orders", "IX_Orders_Legacy", "NONCLUSTERED", false, false, false, 0, 0, 0, 912_000, null, null, Captured, 0, 48_000_000, Captured)];
         public List<IndexUsagePattern> Usage { get; } =
             [new("Orders", "PK_Orders", "CLUSTERED", 4_000_000, 120, 0, 900_000, Captured, Captured, null, Captured, "Healthy", "Sales", Captured)];
         public List<IndexFragmentation> Fragmentation { get; set; } = [Frag("IX_Orders_Date", 41.5), Frag("IX_Orders_Cust", 18)];
         public List<StaleStatistic> Stale { get; } =
-            [new("dbo", "Orders", "_WA_Sys_00000002", null, null, null, null, 0, 120_000, false, true, false, "Sales", Captured)];
+            [new("dbo", "Orders", "_WA_Sys_00000002", null, null, null, null, 0, 120_000, false, true, false, "Sales", Captured) { CompatibilityLevel = 150, AutoUpdateOn = false, NoRecompute = true }];
 
         public int HealthReads { get; private set; }
         public int UsageReads { get; private set; }
@@ -394,6 +422,8 @@ public sealed class CachingIndexRepositoryTests : IDisposable
         public DateTime CreatedAt { get; set; } = Created;
         public DateTime? SchemaChangedAt { get; set; } = Created.AddDays(30);
         public DateTime? StatisticsUpdatedAt { get; set; } = Captured;
+        public int CompatibilityLevel { get; set; } = 150;
+        public bool AutoUpdateStatistics { get; set; } = true;
         public int IdentityReads { get; private set; }
         public int DatabaseIdentityReads { get; private set; }
         public Exception? DatabaseIdentityFails { get; set; }
@@ -409,7 +439,8 @@ public sealed class CachingIndexRepositoryTests : IDisposable
             DatabaseIdentityReads++;
             return DatabaseIdentityFails is { } failure
                 ? Task.FromException<DatabaseIdentity>(failure)
-                : Task.FromResult(new DatabaseIdentity(Database == "Sales" ? 5 : 9, Database, CreatedAt, SchemaChangedAt, StatisticsUpdatedAt));
+                : Task.FromResult(new DatabaseIdentity(Database == "Sales" ? 5 : 9, Database, CreatedAt, SchemaChangedAt, StatisticsUpdatedAt,
+                                                         CompatibilityLevel, AutoUpdateStatistics));
         }
 
         public Task<ServerCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default) =>

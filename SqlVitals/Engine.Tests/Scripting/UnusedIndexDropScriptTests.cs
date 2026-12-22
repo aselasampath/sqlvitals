@@ -32,6 +32,21 @@ public class UnusedIndexDropScriptTests
         Assert.DoesNotContain("\n    DROP INDEX", script);
     }
 
+    [Theory]
+    [InlineData("CLUSTERED", false)]
+    [InlineData("CLUSTERED", true)]
+    [InlineData("CLUSTERED COLUMNSTORE", false)]
+    public void Build_NeverDropsAClusteredIndex(string type, bool unique)
+    {
+        // The query leaves them out (#284); one from an older cached result, say, is still never dropped.
+        var script = UnusedIndexDropScript.Build([Index("CX_Audit", isUnique: unique) with { IndexType = type }, Index("IX_Audit")], Now);
+
+        Assert.Contains("-- SKIPPED: clustered index", script);
+        Assert.Contains("--     DROP INDEX [CX_Audit] ON [dbo].[Orders];", script);
+        Assert.DoesNotContain("\n    DROP INDEX [CX_Audit]", script);
+        Assert.Contains("\n    DROP INDEX [IX_Audit]", script);
+    }
+
     [Fact]
     public void Build_EscapesBracketsAndQuotesInNames()
     {

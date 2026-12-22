@@ -1,5 +1,6 @@
 using System.Globalization;
 using SqlVitals.Engine.AgentJobs;
+using SqlVitals.Engine.Indexes;
 using SqlVitals.Engine.Models;
 
 namespace SqlVitals.Engine.Verdicts;
@@ -16,15 +17,16 @@ public static class IndexHealthVerdict
     /// <summary>Opens the Unused Indexes tab.</summary>
     public const string ShowUnused = "show-unused";
 
-    /// <summary>The suggestion the verdict names: critical first, then the highest impact.</summary>
+    /// <summary>The suggestion the verdict names: the highest impact score, as the grid is ordered (#285).</summary>
     public static MissingIndex? Top(IEnumerable<MissingIndex> missing) => missing
-        .OrderBy(m => Rank(m.Severity)).ThenByDescending(m => m.ImpactScore).FirstOrDefault();
+        .OrderByDescending(m => m.ImpactScore).FirstOrDefault();
 
-    private static int Rank(string severity) => severity.ToUpperInvariant() switch
+    private static string Compared(MissingIndex top) => top.Match switch
     {
-        "CRITICAL" => 0,
-        "WARNING"  => 1,
-        _          => 2,
+        MissingIndexMatch.Covered => $"{top.ExistingIndex} already has the columns it needs, so don't create it: look at why the queries don't use that index.",
+        MissingIndexMatch.Extend  => $"Widening {top.ExistingIndex} would do instead: add {top.ColumnsToAdd}.",
+        MissingIndexMatch.New     => "No existing index is similar; every index slows writes.",
+        _                         => "It couldn't be compared with the table's existing indexes: check them before creating it.",
     };
 
     public static PageVerdict From(IReadOnlyList<MissingIndex> missing, IReadOnlyList<UnusedIndex> unused)
@@ -39,37 +41,36 @@ public static class IndexHealthVerdict
             return new PageVerdict(unused.Count == 0 ? VerdictLevel.Ok : VerdictLevel.Info, "SQL Server suggests no missing index",
                 unusedText + " Both lists start again when SQL Server restarts.", unusedAction);
 
-        var critical = missing.Count(m => Rank(m.Severity) == 0);
+        var critical = missing.Count(m => m.Severity.Equals("CRITICAL", StringComparison.OrdinalIgnoreCase));
         var headline = string.Format(culture, "{0} suggested{1}; the most valuable on {2}.{3}.{4}",
                                      Sizes.Plural(missing.Count, "missing index", "missing indexes"),
                                      critical > 0 ? string.Format(culture, ", {0:N0} critical", critical) : "",
                                      top.DatabaseName, top.SchemaName, top.TableName);
         var keys = string.Join(", ", new[] { top.EqualityColumns, top.InequalityColumns }.Where(c => !string.IsNullOrWhiteSpace(c)));
-        var why = string.Format(culture, "It would serve {0:N0} seeks and {1:N0} scans (impact {2:N0}), on {3}. Check it against the table's existing indexes before creating it: every index slows writes. ",
-                                top.UserSeeks, top.UserScans, top.ImpactScore, keys.Length == 0 ? "the columns listed" : keys)
+        var why = string.Format(culture, "It would serve {0:N0} seeks and {1:N0} scans (impact {2:N0}), on {3}. {4} ",
+                                top.UserSeeks, top.UserScans, top.ImpactScore, keys.Length == 0 ? "the columns listed" : keys, Compared(top))
                 + unusedText;
         return new PageVerdict(critical > 0 ? VerdictLevel.Warning : VerdictLevel.Info, headline, why,
                                [new(ShowMissing, "Show it"), .. unusedAction]);
     }
 }
 
-/// <summary>Stale Stats' verdict (#150): the statistics with the largest share of their table changed since they were updated.</summary>
+/// <summary>
+/// Stale Stats' verdict (#150): the statistics past the changes that start an automatic update (#286), by the
+/// rule Table Statistics uses, the furthest past it named, and whether SQL Server will update it by itself.
+/// </summary>
 public static class StaleStatsVerdict
 {
-    /// <summary>Selects the most changed statistic.</summary>
+    /// <summary>Selects the statistic the verdict names.</summary>
     public const string ShowWorst = "show-worst";
 
-    /// <summary>Changes from which a statistic is out of date: SQL Server's own auto-update threshold on small tables.</summary>
-    public const double StalePct = 20;
-
-    /// <summary>The share of the table's rows changed since the statistic was updated; null when the table is empty or unknown.</summary>
-    public static double? ChangedPct(StaleStatistic s) =>
-        s.RowsInTable is { } rows and > 0 ? 100.0 * s.ModificationsSinceLastUpdate / rows : null;
-
-    /// <summary>The statistic the verdict names: the largest share changed, then the most changes.</summary>
+    /// <summary>
+    /// The statistic the verdict names: the furthest past its threshold, or the nearest to it (changes divided
+    /// by the threshold), then the most changes. One whose row count is unknown comes last.
+    /// </summary>
     public static StaleStatistic? Worst(IEnumerable<StaleStatistic> stats) => stats
         .Where(s => s.ModificationsSinceLastUpdate > 0)
-        .OrderByDescending(s => ChangedPct(s) ?? 0).ThenByDescending(s => s.ModificationsSinceLastUpdate).FirstOrDefault();
+        .OrderByDescending(s => s.TimesThreshold ?? 0).ThenByDescending(s => s.ModificationsSinceLastUpdate).FirstOrDefault();
 
     public static PageVerdict From(IReadOnlyList<StaleStatistic> stats)
     {
@@ -79,28 +80,41 @@ public static class StaleStatsVerdict
                 stats.Count == 0 ? "The connected database has no statistics with rows changed since their last update."
                     : string.Format(culture, "{0} listed, none with a row changed since its last update.", Sizes.Plural(stats.Count, "statistic", "statistics")));
 
-        var stale = stats.Count(s => ChangedPct(s) >= StalePct);
+        var stale = stats.Count(s => s.IsPastThreshold);
         var name  = $"{worst.DatabaseName}.{worst.SchemaName}.{worst.TableName} ({worst.StatisticsName})";
-        var changed = ChangedPct(worst) is { } pct
-            ? string.Format(culture, "{0:N0} of its {1:N0} rows changed ({2:0} %)", worst.ModificationsSinceLastUpdate, worst.RowsInTable, pct)
-            : string.Format(culture, "{0:N0} rows changed", worst.ModificationsSinceLastUpdate);
+        var rows  = worst.RowsInTable is > 0 ? string.Format(culture, " of its {0:N0} rows", worst.RowsInTable) : "";
+        var changed = worst.Threshold is { } threshold
+            ? string.Format(culture, "{0:N0} changes{1}, {2} the {3:N0} that start an automatic update", worst.ModificationsSinceLastUpdate, rows,
+                            worst.IsPastThreshold ? string.Format(culture, "{0:0.0} times", worst.TimesThreshold) : "under", threshold)
+            : string.Format(culture, "{0:N0} changes on a table whose row count isn't known", worst.ModificationsSinceLastUpdate);
         var age = worst.LastUpdated is { } updated
             ? string.Format(culture, "last updated {0:yyyy-MM-dd}{1}", updated, worst.DaysOld is { } days ? $", {days:N0} days ago" : "")
             : "never updated";
+        var rule = worst.CompatibilityLevel is null
+            ? " The database's compatibility level couldn't be read, so the threshold is the one for level 130 and later." : "";
 
         if (stale == 0)
-            return new PageVerdict(VerdictLevel.Info,
-                string.Format(culture, "No statistic has {0:0} % of its table changed", StalePct),
-                string.Format(culture, "The most changed is {0}: {1}, {2}. SQL Server updates it on its own before long.", name, changed, age),
+            return new PageVerdict(VerdictLevel.Info, "No statistic is past its automatic update threshold",
+                $"The nearest is {name}: {changed}, {age}. {AutoUpdate(worst)}{rule}",
                 [new(ShowWorst, "Show it")]);
 
         return new PageVerdict(VerdictLevel.Warning,
-            string.Format(culture, "{0} {1:0} % or more of {2} table changed; the most, {3}",
-                          Sizes.Plural(stale, "statistic has", "statistics have"), StalePct, stale == 1 ? "its" : "their", name),
-            string.Format(culture, "{0}, {1}. The optimizer plans with row counts that are out of date, which can pick a scan or a small memory grant. " +
-                          "Select rows and generate the UPDATE STATISTICS script, or let auto-update catch up.", changed, age),
+            string.Format(culture, "{0} past {1} automatic update threshold; the furthest, {2}",
+                          Sizes.Plural(stale, "statistic is", "statistics are"), stale == 1 ? "its" : "their", name),
+            $"{changed}, {age}. The optimizer plans with row counts that are out of date, which can pick a scan or a small memory grant. " +
+            $"{AutoUpdate(worst)} Select rows and generate the UPDATE STATISTICS script to update them now.{rule}",
             [new(ShowWorst, "Show it")]);
     }
+
+    // Whether SQL Server will update it by itself: only with the database's option on and no NORECOMPUTE.
+    private static string AutoUpdate(StaleStatistic s) => s switch
+    {
+        { NoRecompute: true }   => "SQL Server won't update it by itself: NORECOMPUTE is set on it.",
+        { AutoUpdateOn: false } => "SQL Server won't update it by itself: AUTO_UPDATE_STATISTICS is off for the database.",
+        { AutoUpdateOn: null }  => "Whether SQL Server updates it by itself isn't known: the database's AUTO_UPDATE_STATISTICS couldn't be read.",
+        { IsPastThreshold: true } => "SQL Server updates it by itself the next time a query that uses it is compiled.",
+        _                       => "SQL Server updates it by itself once it is past that and a query uses it.",
+    };
 }
 
 /// <summary>Agent Jobs' verdict (#150): failed and long-running jobs, or Agent not running.</summary>

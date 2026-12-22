@@ -310,14 +310,14 @@ public sealed class TemplateEverywhereTests : IDisposable
         Press(page.Shell.VerdictView, 1);
         Assert.Same(page.TabUnused, page.Tabs.SelectedItem);
 
-        Assert.Equal([10, 9, 11, 10], new[] { page.MissingGrid, page.UnusedGrid, page.UsageGrid, page.FragGrid }.Select(g => g.Columns.Count));
+        Assert.Equal([11, 9, 11, 10], new[] { page.MissingGrid, page.UnusedGrid, page.UsageGrid, page.FragGrid }.Select(g => g.Columns.Count));
         Assert.True(page.ChkOnlineRebuild.IsEnabled);
     });
 
     // ── Stale Stats ──────────────────────────────────────────────────────
 
     [Fact]
-    public void StaleStats_OpensWithTheMostChangedStatistic() => UiThread.Run(() =>
+    public void StaleStats_OpensWithTheStatisticFurthestPastItsThreshold() => UiThread.Run(() =>
     {
         static StaleStatistic Stat(string table, string name, long rows, long changes, int days) =>
             new("dbo", table, name, Now.AddDays(-days), days, rows, rows / 4, 25, changes, false, name.StartsWith("_WA", StringComparison.Ordinal), false, "SalesDb", Now);
@@ -331,7 +331,7 @@ public sealed class TemplateEverywhereTests : IDisposable
         Hosted(page, page.ViewModel.RefreshAsync, "stale-stats.png", () => AssertLaidOut(page.Shell, page.StatsGrid));
 
         var verdict = page.Shell.Verdict!;
-        Assert.Equal((VerdictLevel.Warning, "1 statistic has 20 % or more of its table changed; the most, SalesDb.dbo.OrderLines (_WA_Sys_00000003_2A4B4B5E)"),
+        Assert.Equal((VerdictLevel.Warning, "2 statistics are past their automatic update threshold; the furthest, SalesDb.dbo.OrderLines (_WA_Sys_00000003_2A4B4B5E)"),
                      (verdict.Level, verdict.Headline));
         Press(page.Shell.VerdictView, 0);
         Assert.Equal("OrderLines", ((StaleStatistic)page.StatsGrid.SelectedItem).TableName);
@@ -339,7 +339,7 @@ public sealed class TemplateEverywhereTests : IDisposable
 
         page.AboutSection.Toggle.IsChecked = false;
         Assert.Equal(["about"], settings.Folded("StaleStats"));
-        Assert.Equal(11, page.StatsGrid.Columns.Count);
+        Assert.Equal(13, page.StatsGrid.Columns.Count);
     });
 
     // ── Agent Jobs ───────────────────────────────────────────────────────

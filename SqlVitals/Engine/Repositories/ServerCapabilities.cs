@@ -85,8 +85,11 @@ public sealed record ServerIdentity(string Version, DateTime? StartedAt)
 /// <param name="CreatedAt">sys.databases.create_date, server time: changes when the database is restored.</param>
 /// <param name="SchemaChangedAt">The newest user table's sys.objects.modify_date, which an index created or altered on it moves on; null without user tables.</param>
 /// <param name="StatisticsUpdatedAt">The newest STATS_DATE of a user table's statistics; null without any.</param>
+/// <param name="CompatibilityLevel">Picks the rule for automatic statistics updates (#286).</param>
+/// <param name="AutoUpdateStatistics">AUTO_UPDATE_STATISTICS is on for the database (#286).</param>
 public sealed record DatabaseIdentity(int DatabaseId, string Name, DateTime CreatedAt,
-                                      DateTime? SchemaChangedAt = null, DateTime? StatisticsUpdatedAt = null)
+                                      DateTime? SchemaChangedAt = null, DateTime? StatisticsUpdatedAt = null,
+                                      int? CompatibilityLevel = null, bool? AutoUpdateStatistics = null)
 {
     /// <summary>
     /// For the index results: which database, its create date and its last schema or index change.
@@ -94,8 +97,8 @@ public sealed record DatabaseIdentity(int DatabaseId, string Name, DateTime Crea
     /// </summary>
     public string Validator => $"{DatabaseId.ToString(CultureInfo.InvariantCulture)}|{Name}|{Iso(CreatedAt)}|{Iso(SchemaChangedAt)}";
 
-    /// <summary>For the stale statistics: <see cref="Validator"/> and the newest statistics update.</summary>
-    public string StatisticsValidator => $"{Validator}|{Iso(StatisticsUpdatedAt)}";
+    /// <summary>For the stale statistics: <see cref="Validator"/>, the newest statistics update, and what decides an automatic one (#286).</summary>
+    public string StatisticsValidator => $"{Validator}|{Iso(StatisticsUpdatedAt)}|{CompatibilityLevel?.ToString(CultureInfo.InvariantCulture) ?? "-"}|{AutoUpdateStatistics?.ToString() ?? "-"}";
 
     private static string Iso(DateTime? at) => at?.ToString("O", CultureInfo.InvariantCulture) ?? "-";
 }

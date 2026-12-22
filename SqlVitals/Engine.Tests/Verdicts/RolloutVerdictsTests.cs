@@ -3,9 +3,11 @@ using SqlVitals.Engine.AgentJobs;
 using SqlVitals.Engine.Alerts;
 using SqlVitals.Engine.ConfigChecks;
 using SqlVitals.Engine.FileIo;
+using SqlVitals.Engine.Indexes;
 using SqlVitals.Engine.Models;
 using SqlVitals.Engine.Monitoring;
 using SqlVitals.Engine.Security;
+using SqlVitals.Engine.TableStatistics;
 using SqlVitals.Engine.Verdicts;
 
 namespace SqlVitals.Engine.Tests.Verdicts;
@@ -272,23 +274,34 @@ public class RolloutVerdictsTests
     }
 
     [Fact]
-    public void IndexHealth_NamesTheMostValuable_CriticalFirst()
+    public void IndexHealth_NamesTheMostValuable_ByImpactScoreAlone()
     {
         var verdict = Invariant(() => IndexHealthVerdict.From(
-            [Missing("Orders", 50_000, "WARNING"), Missing("Customers", 150_000, "CRITICAL"), Missing("Lines", 900_000, "INFO")],
+            [Missing("Orders", 50_000, "WARNING"), Missing("Customers", 150_000, "CRITICAL"),
+             Missing("Lines", 900_000, "INFO") with { Match = MissingIndexMatch.Extend, ExistingIndex = "IX_Lines", IncludeColumnsToAdd = "[Total]" }],
             [Unused("IX_a", 10)]));
 
         Assert.Equal(VerdictLevel.Warning, verdict.Level);
-        Assert.Equal("3 missing indexes suggested, 1 critical; the most valuable on SalesDb.dbo.Customers", verdict.Headline);
-        Assert.StartsWith("It would serve 1,200 seeks and 40 scans (impact 150,000), on [CustomerId].", verdict.Why);
+        Assert.Equal("3 missing indexes suggested, 1 critical; the most valuable on SalesDb.dbo.Lines", verdict.Headline);
+        Assert.StartsWith("It would serve 1,200 seeks and 40 scans (impact 900,000), on [CustomerId]. Widening IX_Lines would do instead: add include [Total]. ", verdict.Why);
         Assert.Equal([new VerdictAction(IndexHealthVerdict.ShowMissing, "Show it"), new VerdictAction(IndexHealthVerdict.ShowUnused, "Unused indexes")], verdict.Actions);
-        Assert.Equal("Customers", IndexHealthVerdict.Top([Missing("Orders", 50_000, "WARNING"), Missing("Customers", 150_000, "CRITICAL")])!.TableName);
     }
 
-    // ── Stale Stats ──────────────────────────────────────────────────────
+    [Fact]
+    public void IndexHealth_SaysHowTheMostValuableCompares()
+    {
+        static string Why(MissingIndexMatch match) => IndexHealthVerdict.From([Missing("Orders", 50_000, "WARNING") with { Match = match, ExistingIndex = "IX_Mine" }], []).Why!;
 
-    private static StaleStatistic Stat(string table, long rows, long changes, int? days = 40) =>
-        new("dbo", table, $"IX_{table}", days is null ? null : Now.AddDays(-days.Value), days, rows, rows, 100, changes, false, false, false, "SalesDb", Now);
+        Assert.Contains("IX_Mine already has the columns it needs, so don't create it", Why(MissingIndexMatch.Covered));
+        Assert.Contains("No existing index is similar", Why(MissingIndexMatch.New));
+        Assert.Contains("couldn't be compared with the table's existing indexes", Why(MissingIndexMatch.NotCompared));
+    }
+
+    // ── Stale Stats (#286) ───────────────────────────────────────────────
+
+    private static StaleStatistic Stat(string table, long? rows, long changes, int? days = 40, int? level = 160, bool? auto = true, bool noRecompute = false) =>
+        new("dbo", table, $"IX_{table}", days is null ? null : Now.AddDays(-days.Value), days, rows, rows, 100, changes, false, false, false, "SalesDb", Now)
+        { CompatibilityLevel = level, AutoUpdateOn = auto, NoRecompute = noRecompute };
 
     [Fact]
     public void StaleStats_NothingChanged_IsOk()
@@ -297,17 +310,71 @@ public class RolloutVerdictsTests
         Assert.Equal("1 statistic listed, none with a row changed since its last update.", StaleStatsVerdict.From([Stat("Orders", 100, 0)]).Why);
     }
 
-    [Fact]
-    public void StaleStats_TheLargestShareChanged_First()
+    [Theory]
+    [InlineData(10_000, 2_500, 160, false)]
+    [InlineData(10_000, 2_501, 160, true)]
+    [InlineData(1_000_000, 31_622, 160, false)]
+    [InlineData(1_000_000, 31_623, 130, true)]
+    [InlineData(100_000_000, 316_227, 160, false)]
+    [InlineData(100_000_000, 316_228, 160, true)]
+    // Before 130, 500 + 20 % whatever the size.
+    [InlineData(100_000_000, 10_000_000, 120, false)]
+    [InlineData(1_000_000, 200_501, 120, true)]
+    // An empty table: the first 500 rows don't count.
+    [InlineData(0, 30, 160, false)]
+    [InlineData(0, 501, 160, true)]
+    public void StaleStats_AreJudgedAsTableStatisticsDoes(long rows, long changes, int level, bool past)
     {
-        var verdict = Invariant(() => StaleStatsVerdict.From([Stat("Orders", 1_000_000, 50_000), Stat("Lines", 10_000, 4_000, days: 12), Stat("Notes", 100, 30)]));
-        Assert.Equal(VerdictLevel.Warning, verdict.Level);
-        Assert.Equal("2 statistics have 20 % or more of their table changed; the most, SalesDb.dbo.Lines (IX_Lines)", verdict.Headline);
-        Assert.StartsWith("4,000 of its 10,000 rows changed (40 %), last updated 2026-09-24, 12 days ago.", verdict.Why);
-        Assert.Equal([new VerdictAction(StaleStatsVerdict.ShowWorst, "Show it")], verdict.Actions);
+        var stat = Stat("Orders", rows, changes, level: level);
 
-        var few = Invariant(() => StaleStatsVerdict.From([Stat("Orders", 1_000_000, 50_000)]));
-        Assert.Equal((VerdictLevel.Info, "No statistic has 20 % of its table changed"), (few.Level, few.Headline));
+        Assert.Equal(past, stat.IsPastThreshold);
+        Assert.Equal(StatisticsFindings.IsPastAutoUpdate(new StatisticsProperties(Now, rows, rows, 10, changes), level), stat.IsPastThreshold);
+        Assert.Equal(past ? VerdictLevel.Warning : VerdictLevel.Info, StaleStatsVerdict.From([stat]).Level);
+    }
+
+    [Fact]
+    public void StaleStats_NamesTheFurthestPastItsThreshold_NotTheLargestShare()
+    {
+        // 10 % of a huge table is 31.6 times its threshold; 40 % of a small one 1.6 times.
+        var verdict = Invariant(() => StaleStatsVerdict.From([Stat("Lines", 10_000, 4_000, days: 12), Stat("Orders", 100_000_000, 10_000_000), Stat("Notes", 100, 30)]));
+
+        Assert.Equal(VerdictLevel.Warning, verdict.Level);
+        Assert.Equal("2 statistics are past their automatic update threshold; the furthest, SalesDb.dbo.Orders (IX_Orders)", verdict.Headline);
+        Assert.StartsWith("10,000,000 changes of its 100,000,000 rows, 31.6 times the 316,228 that start an automatic update, last updated 2026-08-27, 40 days ago.", verdict.Why);
+        Assert.Contains("SQL Server updates it by itself the next time", verdict.Why);
+        Assert.Equal([new VerdictAction(StaleStatsVerdict.ShowWorst, "Show it")], verdict.Actions);
+    }
+
+    [Fact]
+    public void StaleStats_NoneGoneThatFar_NamesTheNearest()
+    {
+        var few = Invariant(() => StaleStatsVerdict.From([Stat("Orders", 1_000_000, 5_000), Stat("Notes", 100, 300)]));
+
+        Assert.Equal((VerdictLevel.Info, "No statistic is past its automatic update threshold"), (few.Level, few.Headline));
+        Assert.StartsWith("The nearest is SalesDb.dbo.Notes (IX_Notes): 300 changes of its 100 rows, under the 500 that start an automatic update", few.Why);
+    }
+
+    [Fact]
+    public void StaleStats_SayWhenSqlServerWontUpdateThem()
+    {
+        foreach (var changes in new[] { 300, 9_000 })
+        {
+            Assert.Contains("won't update it by itself: AUTO_UPDATE_STATISTICS is off", StaleStatsVerdict.From([Stat("Orders", 1_000, changes, auto: false)]).Why);
+            Assert.Contains("won't update it by itself: NORECOMPUTE is set", StaleStatsVerdict.From([Stat("Orders", 1_000, changes, noRecompute: true)]).Why);
+            Assert.Contains("SQL Server updates it by itself", StaleStatsVerdict.From([Stat("Orders", 1_000, changes)]).Why);
+        }
+    }
+
+    [Fact]
+    public void StaleStats_AnUnknownLevelOrRowCount_IsSaid_AndNeverAFalseWarning()
+    {
+        var unknown = StaleStatsVerdict.From([Stat("Orders", 1_000, 9_000, level: null, auto: null)]).Why!;
+        Assert.Contains("compatibility level couldn't be read, so the threshold is the one for level 130 and later", unknown);
+        Assert.Contains("isn't known: the database's AUTO_UPDATE_STATISTICS couldn't be read", unknown);
+
+        var noRows = Invariant(() => StaleStatsVerdict.From([Stat("Orders", null, 9_000, days: null)]));
+        Assert.Equal(VerdictLevel.Info, noRows.Level);
+        Assert.Contains("9,000 changes on a table whose row count isn't known, never updated.", noRows.Why);
     }
 
     // ── Agent Jobs ───────────────────────────────────────────────────────

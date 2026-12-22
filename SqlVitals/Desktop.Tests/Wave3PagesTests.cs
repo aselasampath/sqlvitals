@@ -205,7 +205,7 @@ public sealed class Wave3PagesTests : IDisposable
             page.MissingGrid.SelectedItems.Add(page.MissingGrid.Items[2]);
             Assert.Equal("Generate CREATE Script (2 selected)", page.BtnCreateScript.Content);
             TemplateRolloutTests.Click(page.BtnCreateScript);
-            Assert.StartsWith("Review before running. 2 index(es) will be created.", Assert.Single(dialogs.Scripts).Notice);
+            Assert.StartsWith("Review before running. 2 index(es) will be created; 2 couldn't be compared with the existing indexes. Every new index slows writes.", Assert.Single(dialogs.Scripts).Notice);
 
             page.MissingGrid.SelectedItems.Clear();
             page.MissingFilter.Text = "Notes";

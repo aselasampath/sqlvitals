@@ -3,7 +3,7 @@
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:controls="clr-namespace:SqlVitals.Desktop.Controls"
       Background="{StaticResource BgDeep}" Title="Stale Statistics">
-    <!-- The page template (#150): the verdict on the most changed statistic first, why statistics
+    <!-- The page template (#150): the verdict on the statistic furthest past its threshold first, why statistics
          matter folding to one line, then the statistics with the script to update them. Bound to
          StaleStatisticsViewModel (#184). -->
     <controls:PageShell x:Name="Shell" Margin="20" Title="Stale Statistics" PageKey="StaleStats">
@@ -75,10 +75,16 @@
                             <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Days since last update. High days old + high modifications = stale statistics that may cause bad query plans."/></Style></DataGridTextColumn.HeaderStyle>
                         </DataGridTextColumn>
                         <DataGridTextColumn Header="Rows"          Binding="{Binding RowsInTable, StringFormat=N0}"                      Width="100">
-                            <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Current row count of the table. Auto-update threshold: 20% of rows on small tables; sqrt(1000 × rows) on larger tables (trace flag 2371)."/></Style></DataGridTextColumn.HeaderStyle>
+                            <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Rows in the table when the statistics were last updated."/></Style></DataGridTextColumn.HeaderStyle>
                         </DataGridTextColumn>
                         <DataGridTextColumn Header="Modifications"  Binding="{Binding ModificationsSinceLastUpdate, StringFormat=N0}"    Width="120">
                             <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Row modifications since last statistics update (modification_counter). High values relative to Rows = statistics are significantly out of date."/></Style></DataGridTextColumn.HeaderStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="Threshold" Binding="{Binding Threshold, StringFormat=N0}" Width="100">
+                            <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Changes that start an automatic update. Up to 500 rows: 500. Above that, the lower of 500 + 20 % of rows and SQRT(1000 × rows) at compatibility level 130 and later; 500 + 20 % of rows below it."/></Style></DataGridTextColumn.HeaderStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="Past Threshold" Binding="{Binding IsPastThreshold}" Width="110">
+                            <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="True = more changes than the threshold: the statistics are out of date by SQL Server's own rule. It updates them by itself only with AUTO_UPDATE_STATISTICS on and NORECOMPUTE not set."/></Style></DataGridTextColumn.HeaderStyle>
                         </DataGridTextColumn>
                         <DataGridTextColumn Header="Sample %"      Binding="{Binding SamplePct, StringFormat=F1}"                        Width="90">
                             <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Percentage of rows sampled during last statistics update. Low sample rate = less accurate histograms. Use FULLSCAN for critical statistics."/></Style></DataGridTextColumn.HeaderStyle>
