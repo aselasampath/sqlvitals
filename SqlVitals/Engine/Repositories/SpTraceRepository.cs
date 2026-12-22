@@ -128,17 +128,22 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
             _isRunning = false;
             if (_sessionCreated)
             {
+                // Without the gate, a start may be about to create the session: this drop can come
+                // too early, so it stays to be dropped by the call that follows the start.
+                var startRuns = !acquired && _starting;
                 try
                 {
                     using var conn = CreateConnection();
                     await DropSessionAsync(conn, _sessionName, cancellationToken);
-                    _sessionCreated = false;
+                    if (!startRuns)
+                        _sessionCreated = false;
                 }
                 finally
                 {
                     // Dropped or not, no trace uses it now: one that couldn't be dropped is a
                     // leftover, which the next connection to this server drops (#288).
-                    TraceSessionName.Release(_sessionName);
+                    if (!startRuns)
+                        TraceSessionName.Release(_sessionName);
                 }
             }
 
@@ -183,15 +188,23 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
         var rows = await Q(conn, sql, cancellationToken, new { prefix = TraceSessionName.Prefix(_baseName) });
 
         var dropped = 0;
+        WaitStatsException? failed = null;
         foreach (var row in rows)
         {
             var name = (string)row.Name;
             if (!TraceSessionName.IsLeftover(name, _baseName))
                 continue;
-            await DropSessionAsync(conn, name, cancellationToken);
-            dropped++;
+            try
+            {
+                await DropSessionAsync(conn, name, cancellationToken);
+                dropped++;
+            }
+            catch (WaitStatsException ex)
+            {
+                failed ??= ex;   // the others go all the same
+            }
         }
-        return dropped;
+        return failed is null ? dropped : throw failed;
     }
 
     // ── Polling ──────────────────────────────────────────────────────────

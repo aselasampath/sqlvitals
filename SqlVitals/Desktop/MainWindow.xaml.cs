@@ -345,6 +345,9 @@ public partial class MainWindow : Window, IPageHost
                 if (!_closesOnceTraceStops)
                 {
                     _closesOnceTraceStops = true;
+                    // Exit from the tray menu: the window says what it waits for.
+                    if (!IsVisible)
+                        ShowFromTray();
                     _ = CloseOnceTraceStopsAsync(stopping);
                 }
                 return;

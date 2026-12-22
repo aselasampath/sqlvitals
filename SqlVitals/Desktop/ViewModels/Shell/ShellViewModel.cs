@@ -341,6 +341,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
         var previous = Repo;
         _repo = BuildRepository(store.Active, store.CommandTimeoutSeconds);
+        _droppingLeftovers = false;
 
         // Best effort: a trace session started against the old connection shouldn't be
         // left running on that server.
@@ -443,6 +444,7 @@ public sealed partial class ShellViewModel : ObservableObject
     private async Task DisablePagesAzureSqlLacksAsync()
     {
         _activeIsAzureSql = false;
+        _leftoverTries = _isConnectionConfigured ? MaxLeftoverTries : 0;
         if (_isConnectionConfigured)
         {
             // The first query on a server connects to it: the loading bar says so (#117).
@@ -462,19 +464,33 @@ public sealed partial class ShellViewModel : ObservableObject
     }
 
     // Connected: an SP Trace session that a crash, or an exit the server didn't answer in time, left
-    // on it goes now (#288), in the background. A login that may not is one line in the log.
-    private static async Task DropLeftoverTracesAsync(IWaitStatsRepository repo, CancellationToken cancel)
+    // on it goes now (#288), in the background. A server that couldn't be reached yet, or a drop that
+    // failed, is tried again once a page has read from it (ShowRead), a few times; the log says why.
+    private const int MaxLeftoverTries = 3;
+    private int _leftoverTries;
+    private bool _droppingLeftovers;
+
+    private async Task DropLeftoverTracesAsync(IWaitStatsRepository repo, CancellationToken cancel)
     {
+        _leftoverTries--;
+        _droppingLeftovers = true;
         try
         {
             var dropped = await Task.Run(() => repo.DropLeftoverTracesAsync(cancel), cancel);
             if (dropped > 0)
                 AppLog.Info($"SP Trace: dropped {dropped} event session(s) left on the server earlier.");
+            if (ReferenceEquals(repo, _repo))
+                _leftoverTries = 0;
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { /* switched, or closing: the next connection does it */ }
         catch (Exception ex)
         {
-            AppLog.Error("SP Trace: couldn't look for event sessions left on the server", ex);
+            AppLog.Error("SP Trace: couldn't drop the event sessions left on the server", ex);
+        }
+        finally
+        {
+            if (ReferenceEquals(repo, _repo))
+                _droppingLeftovers = false;
         }
     }
 
@@ -902,6 +918,9 @@ public sealed partial class ShellViewModel : ObservableObject
         if (!IsOnScreen(page))
             return;
         _updatedAt = DateTime.Now;
+        // The server answers a page: what couldn't be cleaned up when it was opened, now.
+        if (_leftoverTries > 0 && !_droppingLeftovers && _model is { } model && NavMenu.IsServerPage(model.Tag) && _repo is { } repo)
+            _ = DropLeftoverTracesAsync(repo, _connectionWork.Token);
         if (read != PageRead.Timed || TopBar.MessageIsError)
             TopBar.ShowMessage(null);
         ShowPageContext();

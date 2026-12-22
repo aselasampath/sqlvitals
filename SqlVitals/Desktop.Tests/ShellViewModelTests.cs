@@ -446,6 +446,38 @@ public sealed class ShellViewModelTests : IDisposable
         Assert.Empty(_dialogs.Shown);
     });
 
+    // Code review: with the server unreachable as SqlVitals opened, nothing looked again.
+    [Fact]
+    public void Connecting_ThatFailsAtFirst_LooksForLeftoversOnceAPageHasRead() => OnDispatcher.Run(() =>
+    {
+        var looked = 0;
+        var up = false;
+        var down = new InvalidOperationException("No server.");
+        _repositories.Setup = (_, repo) =>
+        {
+            repo.IsAzureSqlDatabaseAsync = () => Task.FromException<bool>(down);
+            repo.DropLeftoverTracesAsync = () =>
+            {
+                Interlocked.Increment(ref looked);
+                return up ? Task.FromResult(1) : Task.FromException<int>(down);
+            };
+        };
+
+        // The page opened has read, so it is tried, and fails.
+        var shell = Started(_a);
+        UiThread.WaitUntil(() => looked == 1);
+        up = true;
+        UiThread.WaitUntil(() => { shell.ShowRead(Page, PageRead.Timed); return looked == 2; });
+
+        // Done: later reads don't ask again.
+        for (var i = 0; i < 20; i++)
+        {
+            shell.ShowRead(Page, PageRead.Timed);
+            UiThread.Wait(Task.Delay(5));
+        }
+        Assert.Equal(2, looked);
+    });
+
     // ── What the page on screen reports ──────────────────────────────────
 
     [Fact]
