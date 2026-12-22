@@ -127,6 +127,16 @@ public class MissingIndexAdviceTests
         Assert.Equal(MissingIndexMatch.New, Compared(Wanted("[A]", null, "[D]"), Index("UQ_A", ["A"], unique: true, constraint: true)).Match);
     }
 
+    // Code review: a tuning tool's hypothetical clustered index on a heap was taken for the clustered key.
+    [Fact]
+    public void AHypotheticalClusteredIndex_IsInNoOther()
+    {
+        var found = Compared(Wanted("[A], [B]"), Index("IX_A", ["A"]), Index("_dta_index_c_", ["B"], type: 1, hypothetical: true));
+
+        Assert.Equal((MissingIndexMatch.Extend, "IX_A", "[B]"), (found.Match, found.ExistingIndex, found.KeyColumnsToAdd));
+        Assert.Equal(MissingIndexMatch.Covered, Compared(Wanted("[A], [B]"), Index("IX_A", ["A"]), Index("CX_B", ["B"], type: 1)).Match);
+    }
+
     // ── New and not compared ──────────────────────────────────────────────
 
     [Fact]

@@ -29,7 +29,8 @@ public static class MissingIndexCreateScript
         sb.AppendLine("    table's indexes when it read them: one an index already covers is commented out, and");
         sb.AppendLine("    where widening an index would do instead, a comment names it and the columns to add.");
         sb.AppendLine("    Nothing here changes an existing index. Those marked NOT COMPARED: check by hand.");
-        sb.AppendLine("  - Suggestions marked OVERLAPS could share one index: create one, not all of them.");
+        sb.AppendLine("  - A suggestion marked OVERLAPS could share one index with another for its table. Compare");
+        sb.AppendLine("    them before creating both; one index can't always serve all that overlap it.");
         sb.AppendLine("  - Key columns are listed equality first, then inequality, in table column order —");
         sb.AppendLine("    not by selectivity. Put the most selective equality column first.");
         sb.AppendLine("  - Every index slows INSERT, UPDATE and DELETE and takes space. Wide INCLUDE lists");
@@ -77,7 +78,7 @@ public static class MissingIndexCreateScript
                 if (Advice(ix) is { } advice)
                     sb.AppendLine(ScriptText.Comment(advice));
                 if (ix.OverlappingOthers > 0)
-                    sb.AppendLine(CultureInfo.InvariantCulture, $"-- OVERLAPS {ix.OverlappingOthers} other suggestion(s) for this table: one index may serve them all.");
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"-- OVERLAPS {ix.OverlappingOthers} other suggestion(s) for this table: one index could serve this one and any one of those.");
 
                 List<string> create =
                 [

@@ -95,8 +95,9 @@ public static class MissingIndexAdvice
         if (indexes.Count == 0 || need.Keys.Count == 0)
             return suggestion with { Match = MissingIndexMatch.NotCompared };
 
-        // A nonclustered index holds the clustered key too, as the row's locator.
-        var clusteredKey = indexes.FirstOrDefault(i => i.IsClustered)?.KeyColumns ?? [];
+        // A nonclustered index holds the clustered key too, as the row's locator. A hypothetical clustered
+        // index, which a tuning tool can leave on a heap, is in none.
+        var clusteredKey = indexes.FirstOrDefault(i => i is { IsClustered: true, IsHypothetical: false })?.KeyColumns ?? [];
         var usable = indexes.Where(i => i.CanServe).ToList();
 
         var covering = usable.Where(i => Covers(i, clusteredKey, need))

@@ -150,7 +150,7 @@ public class MissingIndexCreateScriptTests
         var script = MissingIndexCreateScript.Build([extend], Now);
 
         Assert.Contains("-- CONSIDER WIDENING [IX_Mine] instead: add key [Status]; include [Total].", script);
-        Assert.Contains("-- OVERLAPS 2 other suggestion(s) for this table", script);
+        Assert.Contains("-- OVERLAPS 2 other suggestion(s) for this table: one index could serve this one and any one of those.", script);
         Assert.Contains("\n    CREATE NONCLUSTERED INDEX [IX_Orders_CustomerId]", script);
         Assert.DoesNotContain("ALTER INDEX", script);
         Assert.DoesNotContain("DROP", script);

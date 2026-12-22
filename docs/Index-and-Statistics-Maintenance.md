@@ -60,7 +60,7 @@ SQL Server doesn't compare its suggestions with the indexes there are. From 0.95
 | **New** | Nothing similar exists | As before |
 | **Not compared** | The existing indexes couldn't be read: a lock, or the login can't see them | A comment says to check by hand |
 
-**· overlaps N other suggestions** marks those on the same table that one index could serve together, often differing only in their `INCLUDE` columns.
+**· overlaps N other suggestions** says how many others on the same table could each share one index with this one, often differing only in their `INCLUDE` columns. That goes pair by pair: `(A)` overlaps both `(A, B)` and `(A, C)`, but no one index serves all three.
 
 - **Equality** columns match in any order. **Inequality** columns must come right after them.
 - A nonclustered index also holds the clustered index's key columns, and a clustered index holds every column.
