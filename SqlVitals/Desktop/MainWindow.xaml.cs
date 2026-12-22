@@ -375,6 +375,9 @@ public partial class MainWindow : Window, IPageHost
         ((App)Application.Current).IsExiting = true;
         ((UIElement)Content).IsEnabled = false;
         await stopping;   // it never fails
+        // Windows ended the session meanwhile, which has closed the window.
+        if (((App)Application.Current).SessionEndingReason is not null)
+            return;
         // What is left of closing (the chat channels' last message) can hold the window's thread.
         Hide();
         Close();

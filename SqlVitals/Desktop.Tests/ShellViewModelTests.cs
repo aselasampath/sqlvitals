@@ -343,6 +343,7 @@ public sealed class ShellViewModelTests : IDisposable
         Assert.Equal(string.Empty, shell.TopBar.Message);
         Assert.Equal(title, shell.Title);
         shell.Shutdown(Engine.Monitoring.WatchStop.AppExit);
+        _shell = null;   // Dispose doesn't close it again
         Assert.Equal(1, _drops);
     });
 
@@ -376,6 +377,7 @@ public sealed class ShellViewModelTests : IDisposable
 
         Assert.True(shell.StopTraceForExitAsync().IsCompletedSuccessfully);
         shell.Shutdown(Engine.Monitoring.WatchStop.AppExit);
+        _shell = null;   // Dispose doesn't close it again
         Assert.Equal(1, _drops);
     });
 
@@ -393,6 +395,7 @@ public sealed class ShellViewModelTests : IDisposable
         Assert.True(stopping.IsCompletedSuccessfully);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         shell.Shutdown(Engine.Monitoring.WatchStop.AppExit);
+        _shell = null;   // Dispose doesn't close it again
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1.5), $"waited again: {clock.Elapsed}");
     });
 
@@ -403,6 +406,7 @@ public sealed class ShellViewModelTests : IDisposable
         var clock = System.Diagnostics.Stopwatch.StartNew();
 
         shell.Shutdown(Engine.Monitoring.WatchStop.WindowsSignOut);   // Windows doesn't let the window wait first
+        _shell = null;   // Dispose doesn't close it again
 
         Assert.Equal(1, _drops);
         Assert.InRange(clock.Elapsed, TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(4));
