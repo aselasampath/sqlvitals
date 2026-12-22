@@ -1,9 +1,8 @@
 -- One row per query_hash that finished a run since @since (every one, for the first read). last_execution_time
 -- is when the last run started: one that waited on a lock past the previous read started before it, so its
 -- duration is added, rounded up to a second. One caught twice by that has no new work, and is left out later.
--- @maxQueries is only a guard
--- for a server that runs thousands of different queries in an interval. The interval's own figures aren't
--- known here (they are worked out from the previous read), so past the guard a query is kept for its best rank
+-- @maxQueries is only a guard for a server that runs thousands of different queries in an interval. The
+-- interval's own figures aren't known here (they are worked out from the previous read), so past the guard a query is kept for its best rank
 -- of six (#287): CPU, duration and reads since it was cached, and those of its last execution, which put a
 -- query that has only just become slow at the top.
 WITH ran AS (
