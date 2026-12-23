@@ -2,6 +2,7 @@ using System.Globalization;
 using SqlVitals.Desktop.Services;
 using SqlVitals.Desktop.Tests.Fakes;
 using SqlVitals.Desktop.ViewModels.Pages;
+using SqlVitals.Engine.Indexes;
 using SqlVitals.Engine.Models;
 using SqlVitals.Engine.Verdicts;
 using static SqlVitals.Desktop.Tests.TemplateEverywhereTests;
@@ -46,7 +47,7 @@ public sealed class IndexHealthViewModelTests
     }
 
     [Fact]
-    public async Task Loaded_ListsEachTab_CriticalFirst_AndOffersOnlineRebuilds()
+    public async Task Loaded_ListsEachTab_ByImpactScore_AndOffersOnlineRebuilds()
     {
         var (model, shell, _) = Connected(Repo());
 
@@ -296,7 +297,7 @@ public sealed class IndexHealthViewModelTests
         model.MissingScope.Update([], 2, filtered: true);
         Assert.Equal("Generate CREATE Script (2 shown)", model.MissingScope.ButtonText);
         model.CreateScriptCommand.Execute(new[] { model.Missing[2], model.Missing[0] });
-        Assert.StartsWith("Review before running. 2 index(es) will be created.", dialogs.Scripts[^1].Notice);
+        Assert.StartsWith("Review before running. 2 index(es) will be created; 2 couldn't be compared with the existing indexes. Every new index slows writes.", dialogs.Scripts[^1].Notice);
         Assert.True(dialogs.Scripts[^1].Text.IndexOf("Notes", StringComparison.Ordinal) < dialogs.Scripts[^1].Text.IndexOf("[Orders]", StringComparison.Ordinal));
 
         // Selected: those only. A unique index is left commented out.
@@ -311,6 +312,39 @@ public sealed class IndexHealthViewModelTests
         model.MaintenanceScriptCommand.Execute(null);
         Assert.StartsWith("Review before running. 1 index(es) will be rebuilt and 1 reorganized, rebuilds using ONLINE = ON.", dialogs.Scripts[^1].Notice);
         Assert.Equal(3, dialogs.Scripts.Count);
+    }
+
+    [Fact]
+    public async Task TheMissingIndexes_FollowTheirImpactScore_WhateverTheirSeverity()
+    {
+        var repo = Repo();
+        repo.GetIndexHealthAsync = () => Task.FromResult<(IEnumerable<MissingIndex>, IEnumerable<UnusedIndex>)>((
+            [Missing("Notes", 900, "CRITICAL", 12), Missing("Orders", 310_000, "INFO", 18_400)], []));
+        var (model, _, _) = Connected(repo);
+
+        await model.OnNavigatedToAsync();
+
+        Assert.Equal(["Orders", "Notes"], model.Missing.Select(m => m.TableName));
+    }
+
+    [Fact]
+    public async Task TheScriptNotices_CountWhatIsCommentedOut()
+    {
+        var repo = Repo();
+        repo.GetIndexHealthAsync = () => Task.FromResult<(IEnumerable<MissingIndex>, IEnumerable<UnusedIndex>)>((
+            [Missing("A", 4, "INFO", 1) with { Match = MissingIndexMatch.Covered, ExistingIndex = "IX" }, Missing("B", 3, "INFO", 1) with { Match = MissingIndexMatch.New },
+             Missing("C", 2, "INFO", 1) with { Match = MissingIndexMatch.Extend, ExistingIndex = "IX", IncludeColumnsToAdd = "[X]" }, Missing("D", 1, "INFO", 1)],
+            [Unused("IX_A"), Unused("UQ_A", unique: true), Unused("CX_A") with { IndexType = "CLUSTERED" }, Unused("CX_B", unique: true) with { IndexType = "CLUSTERED" }]));
+        var (model, _, dialogs) = Connected(repo);
+        await model.OnNavigatedToAsync();
+
+        model.CreateScriptCommand.Execute(null);
+        Assert.StartsWith("Review before running. 3 index(es) will be created; 1 that an existing index covers are commented out; " +
+                          "for 1, the script names an index to consider widening instead; 1 couldn't be compared with the existing indexes.", dialogs.Scripts[^1].Notice);
+
+        model.DropScriptCommand.Execute(null);
+        Assert.StartsWith("Review before running. 1 index(es) will be dropped; 1 unique index(es) are commented out; 2 clustered index(es) are commented out.", dialogs.Scripts[^1].Notice);
+        Assert.Single(dialogs.Scripts[^1].Text.Split('\n'), l => l.StartsWith("    DROP INDEX", StringComparison.Ordinal));
     }
 
     [Fact]

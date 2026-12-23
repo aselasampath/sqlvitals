@@ -1,3 +1,4 @@
+using SqlVitals.Engine.Indexes;
 using SqlVitals.Engine.Repositories;
 
 namespace SqlVitals.Engine.IntegrationTests;
@@ -27,6 +28,37 @@ public class WorkloadTests(SqlServerFixture server)
     }
 
     [SqlServerFact]
+    public async Task IndexHealth_ListsNoClusteredIndexAsUnused()
+    {
+        // Both of AuditLog's indexes are written to and never read (#284): the clustered one is the table.
+        var (_, unused) = await _repo.GetIndexHealthAsync();
+
+        Assert.Equal(["IX_AuditLog_Detail"], unused.Where(u => u.TableName == "AuditLog").Select(u => u.IndexName));
+        Assert.DoesNotContain(unused, u => u.IndexType.StartsWith("CLUSTERED", StringComparison.Ordinal));
+    }
+
+    [SqlServerFact]
+    public async Task ExistingIndexes_AreReadWithTheirColumns_AndTheSuggestionsCompared()
+    {
+        // #285: the tables with a suggestion, Orders among them.
+        var existing = await new IndexRepository(server.Target).ExistingIndexesAsync(CancellationToken.None);
+        var orders   = existing!.Where(i => i.TableName == "Orders").ToDictionary(i => i.Name ?? "");
+
+        var key = orders["PK_Orders"];
+        Assert.True(key is { IsClustered: true, IsUnique: true, BacksConstraint: true, CanServe: true });
+        Assert.Equal(["OrderId"], key.KeyColumns);
+        Assert.Equal(["CreatedAt", "Notes"], orders["IX_Orders_Unused"].KeyColumns);
+        var filtered = orders["IX_Orders_Filtered"];
+        Assert.True(filtered is { Type: 2, IsFiltered: true, CanServe: false, IsUnique: false });
+        Assert.Equal(["CreatedAt", "CustomerId"], filtered.KeyColumns);
+        Assert.Equal(["Amount"], filtered.OtherColumns);
+
+        var (missing, _) = await _repo.GetIndexHealthAsync();
+        Assert.All(missing, m => Assert.NotEqual(MissingIndexMatch.NotCompared, m.Match));
+        Assert.All(missing, m => Assert.Contains(m.Severity, new[] { "CRITICAL", "WARNING", "INFO" }));
+    }
+
+    [SqlServerFact]
     [Covers(nameof(IIndexRepository.GetIndexUsagePatternsAsync))]
     public async Task IndexUsage_HasTheOrdersIndexes()
     {
@@ -51,6 +83,12 @@ public class WorkloadTests(SqlServerFixture server)
         var stale = (await _repo.GetStaleStatisticsAsync()).ToList();
 
         Assert.Contains(stale, s => s.TableName == "Orders" && s.ModificationsSinceLastUpdate > 0);
+
+        // What decides an automatic update (#286): stats.Stale has 900 changes of its 1,000 rows, past 700.
+        Assert.All(stale, s => Assert.True(s.CompatibilityLevel >= 140 && s.AutoUpdateOn == true, s.ToString()));
+        var changed = stale.Where(s => s.TableName == "Stale").ToDictionary(s => s.StatisticsName);
+        Assert.Equal((700d, true, false), (changed["S_Stale_K"].Threshold!.Value, changed["S_Stale_K"].IsPastThreshold, changed["S_Stale_K"].NoRecompute));
+        Assert.True(changed["S_Stale_NoRecompute"].NoRecompute);
     }
 
     [SqlServerFact]

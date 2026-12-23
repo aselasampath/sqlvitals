@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SqlVitals.Desktop.Services;
 using SqlVitals.Engine.Cache;
+using SqlVitals.Engine.Indexes;
 using SqlVitals.Engine.Models;
 using SqlVitals.Engine.Repositories;
 using SqlVitals.Engine.Scripting;
@@ -42,7 +43,7 @@ public sealed partial class IndexHealthViewModel(IIndexRepository repo, IServerR
 
     // ── Missing, unused and usage ─────────────────────────────────────────
 
-    /// <summary>The missing indexes, critical first, then by impact.</summary>
+    /// <summary>The missing indexes, the highest impact score first (#285).</summary>
     public GridRows<MissingIndex> Missing { get; } = [];
 
     /// <summary>The missing index in the drawer; kept across a refresh by its table and columns.</summary>
@@ -93,9 +94,7 @@ public sealed partial class IndexHealthViewModel(IIndexRepository repo, IServerR
 
         // A refresh keeps each grid's column sort and filter; the order below is only the default.
         var (keptMissing, keptUnused) = (SelectedMissing, SelectedUnused);
-        Missing.Replace(missingList
-            .OrderBy(m => m.Severity == "CRITICAL" ? 1 : m.Severity == "WARNING" ? 2 : 3)
-            .ThenByDescending(m => m.ImpactScore));
+        Missing.Replace(missingList.OrderByDescending(m => m.ImpactScore));
         Unused.Replace(unusedList.OrderByDescending(u => u.UserUpdates));
         SelectedMissing = Missing.FirstOrDefault(m => keptMissing is not null && Key(m) == Key(keptMissing));
         SelectedUnused  = Unused.FirstOrDefault(u => keptUnused is not null && Key(u) == Key(keptUnused));
@@ -184,9 +183,15 @@ public sealed partial class IndexHealthViewModel(IIndexRepository repo, IServerR
         var suggestions = Scripted(shown, Missing, MissingScope);
         if (suggestions.Count == 0) return;
 
+        int covered     = suggestions.Count(s => s.Match == MissingIndexMatch.Covered);
+        int extend      = suggestions.Count(s => s.Match == MissingIndexMatch.Extend);
+        int notCompared = suggestions.Count(s => s.Match == MissingIndexMatch.NotCompared);
         var notice =
-            $"Review before running. {suggestions.Count:N0} index(es) will be created. " +
-            "SQL Server does not check these suggestions against your existing indexes, and every new index slows writes. SqlVitals does not run this script.";
+            $"Review before running. {suggestions.Count - covered:N0} index(es) will be created" +
+            (covered > 0 ? $"; {covered:N0} that an existing index covers are commented out" : "") +
+            (extend > 0 ? $"; for {extend:N0}, the script names an index to consider widening instead" : "") +
+            (notCompared > 0 ? $"; {notCompared:N0} couldn't be compared with the existing indexes" : "") +
+            ". Every new index slows writes. SqlVitals does not run this script.";
 
         var now = _time.GetLocalNow().DateTime;
         dialogs.ShowSqlScript(new SqlScript(
@@ -203,10 +208,13 @@ public sealed partial class IndexHealthViewModel(IIndexRepository repo, IServerR
         var indexes = Scripted(shown, Unused, UnusedScope);
         if (indexes.Count == 0) return;
 
-        int uniqueCount = indexes.Count(i => i.IsUnique);
+        // A clustered index is counted as one, unique or not, as the script says why it is skipped (#284).
+        int clusteredCount = indexes.Count(UnusedIndexDropScript.IsClustered);
+        int uniqueCount    = indexes.Count(i => i.IsUnique && !UnusedIndexDropScript.IsClustered(i));
         var notice =
-            $"Review before running. {indexes.Count - uniqueCount:N0} index(es) will be dropped" +
+            $"Review before running. {indexes.Count - uniqueCount - clusteredCount:N0} index(es) will be dropped" +
             (uniqueCount > 0 ? $"; {uniqueCount:N0} unique index(es) are commented out" : "") +
+            (clusteredCount > 0 ? $"; {clusteredCount:N0} clustered index(es) are commented out" : "") +
             ". Usage stats reset on every SQL Server restart — confirm the uptime in the script covers a full business cycle. SqlVitals does not run this script.";
 
         var now = _time.GetLocalNow().DateTime;

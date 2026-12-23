@@ -11,7 +11,6 @@ SELECT TOP 25
     migs.avg_total_user_cost AS AvgTotalUserCost,
     migs.avg_user_impact AS AvgUserImpact,
     CAST((migs.user_seeks+migs.user_scans)*migs.avg_total_user_cost*(migs.avg_user_impact/100.0) AS DECIMAL(18,2)) AS ImpactScore,
-    CASE WHEN migs.avg_user_impact>=80 THEN 'CRITICAL' WHEN migs.avg_user_impact>=50 THEN 'WARNING' ELSE 'INFO' END AS Severity,
     'CREATE NONCLUSTERED INDEX [IX_'+OBJECT_NAME(mid.object_id,mid.database_id)+'_Missing'+CAST(mid.index_handle AS VARCHAR)+'] ON '+
     QUOTENAME(OBJECT_SCHEMA_NAME(mid.object_id,mid.database_id))+'.'+QUOTENAME(OBJECT_NAME(mid.object_id,mid.database_id))+' ('+
     ISNULL(mid.equality_columns,'')+

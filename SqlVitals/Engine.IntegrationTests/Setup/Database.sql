@@ -42,12 +42,17 @@ CREATE TABLE dbo.Orders
     Notes        char(200)      NOT NULL
 );
 CREATE INDEX IX_Orders_CustomerCode ON dbo.Orders (CustomerCode);
+CREATE INDEX IX_Orders_Filtered ON dbo.Orders (CreatedAt DESC, CustomerId) INCLUDE (Amount) WHERE CustomerId = 1;
 CREATE INDEX IX_Orders_Unused ON dbo.Orders (CreatedAt, Notes);
 CREATE TABLE dbo.Events
 (
     EventId uniqueidentifier NOT NULL CONSTRAINT DF_Events_EventId DEFAULT NEWID() CONSTRAINT PK_Events PRIMARY KEY,
     Payload char(400)        NOT NULL CONSTRAINT DF_Events_Payload DEFAULT 'event'
 );
+-- Written to and never read (#284): its nonclustered index is unused, its clustered one is the table.
+CREATE TABLE dbo.AuditLog (LoggedAt datetime2 NOT NULL, Detail varchar(50) NOT NULL);
+CREATE CLUSTERED INDEX CX_AuditLog ON dbo.AuditLog (LoggedAt);
+CREATE INDEX IX_AuditLog_Detail ON dbo.AuditLog (Detail);
 CREATE TABLE dbo.Held  (Id int CONSTRAINT PK_Held  PRIMARY KEY, V int NOT NULL);
 CREATE TABLE dbo.LockA (Id int CONSTRAINT PK_LockA PRIMARY KEY, V int NOT NULL);
 CREATE TABLE dbo.LockB (Id int CONSTRAINT PK_LockB PRIMARY KEY, V int NOT NULL);
@@ -66,6 +71,7 @@ SELECT N % 500 + 1, 'C' + RIGHT('0000' + CAST(N % 500 + 1 AS varchar(10)), 5),
        N % 1000, DATEADD(MINUTE, -N, SYSDATETIME()), 'order ' + CAST(N AS varchar(10))
 FROM n;
 
+INSERT dbo.AuditLog VALUES (SYSDATETIME(), 'signed in');
 INSERT dbo.Held  VALUES (1, 0);
 INSERT dbo.LockA VALUES (1, 0);
 INSERT dbo.LockB VALUES (1, 0);
@@ -271,6 +277,7 @@ WITH n AS (SELECT TOP (1000) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS N FRO
 INSERT stats.Stale SELECT N, N FROM n;
 CREATE STATISTICS S_Stale_K ON stats.Stale (K) WITH FULLSCAN;
 CREATE STATISTICS S_Stale_Id ON stats.Stale (Id) WITH FULLSCAN;
+CREATE STATISTICS S_Stale_NoRecompute ON stats.Stale (K, Id) WITH FULLSCAN, NORECOMPUTE;
 GO
 UPDATE stats.Stale SET K = K + 1 WHERE Id <= 900;
 GO

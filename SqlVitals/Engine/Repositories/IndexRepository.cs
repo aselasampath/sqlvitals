@@ -1,4 +1,6 @@
 using System.Globalization;
+using SqlVitals.Engine.Errors;
+using SqlVitals.Engine.Indexes;
 using SqlVitals.Engine.Models;
 using SqlVitals.Engine.Scripting;
 
@@ -21,7 +23,7 @@ public class IndexRepository(SqlTarget target, ServerCapabilitiesCache? capabili
             (long)r.UniqueCompiles, (long)r.UserSeeks, (long)r.UserScans,
             (DateTime?)r.LastUserSeek, (DateTime?)r.LastUserScan,
             (double)r.AvgTotalUserCost, (double)r.AvgUserImpact, (double)r.ImpactScore,
-            (string)r.Severity, (string)r.CreateIndexStatement, (DateTime)r.CaptureTime));
+            string.Empty, (string)r.CreateIndexStatement, (DateTime)r.CaptureTime)).ToList();
 
         var unused = (await Q(conn, unusedSql, cancellationToken)).Select(r => new UnusedIndex(
             (string)r.DatabaseName, (string)r.SchemaName, (string)r.TableName,
@@ -31,7 +33,38 @@ public class IndexRepository(SqlTarget target, ServerCapabilitiesCache? capabili
             (DateTime?)r.LastUserSeek, (DateTime?)r.LastUserScan, (DateTime?)r.LastUserUpdate,
             (long)r.TotalReads, (long)r.TableRows, (DateTime)r.CaptureTime));
 
-        return (missing, unused);
+        // The severity and the comparison are the Engine's (#285), not the query's.
+        var existing = missing.Count == 0 ? [] : await ExistingIndexesAsync(cancellationToken);
+        return (MissingIndexAdvice.Assess(missing, existing), unused);
+    }
+
+    // The indexes of the tables with a suggestion; null when they can't be read (a lock, a permission):
+    // the suggestions are still worth showing, as not compared.
+    internal async Task<IReadOnlyList<ExistingIndex>?> ExistingIndexesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var conn = CreateConnection();
+            return (await Q(conn, SqlScripts.Get("Index/Existing"), cancellationToken))
+                // A table the login can't name has no name to match a suggestion's with.
+                .Where(r => r.SchemaName is string && r.TableName is string)
+                .GroupBy(r => ((string)r.SchemaName, (string)r.TableName, (int)r.IndexId))
+                .Select(g =>
+                {
+                    var first   = g.First();
+                    var columns = g.Where(r => r.ColumnName is string).Select(r => (Name: (string)r.ColumnName, Ordinal: (int)r.KeyOrdinal)).ToList();
+                    return new ExistingIndex(
+                        (string)first.SchemaName, (string)first.TableName, (string?)first.IndexName, (int)first.IndexType,
+                        (bool)first.IsUnique, (bool)first.BacksConstraint, (bool)first.IsFiltered, (bool)first.IsDisabled, (bool)first.IsHypothetical,
+                        columns.Where(c => c.Ordinal > 0).OrderBy(c => c.Ordinal).Select(c => c.Name).ToList(),
+                        columns.Where(c => c.Ordinal == 0).Select(c => c.Name).ToList());
+                })
+                .ToList();
+        }
+        catch (WaitStatsException)
+        {
+            return null;
+        }
     }
 
     // ── 15. Index usage patterns ──────────────────────────────────────
@@ -84,7 +117,12 @@ public class IndexRepository(SqlTarget target, ServerCapabilitiesCache? capabili
             (long?)r.RowsInTable, (long?)r.RowsSampled, (double?)r.SamplePct ?? 0,
             (long)r.ModificationsSinceLastUpdate,
             (bool)r.IsIncremental, (bool)r.AutoCreated, (bool)r.UserCreated,
-            (string)r.DatabaseName, (DateTime)r.CaptureTime));
+            (string)r.DatabaseName, (DateTime)r.CaptureTime)
+        {
+            CompatibilityLevel = (int?)r.CompatibilityLevel,
+            AutoUpdateOn       = (bool?)r.AutoUpdateOn,
+            NoRecompute        = (bool?)r.NoRecompute ?? false,
+        });
     }
 
     private static readonly string StaleStatisticsSqlTemplate = SqlScripts.Get("Index/StaleStatistics");
