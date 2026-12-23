@@ -101,13 +101,18 @@ public static partial class ConfigurationChecks
     /// <summary>
     /// The rows that break a constraint. A foreign key ignores a row with a NULL in any of its
     /// columns; a check constraint is broken only when its condition is false, not when it is unknown.
+    /// A rule the login can't see is said to be unread: a query that finds nothing would look like clean data.
     /// </summary>
     internal static string BreakingRows(ConstraintProblem c, string table)
     {
         if (!c.IsForeignKey)
-            return $"SELECT * FROM {table} WHERE NOT {ScriptText.OneLine(c.Definition ?? "(1 = 1)")};";
+            return c.Definition is { } rule
+                ? $"SELECT * FROM {table} WHERE NOT {ScriptText.OneLine(rule)};"
+                : "-- This login can't see the constraint's rule, so there is no query here for the rows that break it: look for them first.";
+        if (c.ReferencedTable is null || c.Columns.Count == 0 || c.Columns.Any(k => k.Referenced.Length == 0))
+            return "-- This login can't see the table this key points at, so there is no query here for the rows that break it: look for them first.";
 
-        var parent  = $"{UnusedIndexDropScript.QuoteName(c.ReferencedSchema ?? "")}.{UnusedIndexDropScript.QuoteName(c.ReferencedTable!)}";
+        var parent  = $"{UnusedIndexDropScript.QuoteName(c.ReferencedSchema ?? "")}.{UnusedIndexDropScript.QuoteName(c.ReferencedTable)}";
         var notNull = c.Columns.Select(k => $"c.{UnusedIndexDropScript.QuoteName(k.Column)} IS NOT NULL");
         var match   = c.Columns.Select(k => $"p.{UnusedIndexDropScript.QuoteName(k.Referenced)} = c.{UnusedIndexDropScript.QuoteName(k.Column)}");
         return $"SELECT c.* FROM {table} AS c WHERE {string.Join(" AND ", notNull)}\n" +

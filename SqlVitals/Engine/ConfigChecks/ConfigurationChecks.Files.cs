@@ -154,6 +154,10 @@ public static partial class ConfigurationChecks
         };
         if (log.InAvailabilityGroup)
             lines.Add("-- The database is in an availability group: run it on the primary replica.");
+        // Several log files: the script is for the first, by its own size, not the whole log's.
+        var sizeMb = log.LogFiles > 1 ? log.LogFileMb : log.SizeMb;
+        if (log.LogFiles > 1)
+            lines.Add($"-- This log has {log.LogFiles} files, and this is for the first: do steps 2 and 3 for each. One is enough, so consider removing the others.");
         lines.Add(ScriptText.Comment($"USE {name};"));
         lines.Add("-- 1. Free the log's space, so it can shrink.");
         lines.Add(log.RecoveryModel.Equals("SIMPLE", StringComparison.OrdinalIgnoreCase)
@@ -162,8 +166,8 @@ public static partial class ConfigurationChecks
               "\n-- Keep this backup with the others: it is part of the log chain.");
         lines.Add("-- 2. Shrink it. If it stays large, the end of the log is still in use: repeat 1 and 2.");
         lines.Add(ScriptText.Comment($"DBCC SHRINKFILE (N'{Escape(file)}', 1);"));
-        lines.Add(ScriptText.Comment($"3. Grow it back to its {FormatGb((long)Math.Ceiling(log.SizeMb))} in fixed steps."));
-        lines.AddRange(LogSteps(log.SizeMb).Select(size => ScriptText.Comment(
+        lines.Add(ScriptText.Comment($"3. Grow it back to its {FormatGb((long)Math.Ceiling(sizeMb))} in fixed steps."));
+        lines.AddRange(LogSteps(sizeMb).Select(size => ScriptText.Comment(
             $"ALTER DATABASE {name} MODIFY FILE (NAME = N'{Escape(file)}', SIZE = {size.ToString(CultureInfo.InvariantCulture)}MB);")));
         return string.Join("\n", lines);
     }

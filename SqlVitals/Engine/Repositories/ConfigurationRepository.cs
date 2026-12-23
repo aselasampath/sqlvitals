@@ -101,7 +101,7 @@ public class ConfigurationRepository(SqlTarget target, ServerCapabilitiesCache? 
         var (tempDb, tempDbFailed) = await ReadTempDbAsync(conn, cancellationToken: cancellationToken);
 
         // Both are in SQL Server 2016 SP2 and later; Managed Instance reports 12.0 whatever it runs, and has them.
-        var hasSp2 = edition == ServerConfiguration.ManagedInstanceEdition || !Version.TryParse(version, out var build) || build >= Sql2016Sp2;
+        var hasSp2 = HasSql2016Sp2(edition, version);
         var (integrity, integrityFailed) = hasSp2
             ? await PartAsync(async () => (IReadOnlyList<DatabaseIntegrity>)(await Q(conn, CheckDbSql, cancellationToken)).Select(r => new DatabaseIntegrity(
                   (string)r.Name, (DateTime?)r.LastGood, r.AgeDays is null ? 0 : Convert.ToInt32(r.AgeDays),
@@ -185,7 +185,9 @@ public class ConfigurationRepository(SqlTarget target, ServerCapabilitiesCache? 
                 Convert.ToInt32(r.InAvailabilityGroup) == 1,
                 // Coming online, or a GRANT, moves the validator on; any other failure may just pass.
                 MayReadNextTime: fragments is null && r.NotOnline is null
-                                 && !(error is { } denied && SqlFailure.Classify(denied, message).IsPermission));
+                                 && !(error is { } denied && SqlFailure.Classify(denied, message).IsPermission),
+                LogFileMb: r.LogFileMb is null ? 0 : Convert.ToInt64(r.LogFileMb),
+                LogFiles:  r.LogFiles is null ? 1 : Convert.ToInt32(r.LogFiles));
         }).ToList();
 
     private async Task<ConstraintState> ReadConstraintsAsync(IDbConnection conn, CancellationToken cancellationToken)
@@ -224,7 +226,7 @@ public class ConfigurationRepository(SqlTarget target, ServerCapabilitiesCache? 
             var first = g.First();
             return new ConstraintProblem(
                 (string)first.Name, (string?)first.SchemaName ?? "", (string?)first.TableName ?? "", Convert.ToInt32(first.IsDisabled) == 1,
-                (string?)first.ReferencedSchema, (string?)first.ReferencedTable,
+                Convert.ToInt32(first.IsForeignKey) == 1, (string?)first.ReferencedSchema, (string?)first.ReferencedTable,
                 g.Where(r => r.ColumnName is not null).Select(r => ((string)r.ColumnName, (string?)r.ReferencedColumn ?? "")).ToList(),
                 (string?)first.Definition);
         })
@@ -250,7 +252,8 @@ public class ConfigurationRepository(SqlTarget target, ServerCapabilitiesCache? 
     {
         var local = LocalState(limits ?? ConfigCheckLimits.Default, SqlServerBuilds.Known, DateOnly.FromDateTime(DateTime.Today));
         using var conn = CreateConnection();
-        var isAzure = (await CapabilitiesAsync(cancellationToken)).EngineEdition == ServerConfiguration.AzureSqlDatabaseEdition;
+        var capabilities = await CapabilitiesAsync(cancellationToken);
+        var isAzure = capabilities.EngineEdition == ServerConfiguration.AzureSqlDatabaseEdition;
         var row = await QFirst(conn, isAzure ? CacheStateAzureSql : CacheStateSql, cancellationToken)
                   ?? throw new InvalidOperationException("The server didn't say what its configuration is.");
         var state = (IDictionary<string, object?>)row;
@@ -269,13 +272,22 @@ public class ConfigurationRepository(SqlTarget target, ServerCapabilitiesCache? 
                        ?? throw new InvalidOperationException("The server didn't say what its processors are.");
         // The logs' fragments themselves (#295), as cheap to read as anything that would stand for them: a log's size
         // is the same after the fix, which shrinks it and grows it back, and no counter moves for a file resized by hand.
-        local += "|" + LogState((await Q(conn, LogFragmentsSql, cancellationToken)).Cast<IDictionary<string, object?>>());
+        // Without sys.dm_db_log_stats the checks don't read them either.
+        if (HasSql2016Sp2(capabilities.EngineEdition, (string?)row.ProductVersion))
+            local += "|" + LogState((await Q(conn, LogFragmentsSql, cancellationToken)).Cast<IDictionary<string, object?>>());
         return $"{Validator(state, (IDictionary<string, object?>)hardware)}||{local}";
     }
 
+    /// <summary>
+    /// Whether the server has LastGoodCheckDbTime and sys.dm_db_log_stats: SQL Server 2016 SP2 and later, and
+    /// Managed Instance, which reports 12.0 whatever it runs. A version that can't be told apart is tried.
+    /// </summary>
+    internal static bool HasSql2016Sp2(int edition, string? version) =>
+        edition == ServerConfiguration.ManagedInstanceEdition || !Version.TryParse(version, out var build) || build >= Sql2016Sp2;
+
     /// <summary>Each database's log fragments, or why they couldn't be read, in one order whatever the server's.</summary>
     internal static string LogState(IEnumerable<IDictionary<string, object?>> rows) =>
-        string.Join(';', rows.Select(r => Join(r, ["Name", "Fragments", "ErrorNumber", "NotOnline"])).Order(StringComparer.Ordinal));
+        string.Join(';', rows.Select(r => $"{r["Name"]}={Format(r["Fragments"] ?? r["NotOnline"] ?? r["ErrorNumber"] ?? "?")}").Order(StringComparer.Ordinal));
 
     // The cache-state row's columns, in the order the validator joins them: both files answer all of them.
     internal static readonly string[] CacheStateColumns =

@@ -47,20 +47,20 @@ public sealed record DatabaseFileGrowth(string Database, string? FileName, bool 
 /// <param name="Fragments">Null when it couldn't be read: <paramref name="Problem"/> says why.</param>
 /// <param name="MayReadNextTime">It failed for a reason that may pass, so the list isn't cached (#261).</param>
 /// <param name="LogFile">The first log file's logical name, for the script; null when the login can't see it.</param>
+/// <param name="LogFileMb">That file's own size, when the database has several.</param>
 public sealed record LogFragmentation(string Database, long? Fragments, double SizeMb, string RecoveryModel, string? LogFile,
-                                      string? Problem = null, bool InAvailabilityGroup = false, bool MayReadNextTime = false);
+                                      string? Problem = null, bool InAvailabilityGroup = false, bool MayReadNextTime = false,
+                                      long LogFileMb = 0, int LogFiles = 1);
 
 /// <summary>A constraint that is disabled or not trusted (#293), with what its script needs.</summary>
-/// <param name="ReferencedTable">The table a foreign key points at; null for a check constraint.</param>
+/// <param name="IsForeignKey">A foreign key, whether or not the login can see the table it points at.</param>
+/// <param name="ReferencedTable">The table a foreign key points at; null for a check constraint, or when the login can't see it.</param>
 /// <param name="Columns">A foreign key's columns, each with the one it points at.</param>
-/// <param name="Definition">A check constraint's condition, as SQL Server keeps it: "([Qty]>(0))".</param>
+/// <param name="Definition">A check constraint's condition, as SQL Server keeps it: "([Qty]>(0))"; null when the login can't see it.</param>
 public sealed record ConstraintProblem(
-    string Name, string SchemaName, string TableName, bool IsDisabled,
+    string Name, string SchemaName, string TableName, bool IsDisabled, bool IsForeignKey,
     string? ReferencedSchema, string? ReferencedTable,
-    IReadOnlyList<(string Column, string Referenced)> Columns, string? Definition)
-{
-    public bool IsForeignKey => ReferencedTable is not null;
-}
+    IReadOnlyList<(string Column, string Referenced)> Columns, string? Definition);
 
 /// <summary>The connected database's foreign keys and check constraints (#293).</summary>
 /// <param name="NotForReplication">Enabled and not trusted only because they are marked NOT FOR REPLICATION.</param>

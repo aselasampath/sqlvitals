@@ -75,6 +75,13 @@ public sealed class DatabaseChecksTests(SqlServerFixture server) : IAsyncLifetim
 
             Assert.DoesNotContain(await ChecksAsync(ConfigCheckKind.DamagedPages), c => c.IsWarning);
             Assert.NotEqual(validator, await _repo.GetConfigurationValidatorAsync());
+
+            // Renaming the database moves its create_date on, and mustn't hide the damage. A clean CHECKDB since clears it.
+            await server.RunAsync($"UPDATE msdb.dbo.suspect_pages SET event_type = 2 WHERE database_id = DB_ID(N'{Db}');");
+            await server.RunAsync($"ALTER DATABASE [{Db}] MODIFY NAME = [{Db}2]; ALTER DATABASE [{Db}2] MODIFY NAME = [{Db}];");
+            Assert.Contains(await ChecksAsync(ConfigCheckKind.DamagedPages), c => c.IsWarning && c.Scope == Db);
+            await server.RunAsync($"WAITFOR DELAY '00:00:01'; DBCC CHECKDB (N'{Db}') WITH NO_INFOMSGS;");
+            Assert.DoesNotContain(await ChecksAsync(ConfigCheckKind.DamagedPages), c => c.IsWarning);
         }
         finally
         {
@@ -100,6 +107,18 @@ public sealed class DatabaseChecksTests(SqlServerFixture server) : IAsyncLifetim
         Assert.NotEqual(validator, await _repo.GetConfigurationValidatorAsync());
         Assert.Contains("mb=1100", await server.DescribeAsync($"SELECT size / 128 AS mb FROM sys.master_files WHERE database_id = DB_ID(N'{Db}') AND type = 0"),
                         StringComparison.Ordinal);
+    }
+
+    // The same change to two files: a checksum of checksums would cancel out, and keep both warnings in the cache.
+    [SqlServerFact]
+    public async Task TheSameGrowthSetOnTwoFiles_MovesTheValidatorOn()
+    {
+        await server.RunAsync($"ALTER DATABASE [{Db}] MODIFY FILE (NAME = N'{Db}', FILEGROWTH = 10%); ALTER DATABASE [{Db}] MODIFY FILE (NAME = N'{Db}_log', FILEGROWTH = 10%);");
+        var validator = await _repo.GetConfigurationValidatorAsync();
+
+        await server.RunAsync($"ALTER DATABASE [{Db}] MODIFY FILE (NAME = N'{Db}', FILEGROWTH = 64MB); ALTER DATABASE [{Db}] MODIFY FILE (NAME = N'{Db}_log', FILEGROWTH = 64MB);");
+
+        Assert.NotEqual(validator, await _repo.GetConfigurationValidatorAsync());
     }
 
     [SqlServerFact]
@@ -223,9 +242,11 @@ public sealed class DatabaseChecksTests(SqlServerFixture server) : IAsyncLifetim
                          (ConfigCheckKind.Autogrowth, "VIEW ANY DEFINITION"), (ConfigCheckKind.Constraints, "VIEW DEFINITION"),
                      })
             {
-                var check = Assert.Single(list.Checks, c => c.Kind == kind);
-                Assert.True(check.Status == ConfigCheckStatus.NotChecked, $"{kind}: {check.Status} {check.Current}");
-                Assert.Contains(names, check.Explanation, StringComparison.Ordinal);
+                var found = list.Checks.Where(c => c.Kind == kind).ToList();
+                var said  = string.Join("; ", found.Select(c => $"{c.Scope}: {c.Status} {c.Current} {c.Explanation}"));
+                Assert.True(found.Exists(c => c.Status == ConfigCheckStatus.NotChecked && c.Explanation.Contains(names, StringComparison.Ordinal)), $"{kind}: {said}");
+                // How a database's files grow, it can see for some of them.
+                Assert.True(kind == ConfigCheckKind.Autogrowth || found.Count == 1, $"{kind}: {said}");
             }
             // A missing permission isn't a passing failure: the list may be kept, and a GRANT moves the validator on.
             Assert.False(list.PartlyFailed);

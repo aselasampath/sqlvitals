@@ -35,7 +35,7 @@ public static partial class ConfigurationChecks
             " Check your backups first: find the newest one that restores clean, on another server, and keep every backup until this is " +
             "settled. Then run DBCC CHECKDB to see how far the damage goes, restore the pages or the database, and have the storage " +
             "checked, as damage usually comes from there. Don't start with REPAIR_ALLOW_DATA_LOSS: it repairs by deleting what it " +
-            "can't read. A page stops counting once it is restored, repaired or deallocated.";
+            "can't read. A page stops counting once it is restored, repaired or deallocated, or a DBCC CHECKDB since finds the database clean.";
         return damaged.GroupBy(p => p.Database).Select(db =>
         {
             var pages = db.ToList();

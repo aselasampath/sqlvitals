@@ -334,9 +334,9 @@ public sealed class DatabaseChecksTests
 
     // ── Constraints (#293) ────────────────────────────────────────────────────
 
-    private static readonly ConstraintProblem Key = new("FK_Lines_Orders", "dbo", "Lines", false, "dbo", "Orders",
+    private static readonly ConstraintProblem Key = new("FK_Lines_Orders", "dbo", "Lines", false, true, "dbo", "Orders",
                                                         [("OrderId", "Id"), ("Region", "Region")], null);
-    private static readonly ConstraintProblem Rule = new("CK_Qty", "dbo", "Lines", true, null, null, [], "([Qty]>(0))");
+    private static readonly ConstraintProblem Rule = new("CK_Qty", "dbo", "Lines", true, false, null, null, [], "([Qty]>(0))");
 
     private static ConstraintState State(int untrustedKeys = 0, int disabledChecks = 0, int replication = 0, bool seesAll = true,
                                          params ConstraintProblem[] problems) =>
@@ -385,7 +385,7 @@ public sealed class DatabaseChecksTests
     [Fact]
     public void NamesInTheConstraintScript_AreQuoted_AndCantEndAComment()
     {
-        var odd = new ConstraintProblem("FK]\nDROP TABLE t", "my schema", "T]able", false, "s", "P", [("a]b", "c d")], null);
+        var odd = new ConstraintProblem("FK]\nDROP TABLE t", "my schema", "T]able", false, true, "s", "P", [("a]b", "c d")], null);
         var script = Constraints(State(untrustedKeys: 1, problems: odd)).FixScript!;
 
         Parses(script);
@@ -394,6 +394,45 @@ public sealed class DatabaseChecksTests
         Assert.Equal(["UseStatement", "SelectStatement", "AlterTableConstraintModificationStatement"],
                      parsed.Batches.SelectMany(b => b.Statements).Select(s => s.GetType().Name));
     }
+
+    // A query that finds nothing would read as clean data: with the rule or the other table hidden, there is none.
+    [Fact]
+    public void ARuleTheLoginCantSee_IsSaidToBeUnread_NotFakedWithAnEmptyQuery()
+    {
+        var script = Constraints(State(untrustedKeys: 2, problems:
+        [
+            Key with { ReferencedSchema = null, ReferencedTable = null, Columns = [("OrderId", "")] },
+            Rule with { IsDisabled = false, Definition = null },
+        ])).FixScript!;
+
+        Parses(script);
+        Assert.DoesNotContain("SELECT *", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("SELECT c.*", script, StringComparison.Ordinal);
+        Assert.Contains("can't see the table this key points at", script, StringComparison.Ordinal);
+        Assert.Contains("can't see the constraint's rule", script, StringComparison.Ordinal);
+        Assert.Contains("CHECK CONSTRAINT [FK_Lines_Orders];", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALogOfTwoFiles_IsGrownBackToItsFirstFilesSize_NotTheWholeLogs()
+    {
+        var script = ConfigurationChecks.LogScript(Log("Sales", 5000, mb: 40_000) with { LogFile = "Sales_log", LogFiles = 2, LogFileMb = 10_000 });
+
+        Parses(script);
+        Assert.Contains("This log has 2 files", script, StringComparison.Ordinal);
+        Assert.Contains("SIZE = 10000MB", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("40000MB", script, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(3, "12.0.6449.1", false)]
+    [InlineData(3, "13.0.4001.0", false)]   // 2016 SP1
+    [InlineData(3, "13.0.5026.0", true)]
+    [InlineData(3, "16.0.1000.6", true)]
+    [InlineData(8, "12.0.2000.8", true)]    // Managed Instance
+    [InlineData(3, null, true)]
+    public void TheLogsAndLastCheck_AreReadFromSql2016Sp2(int edition, string? version, bool has) =>
+        Assert.Equal(has, SqlVitals.Engine.Repositories.ConfigurationRepository.HasSql2016Sp2(edition, version));
 
     [Fact]
     public void NotForReplication_IsExplained_NotWarnedAbout()

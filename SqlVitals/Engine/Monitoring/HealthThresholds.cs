@@ -264,7 +264,7 @@ public sealed record HealthThresholds(
             LowerIsWorse: false, WholeNumber: true, Min: 1, Max: 10_000, new(1, null)),
         new(HealthIndicator.DamagedPages, "Damaged pages", "",
             "Pages SQL Server has met damaged and msdb still marks so (dbo.suspect_pages), read every few minutes. " +
-            "A page restored, repaired or deallocated since doesn't count.",
+            "A page restored, repaired or deallocated since, or before a clean DBCC CHECKDB, doesn't count.",
             LowerIsWorse: false, WholeNumber: true, Min: 1, Max: 1_000, new(null, 1)),
     ];
 

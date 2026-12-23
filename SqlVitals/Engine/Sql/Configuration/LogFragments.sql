@@ -33,9 +33,11 @@ SELECT d.name                                            AS Name,
        CASE WHEN d.state <> 0 THEN d.state_desc END      AS NotOnline,
        ISNULL(d.recovery_model_desc, N'')                AS RecoveryModel,
        f.name                                            AS LogFile,
+       f.size_mb                                         AS LogFileMb,
+       f.files                                           AS LogFiles,
        CASE WHEN d.replica_id IS NULL THEN 0 ELSE 1 END  AS InAvailabilityGroup
 FROM sys.databases d
 LEFT JOIN @logs l ON l.database_id = d.database_id
-OUTER APPLY (SELECT TOP (1) m.name FROM sys.master_files m
+OUTER APPLY (SELECT TOP (1) m.name, CAST(m.size AS BIGINT) / 128 AS size_mb, COUNT(*) OVER () AS files FROM sys.master_files m
              WHERE m.database_id = d.database_id AND m.type = 1 ORDER BY m.file_id) f
 WHERE d.database_id <> 2 AND d.source_database_id IS NULL
