@@ -86,7 +86,7 @@ public sealed class SpTraceViewModelTests
         Assert.Empty(calls);
         Assert.True(model.ToggleTraceCommand.CanExecute(null));
         Assert.Equal("Not capturing", model.Verdict!.Headline);
-        Assert.Equal("● Start Trace", model.TraceButtonText);
+        Assert.Equal("● Start", model.TraceButtonText);
         Assert.Equal("No calls captured yet.", model.NoCalls);
         Assert.False(model.IsPolling);
         Assert.Equal("Read Load", shell.Reports[^1]);
@@ -106,7 +106,7 @@ public sealed class SpTraceViewModelTests
 
         Assert.Equal(["start 25 ms"], calls);
         Assert.True(model.IsTracing);
-        Assert.Equal("■ Stop Trace", model.TraceButtonText);
+        Assert.Equal("■ Stop", model.TraceButtonText);
         Assert.True(model.IsPolling);
         Assert.Equal(TimeSpan.FromSeconds(2), model.PollInterval);
         Assert.Equal("Context", shell.Reports[^1]);
@@ -199,7 +199,7 @@ public sealed class SpTraceViewModelTests
 
         await model.ToggleTraceCommand.ExecuteAsync(null);
 
-        Assert.Equal(["Warn: SP Trace: Could not start the trace: Login failed."], _dialogs.Shown);
+        Assert.Equal(["Warn: Profiler: Could not start the trace: Login failed."], _dialogs.Shown);
         Assert.Equal(["stop"], calls);
         Assert.False(model.IsTracing);
         Assert.False(model.IsPolling);
@@ -215,7 +215,7 @@ public sealed class SpTraceViewModelTests
 
         await model.ToggleTraceCommand.ExecuteAsync(null);
 
-        Assert.Equal(["Warn: SP Trace: The trace stopped, but the event session may not have been dropped: Timeout expired."], _dialogs.Shown);
+        Assert.Equal(["Warn: Profiler: The trace stopped, but the event session may not have been dropped: Timeout expired."], _dialogs.Shown);
         Assert.False(model.IsPolling);
     }
 
@@ -231,7 +231,7 @@ public sealed class SpTraceViewModelTests
 
         Assert.True(model.IsTracing);
         Assert.False(model.ToggleTraceCommand.CanExecute(null));
-        await model.ActCommand.ExecuteAsync(new VerdictAction(SpTraceVerdict.Stop, "Stop Trace"));   // the verdict waits too
+        await model.ActCommand.ExecuteAsync(new VerdictAction(SpTraceVerdict.Stop, "Stop"));   // the verdict waits too
         starting.SetResult(Running);
         await start;
         Assert.True(model.ToggleTraceCommand.CanExecute(null));
@@ -794,7 +794,7 @@ public sealed class SpTraceViewModelTests
         Assert.All(said, text => Assert.DoesNotContain(sentinel, text ?? "", StringComparison.OrdinalIgnoreCase));
         lock (logs.Lines)
         {
-            Assert.Contains(logs.Lines, l => l.Contains("SP Trace", StringComparison.Ordinal));
+            Assert.Contains(logs.Lines, l => l.Contains("Profiler", StringComparison.Ordinal));
             Assert.All(logs.Lines, l => Assert.DoesNotContain(sentinel, l, StringComparison.OrdinalIgnoreCase));
         }
     }
@@ -814,7 +814,7 @@ public sealed class SpTraceViewModelTests
                                                                    || code.Contains("PollTraceEventsAsync", StringComparison.Ordinal)))
             .Select(f => System.IO.Path.GetFileName(f)).Order(StringComparer.Ordinal);
         Assert.Equal(["ISpTraceRepository.cs", "LifetimeRepository.cs", "QueriesVerdicts.cs", "RowDetails.cs", "SpTrace.cs", "SpTraceCall.cs", "SpTraceCallList.cs", "SpTraceRepository.cs",
-                      "SpTraceViewModel.cs", "SpTraceXmlParser.cs", "TraceCalls.cs", "WaitStatsRepository.cs"], knows);
+                      "SpTraceViewModel.cs", "SpTraceXmlParser.cs", "TraceCalls.cs", "TraceSessionSql.cs", "WaitStatsRepository.cs"], knows);
     }
 
     // ── What the review of #308 found ────────────────────────────────────
@@ -889,5 +889,62 @@ public sealed class SpTraceViewModelTests
         list.Add([Ran(SpTraceEvent.Rpc, "dbo.Outer", 0, 5000, 2000, request)]);
 
         Assert.Equal(50001, Assert.Single(list.Rows).Event.ErrorNumber);
+    }
+
+    // ── What to capture (#308) ───────────────────────────────────────────
+
+    [Fact]
+    public async Task WhatIsTicked_IsWhatStartAsksFor_AndIsLockedWhileItRuns()
+    {
+        var asked = new List<SpTraceOptions>();
+        var repo = Repo();
+        repo.StartTraceAsync = options => { asked.Add(options); return Task.FromResult(Running); };
+        var (model, _) = Connected(repo);
+        await model.OnNavigatedToAsync();
+        Assert.True(model is { CaptureProcedures: true, CaptureQueries: false, CaptureStatements: false, CaptureThisDatabase: true, OffersAllDatabases: true, CanChangeCapture: true });
+
+        (model.CaptureProcedures, model.CaptureQueries, model.CaptureStatements, model.CaptureThisDatabase) = (false, true, true, false);
+        Assert.Contains("T-SQL and statements inside procedures, in every database", model.Verdict!.Why, StringComparison.Ordinal);
+        await model.ToggleTraceCommand.ExecuteAsync(null);
+
+        Assert.True(Assert.Single(asked) is { Procedures: false, Queries: true, Statements: true, CurrentDatabaseOnly: false });
+        Assert.False(model.CanChangeCapture);
+        Assert.StartsWith("T-SQL and statements inside procedures, in every database.", model.Verdict!.Why, StringComparison.Ordinal);
+        Tick(2);
+        Assert.Empty(model.Calls);   // procedure calls: not ticked, whatever the server sent
+
+        await model.ToggleTraceCommand.ExecuteAsync(null);
+        Assert.True(model.CanChangeCapture);
+    }
+
+    [Fact]
+    public async Task WithNothingTicked_StartCantBePressed()
+    {
+        var (model, _) = Connected(Repo());
+        await model.OnNavigatedToAsync();
+
+        model.CaptureProcedures = false;
+        Assert.False(model.ToggleTraceCommand.CanExecute(null));
+        Assert.Empty(model.Verdict!.Actions);
+
+        model.CaptureStatements = true;
+        Assert.True(model.ToggleTraceCommand.CanExecute(null));
+    }
+
+    // Azure SQL Database's sessions belong to one database; a plan is looked up in the connection's.
+    [Fact]
+    public async Task AllDatabases_IsNotOfferedOnAzureSqlDatabase_AndAPlanOnlyInTheConnectionsDatabase()
+    {
+        var repo = Repo();
+        repo.CheckTracePermissionsAsync = () => Task.FromResult(TracePermissionReport.Granted with { AllDatabases = false, Database = "SalesDb" });
+        var (model, _) = Connected(repo);
+        model.CaptureAllDatabases = true;
+
+        await model.OnNavigatedToAsync();
+
+        Assert.False(model.OffersAllDatabases);
+        Assert.True(model.CaptureThisDatabase);
+        Assert.True(model.HasPlan(Call(1, "dbo.usp_A", 1, 61, "x", "salesdb")));
+        Assert.False(model.HasPlan(Call(1, "dbo.usp_A", 1, 61, "x", "BillingDb")));
     }
 }

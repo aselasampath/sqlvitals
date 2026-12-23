@@ -57,13 +57,13 @@ public partial class SqlParseTests
         ["TARGETS"]            = ["sys.dm_xe_session_targets", "sys.dm_xe_database_session_targets"],
         ["ACTIONS"]            = ["sqlserver.session_id, sqlserver.database_name, sqlserver.username, " +
                                   "sqlserver.client_app_name, sqlserver.client_hostname"],
-        ["RPC_PREDICATE"]      = ["duration >= 100000", "duration >= 100000 AND sqlserver.database_id = 5"],
+        ["RPC_PREDICATE"]      = ["duration >= 100000", "duration >= 100000 AND sqlserver.database_id = 5 AND (object_name <> N'sp_executesql' OR sqlserver.like_i_sql_unicode_string(statement, N'%sp_executesql%EXEC%'))"],
         ["MODULE_PREDICATE"]   = ["duration >= 100000 AND sqlserver.like_i_sql_ansi_string(object_type, 'P%')", "duration >= 100000 AND sqlserver.database_id = 5"],
         ["BATCH_PREDICATE"]    = ["duration >= 100000 AND sqlserver.like_i_sql_unicode_string(batch_text, N'%EXEC%')", "duration >= 100000 AND sqlserver.database_id = 5"],
         ["ERROR_PREDICATE"]    = ["severity > 10", "severity > 10 AND sqlserver.database_id = 5"],
+        ["STATEMENT_PREDICATE"] = ["duration >= 100000 AND object_type = 8272", "duration >= 100000"],
         ["MAX_MEMORY_KB"]      = ["4096"],
         ["MAX_EVENTS"]         = ["1000"],
-        ["DB_FILTER"]          = ["", "WHERE ps.database_id = DB_ID()"],
         // SecurityAudit: the database the orphaned users are read in
         ["DATABASE"]           = [UnusedIndexDropScript.QuoteName("we]ird")],
     };

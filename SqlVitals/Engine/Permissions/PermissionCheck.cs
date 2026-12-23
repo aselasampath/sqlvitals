@@ -128,7 +128,7 @@ public static class PermissionCheck
     public static readonly IReadOnlyList<string> ServerStatePages =
     [
         "Overview", "Live charts", "Processes", "Deadlocks", "App Connections", "Waits",
-        "Resource Queries", "Plan Cache Health", "SP Trace", "Memory", "TempDB",
+        "Resource Queries", "Plan Cache Health", "Profiler", "Memory", "TempDB",
         "File I/O", "DB Storage", "Perfmon", "Config Checks",
     ];
 

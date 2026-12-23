@@ -362,4 +362,80 @@ public class TraceCallsTests
 
         Assert.Equal(["7", "9"], rows.Take(2).Select(r => r.Event.ParametersText));
     }
+
+    // ── What was ticked: T-SQL and statements (#308) ─────────────────────
+
+    private static readonly SpTraceOptions Everything = new(Queries: true, Statements: true);
+
+    private static SpTraceEvent Statement(string procedure, string sql, double startMs, double durationMs, int seq, long reads = 5) =>
+        Call(procedure, startMs, durationMs, seq, SpTraceEvent.StatementCompleted) with { Statement = sql, LogicalReads = reads, CpuTimeMs = 1 };
+
+    [Fact]
+    public void AStatement_IsARow_OfTheProcedureItIsIn()
+    {
+        var rows = TraceCalls.Resolve([Statement("A", "SELECT  *\n FROM dbo.T WHERE Id = @Id", 1, 3, 1), Module("A", 0.2, 10, 2), Rpc("dbo.A", 0, 10.4, 3)], Everything);
+
+        Assert.Equal(["(statement)", "dbo.A"], rows.Select(r => r.Event.ProcedureText));
+        Assert.Equal(("SELECT * FROM dbo.T WHERE Id = @Id", 5L), (rows[0].Event.ParametersText, rows[0].Event.LogicalReads));
+        Assert.Equal(new CallNesting("dbo.A", 2), rows[0].Nesting);
+    }
+
+    // The EXEC in A that ran B ends just after B: one call, with what the EXEC cost.
+    [Fact]
+    public void TheExecOfANestedCall_IsThatCall_AndHasItsCost()
+    {
+        SpTraceEvent[] inner = [Statement("B", "SELECT 1", 3, 1, 1), Module("B", 2, 5, 2, "EXEC dbo.B @Id"), Statement("A", "EXEC dbo.B @Id", 1.9, 5.3, 3, reads: 77)];
+
+        var early = TraceCalls.Resolve(inner, Everything);   // A hasn't ended
+        Assert.Equal([new CallNesting("dbo.B", 3), new CallNesting("A", 2)], early.Select(r => r.Nesting));
+
+        var rows = TraceCalls.Resolve([.. inner, Module("A", 0.2, 10, 4), Rpc("dbo.A", 0, 10.4, 5)], Everything);
+        Assert.Equal(["(statement)", "dbo.B", "dbo.A"], rows.Select(r => r.Event.ProcedureText));
+        Assert.Equal((77L, 1L, 2), (rows[1].Event.LogicalReads, rows[1].Event.CpuTimeMs, rows[1].Sources.Count));
+        Assert.Equal([new CallNesting("dbo.B", 3), new CallNesting("dbo.A", 2), new CallNesting(CallNesting.Client, 1)], rows.Select(r => r.Nesting));
+    }
+
+    [Fact]
+    public void StatementsOfAProcedureNotCaptured_StillSayWhichItIs()
+    {
+        var alone = Assert.Single(TraceCalls.Resolve([Statement("A", "SELECT 1", 1, 3, 1)], new(Procedures: false, Statements: true)));
+        Assert.Equal(new CallNesting("A", 2), alone.Nesting);
+
+        var under = TraceCalls.Resolve([Statement("A", "SELECT 1", 1, 3, 1), Batch("SELECT * FROM dbo.T; EXEC dbo.A", 0, 9, 2)], new(Procedures: false, Queries: true, Statements: true));
+        Assert.Equal([new CallNesting("A", 3), new CallNesting(CallNesting.Client, 1)], under.Select(r => r.Nesting));
+    }
+
+    [Fact]
+    public void AnError_IsNotGivenToAStatement_ButToItsProcedure()
+    {
+        var rows = TraceCalls.Resolve([Error(50000, 2, 1), Statement("A", "RAISERROR('boom', 16, 1)", 1, 1, 2), Rpc("A", 0, 5, 3) with { Result = "OK" }], Everything);
+
+        Assert.Equal([null, "Error"], rows.Select(r => r.Event.Result));
+    }
+
+    // Each kind's rows, only when it is ticked, whatever the server sent.
+    [Theory]
+    [InlineData(true, false, false, "dbo.A,dbo.X,dbo.Y,(T-SQL) calls")]
+    [InlineData(false, true, false, "(T-SQL) SELECT,(T-SQL) query,(T-SQL) calls")]
+    [InlineData(false, false, true, "(statement)")]
+    [InlineData(true, true, true, "(statement),dbo.A,dbo.X,(T-SQL) SELECT,(T-SQL) query,dbo.Y,(T-SQL) calls")]
+    public void OnlyTheKindsTicked_AreRows(bool procedures, bool queries, bool statements, string expected)
+    {
+        static string R(int n) => $"0000000{n}-1B2C-4D3E-8F90-0A1B2C3D4E5F";
+        static SpTraceEvent In(int n, SpTraceEvent e) => e with { ActivityId = e.ActivityId!.Replace(Request, R(n), StringComparison.Ordinal) };
+        SpTraceEvent[] events =
+        [
+            In(1, Statement("A", "SELECT 1", 1, 1, 1)), In(1, Rpc("dbo.A", 0, 5, 2)),
+            In(2, Batch("EXEC dbo.X 1", 0, 5, 1)),
+            In(3, Batch("SELECT 1 -- SELECT", 0, 5, 1)),
+            In(4, Rpc("sp_executesql", 0, 5, 1) with { Statement = "exec sp_executesql N'SELECT @p0 -- query',N'@p0 int',@p0=1" }),
+            In(5, Module("Y", 1, 2, 1, "EXEC dbo.Y")), In(5, Batch("SELECT * FROM dbo.T; EXEC dbo.Y -- calls", 0, 5, 2)),
+        ];
+
+        var rows = TraceCalls.Resolve(events, new(Procedures: procedures, Queries: queries, Statements: statements));
+
+        static string Of(SpTraceEvent e) => !e.IsQuery ? e.ProcedureText!
+            : $"{e.ProcedureText} {(e.Statement!.Contains("calls", StringComparison.Ordinal) ? "calls" : e.Statement.Contains("query", StringComparison.Ordinal) ? "query" : "SELECT")}";
+        Assert.Equal(expected, string.Join(",", rows.Select(r => Of(r.Event))));
+    }
 }

@@ -2,7 +2,7 @@
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:controls="clr-namespace:SqlVitals.Desktop.Controls"
-      Background="{StaticResource BgDeep}" Title="SP Trace">
+      Background="{StaticResource BgDeep}" Title="Profiler">
 
     <Page.Resources>
         <!-- One line, cut with an ellipsis; the whole of it in the tooltip and the drawer (#308). -->
@@ -43,6 +43,22 @@
             <Setter Property="Margin"              Value="10,0,5,0"/>
         </Style>
 
+        <Style x:Key="CaptureCheck" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+            <Setter Property="Foreground"        Value="{StaticResource TextPrimary}"/>
+            <Setter Property="FontFamily"        Value="Segoe UI"/>
+            <Setter Property="FontSize"          Value="11"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin"            Value="0,0,14,0"/>
+        </Style>
+
+        <Style x:Key="CaptureRadio" TargetType="RadioButton">
+            <Setter Property="Foreground"        Value="{StaticResource TextPrimary}"/>
+            <Setter Property="FontFamily"        Value="Segoe UI"/>
+            <Setter Property="FontSize"          Value="11"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin"            Value="0,0,12,0"/>
+        </Style>
+
         <Style x:Key="TraceInput" TargetType="TextBox">
             <Setter Property="Height"          Value="26"/>
             <Setter Property="Background"      Value="{StaticResource BgCard}"/>
@@ -59,7 +75,7 @@
 
     <!-- The page template (#149): the verdict on what the capture is doing first, then the trace's
          controls and the calls; a call selected shows its statement and plan in the details drawer. -->
-    <controls:PageShell x:Name="Shell" Margin="16,12,16,12" Title="Live SP Trace" PageKey="SpTrace">
+    <controls:PageShell x:Name="Shell" Margin="16,12,16,12" Title="Profiler" PageKey="SpTrace">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -72,6 +88,7 @@
         <Border Grid.Row="0" Background="{StaticResource BgCard}"
                 BorderBrush="{StaticResource Border}" BorderThickness="1"
                 CornerRadius="4" Padding="10,7" Margin="0,0,0,8">
+            <StackPanel>
             <WrapPanel Orientation="Horizontal">
                 <ToggleButton x:Name="BtnTrace" Content="{Binding TraceButtonText}"
                               Width="104" Height="26" Padding="6,0"
@@ -79,11 +96,6 @@
                               Foreground="{StaticResource Success}"
                               FontFamily="Segoe UI" FontSize="11" Cursor="Hand"
                               Command="{Binding ToggleTraceCommand}" IsChecked="{Binding IsTracing, Mode=OneWay}"/>
-
-                <TextBlock Text="Min duration (ms):" Style="{StaticResource TraceLabel}"/>
-                <TextBox x:Name="TxtMinDuration" Text="{Binding MinDurationText, UpdateSourceTrigger=PropertyChanged}" Width="56"
-                         Style="{StaticResource TraceInput}"
-                         ToolTip="Only capture calls at least this slow. Raise this on a busy server to cut trace overhead."/>
 
                 <TextBlock Text="Poll:" Style="{StaticResource TraceLabel}"/>
                 <ComboBox x:Name="CmbInterval" Width="64" Height="26"
@@ -114,6 +126,34 @@
                 <Button x:Name="BtnClear" Content="Clear" Margin="6,0,0,0"
                         Style="{StaticResource TraceFlatBtn}" Command="{Binding ClearCommand}"/>
             </WrapPanel>
+
+            <!-- What the server captures: read at Start, locked while it runs (#308). -->
+            <WrapPanel x:Name="CaptureRow" Margin="0,7,0,0" IsEnabled="{Binding CanChangeCapture}">
+                <TextBlock Text="Capture:" Style="{StaticResource TraceLabel}" Margin="0,0,5,0"/>
+                <CheckBox x:Name="ChkProcedures" Content="Stored procedures" IsChecked="{Binding CaptureProcedures}"
+                          Style="{StaticResource CaptureCheck}"
+                          ToolTip="Procedure calls, whether called directly or by an EXEC sent as text, and the procedures those call."/>
+                <CheckBox x:Name="ChkQueries" Content="T-SQL" IsChecked="{Binding CaptureQueries}"
+                          Style="{StaticResource CaptureCheck}"
+                          ToolTip="SQL sent as text, and parameterised queries (sp_executesql). This can mean far more events: on a busy server, set a Min duration."/>
+                <CheckBox x:Name="ChkStatements" Content="Statements inside procedures" IsChecked="{Binding CaptureStatements}"
+                          Style="{StaticResource CaptureCheck}"
+                          ToolTip="Each statement a procedure runs, with its own CPU and reads. This can mean far more events: on a busy server, set a Min duration."/>
+
+                <TextBlock Text="Databases:" Style="{StaticResource TraceLabel}" Margin="20,0,5,0"/>
+                <RadioButton x:Name="RadThisDatabase" Content="This one" GroupName="CaptureDatabases" IsChecked="{Binding CaptureThisDatabase}"
+                             Style="{StaticResource CaptureRadio}" ToolTip="The connection's database."/>
+                <RadioButton x:Name="RadAllDatabases" Content="All" GroupName="CaptureDatabases" IsChecked="{Binding CaptureAllDatabases}"
+                             Style="{StaticResource CaptureRadio}"
+                             Visibility="{Binding OffersAllDatabases, Converter={StaticResource Visible}}"
+                             ToolTip="Every database on the server. This can mean far more events: on a busy server, set a Min duration."/>
+
+                <TextBlock Text="Min duration (ms):" Style="{StaticResource TraceLabel}" Margin="20,0,5,0"/>
+                <TextBox x:Name="TxtMinDuration" Text="{Binding MinDurationText, UpdateSourceTrigger=PropertyChanged}" Width="56"
+                         Style="{StaticResource TraceInput}"
+                         ToolTip="Only capture calls at least this slow. Raise this on a busy server to cut the capture's overhead."/>
+            </WrapPanel>
+            </StackPanel>
         </Border>
 
         <!-- ── The calls ──────────────────────────────────────────── -->
@@ -190,17 +230,11 @@
                                  Text="{Binding MinReadsText, UpdateSourceTrigger=PropertyChanged}"
                                  ToolTip="Show calls with at least this many logical reads"/>
 
-                        <CheckBox x:Name="ChkHideResets" Content="Hide sp__reset_connection"
+                        <CheckBox x:Name="ChkHideResets" Content="Hide sp__reset__connection"
                                   IsChecked="{Binding HideResets}" Margin="10,0,0,0" VerticalAlignment="Center"
                                   Foreground="{StaticResource TextMuted}"
                                   FontFamily="Segoe UI" FontSize="11"
                                   ToolTip="Connection-pool resets are noise for most investigations"/>
-
-                        <CheckBox x:Name="ChkHideExecuteSql" Content="Hide sp__executesql"
-                                  IsChecked="{Binding HideExecuteSql}" Margin="10,0,0,0" VerticalAlignment="Center"
-                                  Foreground="{StaticResource TextMuted}"
-                                  FontFamily="Segoe UI" FontSize="11"
-                                  ToolTip="Hide parameterised ad-hoc batches — note their statement text is often the real query"/>
 
                         <CheckBox x:Name="ChkHideSqlVitals" Content="Hide SqlVitals calls"
                                   IsChecked="{Binding HideSqlVitals}" Margin="10,0,0,0" VerticalAlignment="Center"
@@ -236,6 +270,7 @@
                                                 ElementStyle="{StaticResource ResultCell}"/>
                             <DataGridTextColumn Header="Called by" Binding="{Binding CalledBy}"           Width="150"/>
                             <DataGridTextColumn Header="Level"     Binding="{Binding Level}"              Width="50"/>
+                            <DataGridTextColumn Header="Database"  Binding="{Binding Event.DatabaseName}"   Width="110"/>
                             <DataGridTextColumn Header="SPID"      Binding="{Binding Event.SessionId}"      Width="55"/>
                             <DataGridTextColumn Header="Login"     Binding="{Binding Event.LoginName}"      Width="110"/>
                             <DataGridTextColumn Header="Application" Binding="{Binding Event.ClientAppName}" Width="140"/>

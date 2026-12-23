@@ -328,6 +328,11 @@ CREATE INDEX IX_OnlyInOther_V ON dbo.OnlyInOther (V);
 INSERT dbo.OnlyInOther VALUES (1, 1);
 UPDATE STATISTICS dbo.OnlyInOther WITH FULLSCAN;
 GO
+-- A call in a database that isn't the connection's (#308).
+CREATE PROCEDURE dbo.Elsewhere @Id int
+AS
+SELECT V FROM dbo.OnlyInOther WHERE Id = @Id;
+GO
 -- Its rule for automatic updates is the older one.
 ALTER DATABASE SqlVitalsITOther SET COMPATIBILITY_LEVEL = 120;
 GO

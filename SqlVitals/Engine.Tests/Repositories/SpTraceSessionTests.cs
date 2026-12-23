@@ -7,7 +7,7 @@ using SqlVitals.Engine.Repositories;
 namespace SqlVitals.Engine.Tests.Repositories;
 
 /// <summary>
-/// SP Trace's event session, without a server (#288): what is created is dropped, whatever the order
+/// Profiler's event session, without a server (#288): what is created is dropped, whatever the order
 /// the start and the stop finish in, and what was left behind goes without one failure keeping the rest.
 /// </summary>
 public class SpTraceSessionTests
@@ -117,7 +117,7 @@ public class SpTraceSessionTests
     [Theory]
     [InlineData("like_i_sql_ansi_string", true)]
     [InlineData("like_i_sql_unicode_string", false)]
-    public async Task ARefusedFilter_IsLeftOutAlone(string refused, bool batches)
+    public async Task ARefusedFilter_IsLeftOut_AndTheOthersKept(string refused, bool batches)
     {
         var conn = new RecordingConnection { Answer = sql => Answer(sql), Fails = (refused, new InvalidOperationException("The predicate source is invalid.")) };
 
@@ -133,6 +133,34 @@ public class SpTraceSessionTests
         Assert.Equal(!batches, created.Contains("object_type, 'P%'", StringComparison.Ordinal));
         new Microsoft.SqlServer.TransactSql.ScriptDom.TSql170Parser(true).Parse(new StringReader(created), out var errors);
         Assert.Empty(errors);
+    }
+
+    // Only what was ticked is asked of the server, narrowed there (#308).
+    [Theory]
+    [InlineData(true, false, false, "rpc_completed sql_batch_completed module_end", "object_name <> N'sp_executesql'", "batch_text, N'%EXEC%'", "N'%sp_executesql%EXEC%'")]
+    [InlineData(false, true, false, "rpc_completed sql_batch_completed", "object_name = N'sp_executesql'")]
+    [InlineData(false, false, true, "sp_statement_completed", "object_type = 8272", "SET collect_object_name = 1")]
+    [InlineData(true, true, false, "rpc_completed sql_batch_completed module_end")]
+    [InlineData(true, true, true, "rpc_completed sql_batch_completed module_end sp_statement_completed", "object_type = 8272")]
+    public void TheSession_HasTheEventsTicked_NarrowedOnTheServer(bool procedures, bool queries, bool statements, string events, params string[] filters)
+    {
+        var options = new SpTraceOptions(MinDurationMs: 50, Procedures: procedures, Queries: queries, Statements: statements);
+
+        foreach (var attempt in TraceSessionSql.Attempts(options))
+        {
+            var sql = TraceSessionSql.Create("SqlVitals_SpTrace", "SERVER", " AND sqlserver.database_id = 5", options, attempt);
+
+            new Microsoft.SqlServer.TransactSql.ScriptDom.TSql170Parser(true).Parse(new StringReader(sql), out var errors);
+            Assert.Empty(errors);
+            Assert.DoesNotContain("/*", sql, StringComparison.Ordinal);
+            var asked = System.Text.RegularExpressions.Regex.Matches(sql, @"ADD EVENT sqlserver\.(\w+)").Select(m => m.Groups[1].Value).ToList();
+            if (attempt != TraceFilters.All)
+                continue;
+            Assert.Equal([.. events.Split(' ').Order(), SpTraceEvent.ErrorReported], [.. asked.SkipLast(1).Order(), asked[^1]]);
+            Assert.All(filters, f => Assert.Contains(f, sql, StringComparison.Ordinal));
+            Assert.Equal(asked.Count - 1, sql.Split("duration >= 50000 AND sqlserver.database_id = 5").Length - 1);
+            Assert.Equal(procedures && !queries, sql.Contains("%EXEC%", StringComparison.Ordinal));
+        }
     }
 
     [Fact]

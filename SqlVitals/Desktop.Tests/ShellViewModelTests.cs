@@ -354,7 +354,7 @@ public sealed class ShellViewModelTests : IDisposable
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
     });
 
-    // ── Closing with an SP Trace running (#288) ──────────────────────────
+    // ── Closing with a capture running (#288) ──────────────────────────
 
     // What dropping the trace's session does on PROD-A; how often it was asked.
     private int _drops;
@@ -395,9 +395,9 @@ public sealed class ShellViewModelTests : IDisposable
 
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1), $"{clock.Elapsed}");
         Assert.False(stopping.IsCompleted);
-        Assert.Equal("Stopping the SP Trace on PROD-A, then SqlVitals closes…", shell.TopBar.Message);
+        Assert.Equal("Stopping the capture on PROD-A, then SqlVitals closes…", shell.TopBar.Message);
         Assert.False(shell.TopBar.MessageIsError);
-        Assert.Equal("SqlVitals: stopping the SP Trace…", shell.Title);
+        Assert.Equal("SqlVitals: stopping the capture…", shell.Title);
         Assert.Same(stopping, shell.StopTraceForExitAsync());   // closing again while it waits
 
         _time.Advance(TimeSpan.FromSeconds(8));                 // several seconds to connect

@@ -27,7 +27,7 @@
 - [Query Performance](Query-Performance.md)
 - [Execution Plans](Execution-Plans.md)
 - [Query Regressions](Query-Regressions.md)
-- [SP Trace](SP-Trace.md)
+- [Profiler](Profiler.md)
 
 **Maintenance and resources**
 - [Index and Statistics Maintenance](Index-and-Statistics-Maintenance.md)

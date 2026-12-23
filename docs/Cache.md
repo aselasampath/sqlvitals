@@ -61,7 +61,7 @@ From 0.94.0 ([#261](https://github.com/aselasampath/sqlvitals/issues/261)), **[C
 
 So opening either page again shows the last results at once, with how old they are: *Checked 20 min ago* (Config Checks) or *Audited 20 min ago* (Security Audit) under the grid, and the chip says *Cached · verified* or *Cached · 20 min ago*. After you change something, **↻ Check again** or **↻ Audit again** (or Refresh, F5, the chip) reads the server. A result read while a query in it failed for a reason that may pass (a timeout, a database that went offline as it was read) is shown but not kept; a database already offline or restoring when the audit runs is shown as *Not checked*, and kept like that, until the audit's age or **Audit again**. A [permission check](Connections.md#check-permissions) drops both, since they say what the login couldn't read rather than fail, so a `GRANT VIEW SERVER STATE` or `VIEW ANY DEFINITION` is seen at once. The [health score](Health-Dot-and-Background-Monitoring.md) and the Home tiles don't read either page's results, cached or not.
 
-**Never cached:** live pages (Live charts, Waits, Processes, blocking, SP Trace, open transactions, TempDB, Alerts) and the [permission check](Connections.md#check-permissions), which always asks the server.
+**Never cached:** live pages (Live charts, Waits, Processes, blocking, Profiler, open transactions, TempDB, Alerts) and the [permission check](Connections.md#check-permissions), which always asks the server.
 
 ## Cached or live: the chip beside a page's title
 

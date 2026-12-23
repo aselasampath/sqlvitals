@@ -71,7 +71,7 @@ public partial class FinishView : UserControl
             AddStep(new Run("Check the SQL login's permissions. SqlVitals needs "), Bold("VIEW SERVER STATE"),
                     new Run(" (SQL Server or Managed Instance) or "), Bold("VIEW DATABASE STATE"),
                     new Run(" (Azure SQL Database). Your database administrator can grant it."));
-            AddStep(new Run("Optional: "), Bold("SP Trace"), new Run(" needs permission to make an event session. The page says what the login is missing and has the script for it."));
+            AddStep(new Run("Optional: "), Bold("Profiler"), new Run(" needs permission to make an event session. The page says what the login is missing and has the script for it."));
         }
         else
         {

@@ -124,18 +124,21 @@ When automatic refresh fails, SqlVitals shows the error in red in the top bar (a
 **The top bar says Paused.**
 The page is live but isn't updating: you paused it, its auto-refresh isn't started (Processes, Memory, Waits, Perfmon start stopped), or the server isn't monitored. Press **▶ Resume**, the page's own **Start**, or start monitoring.
 
-## SP Trace
+## Profiler
 
-**It says "This login can't capture calls", and Start Trace is unavailable.**
-The login lacks a permission to make or read an Extended Events session. The verdict names it and has the `GRANT` for a DBA; press **Check again** afterwards. Before 0.103.0 the page showed per-procedure totals instead ("DMV fallback"); **Resource Queries → Group by object** has those. See [SP Trace → Permissions](SP-Trace.md#permissions).
+**It says "This login can't capture calls", and Start is unavailable.**
+The login lacks a permission to make or read an Extended Events session. The verdict names it and has the `GRANT` for a DBA; press **Check again** afterwards. Before 0.103.0 the page showed per-procedure totals instead ("DMV fallback"); **Resource Queries → Group by object** has those. See [Profiler → Permissions](Profiler.md#permissions).
+
+**Where are my ORM's queries?**
+Tick **T-SQL** before **● Start**. From 0.104.0 a capture takes in stored-procedure calls only, unless you tick more. See [Profiler → What to capture](Profiler.md#what-to-capture).
 
 **Is a trace session left running on my server?**
-Not after you stop it. It's dropped on Stop, when you leave the page, and when the app exits. Closing the window only hides it to the notification area, and a running trace keeps running until you stop it or choose **Exit**. A session left by a crash is removed at the next Start. To check or remove it by hand, see [SP Trace → Under the hood](SP-Trace.md#under-the-hood).
+Not after you stop it. It's dropped on Stop, when you leave the page, and when the app exits. Closing the window only hides it to the notification area, and a running trace keeps running until you stop it or choose **Exit**. A session left by a crash is removed at the next Start. To check or remove it by hand, see [Profiler → Under the hood](Profiler.md#under-the-hood).
 
 ## General
 
 **Does SqlVitals change anything on my server?**
-No. It only reads diagnostic views. The one exception is SP Trace's temporary event session. Generated scripts are never run. See [Server Impact and Permissions](Server-Impact-and-Permissions.md).
+No. It only reads diagnostic views. The one exception is Profiler's temporary event session. Generated scripts are never run. See [Server Impact and Permissions](Server-Impact-and-Permissions.md).
 
 **Does it send my data anywhere?**
 No telemetry. History stays on the PC that collects it: yours, or the collector service's. What leaves it is only what you set up: chat alerts and heartbeats to your Slack or Teams channels, a share copy of the collector's history if you turn it on, and an Export for AI report if you paste it somewhere. See [Security and Privacy](Security-and-Privacy.md).
