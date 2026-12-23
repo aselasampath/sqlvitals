@@ -22,8 +22,9 @@ public sealed class ServerChecksTests
     }
 
     private static ServerCheckFigures Figures(IReadOnlyList<VolumeSpace>? volumes = null, IReadOnlyList<string>? pastRpo = null,
-                                              IReadOnlyList<string>? failedJobs = null, long? lastJob = 10) =>
-        new(volumes ?? [new VolumeSpace(@"D:\", 1000, 500)], null, pastRpo ?? [], null, failedJobs ?? [], null, lastJob);
+                                              IReadOnlyList<string>? failedJobs = null, long? lastJob = 10,
+                                              IReadOnlyList<SuspectPage>? pages = null) =>
+        new(volumes ?? [new VolumeSpace(@"D:\", 1000, 500)], null, pastRpo ?? [], null, failedJobs ?? [], null, lastJob, SuspectPages: pages ?? []);
 
     private static HealthReading Disk(params VolumeSpace[] volumes) =>
         HealthRules.Read(HealthIndicator.DiskFree, 0, measured: true, new HealthFacts(Volumes: volumes), HealthThresholds.Default);
@@ -120,22 +121,40 @@ public sealed class ServerChecksTests
     }
 
     [Fact]
+    public void ADamagedPage_IsCritical_NamingTheDatabaseAndHowMany()
+    {
+        SuspectPage Page(string db, long id) => new(db, 1, "Data", id, 2, 1, T0);
+        HealthReading Pages(params SuspectPage[] pages) =>
+            TestChecks.Readings(Figures(pages: pages)).Single(r => r.Indicator == HealthIndicator.DamagedPages);
+
+        var one     = Pages(Page("Sales", 1), Page("Sales", 2));
+        var several = Pages(Page("Sales", 1), Page("Sales", 2), Page("HR", 1));
+
+        Assert.Equal((HealthLevel.Critical, 2.0, "2 damaged page(s) (Sales)"), (one.Level, one.Value, one.Reason));
+        Assert.Equal("2 damaged pages in Sales", InCulture("en-GB", () => HealthRules.Phrase(one)));
+        Assert.Equal("3 damaged pages in 2 databases", InCulture("en-GB", () => HealthRules.Phrase(several)));
+        Assert.Equal("3 damaged page(s) (Sales, HR)", several.Reason);
+        Assert.Equal(HealthLevel.Healthy, Pages().Level);
+    }
+
+    [Fact]
     public void NoneFailed_AndNonePast_ArePassingFigures()
     {
         var score = HealthScore.From(TestChecks.Healthy(), T0);
 
         Assert.All(score.Checks, c => Assert.Equal(HealthLevel.Healthy, c.Level));
-        Assert.Equal(["50 %", "None past", "None failed"], InCulture("en-GB", () => score.Checks.Select(c => c.ValueText).ToList()));
+        Assert.Equal(["50 %", "None past", "None failed", "None damaged"], InCulture("en-GB", () => score.Checks.Select(c => c.ValueText).ToList()));
     }
 
     [Fact]
     public void APartTheServerCouldntAnswer_IsUnknown_WithWhy()
     {
-        var figures  = new ServerCheckFigures([new VolumeSpace(@"D:\", 100, 50)], null, null, "No msdb backup history.", null, "No Agent here.");
+        var figures  = new ServerCheckFigures([new VolumeSpace(@"D:\", 100, 50)], null, null, "No msdb backup history.", null, "No Agent here.",
+                                              SuspectPagesNoData: "No msdb pages.");
         var readings = TestChecks.Readings(figures);
 
-        Assert.Equal([HealthLevel.Healthy, HealthLevel.Unknown, HealthLevel.Unknown], readings.Select(r => r.Level));
-        Assert.Equal(["No msdb backup history.", "No Agent here."], readings.Skip(1).Select(r => r.Note));
+        Assert.Equal([HealthLevel.Healthy, HealthLevel.Unknown, HealthLevel.Unknown, HealthLevel.Unknown], readings.Select(r => r.Level));
+        Assert.Equal(["No msdb backup history.", "No Agent here.", "No msdb pages."], readings.Skip(1).Select(r => r.Note));
         Assert.All(readings.Skip(1), r => Assert.False(r.Measured));
     }
 

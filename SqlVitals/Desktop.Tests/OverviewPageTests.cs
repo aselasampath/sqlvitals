@@ -200,11 +200,11 @@ public sealed class OverviewPageTests : IDisposable
         Assert.Equal(Visibility.Collapsed, page.OutageRow.Visibility);
         Assert.Equal(Visibility.Visible, page.HealthRow.Visibility);
 
-        // Nothing costs points; the ten checks pass, each with its figure.
+        // Nothing costs points; the eleven checks pass, each with its figure.
         Assert.Empty(Rows<CostRow>(page.CostsList));
         Assert.Equal("Nothing: every check is within its thresholds.", page.TxtNoCosts.Text);
         var passing = Rows<string>(page.PassingList);
-        Assert.Equal(10, passing.Count);
+        Assert.Equal(11, passing.Count);
         Assert.Contains("Blocking · Nothing blocked", passing);
 
         // No alerts.
@@ -296,12 +296,12 @@ public sealed class OverviewPageTests : IDisposable
         var opened = new List<Route>();
         page.ViewModel.EvidenceRequested += opened.Add;
 
-        Assert.Equal("84", page.RunScore.Text);
+        Assert.Equal("86", page.RunScore.Text);
         var cost = Assert.Single(Rows<CostRow>(page.CostsList));
-        Assert.Equal(("CPU", "−16", "Top CPU queries →"), (cost.Name, cost.Points, cost.LinkText));
+        Assert.Equal(("CPU", "−14", "Top CPU queries →"), (cost.Name, cost.Points, cost.LinkText));
         Assert.StartsWith("Now 99", cost.Why);
-        Assert.EndsWith("all 16 of its points.", cost.Why);
-        Assert.Equal(9, Rows<string>(page.PassingList).Count);
+        Assert.EndsWith("all 14 of its points.", cost.Why);
+        Assert.Equal(10, Rows<string>(page.PassingList).Count);
 
         // As the server is now, without a window (#145).
         Click(Assert.Single(Links(page.CostsList)));
