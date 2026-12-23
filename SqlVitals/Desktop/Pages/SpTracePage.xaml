@@ -187,53 +187,73 @@
                     <WrapPanel Orientation="Horizontal">
                         <controls:GridFilterBox x:Name="FilterRows" Margin="6,0,0,0"/>
 
-                        <TextBlock Text="Database:" Style="{StaticResource TraceLabel}"/>
-                        <controls:CheckListFilter x:Name="FilterDatabase" Width="120" DataContext="{Binding Database}"
-                                                  AutomationProperties.Name="Database filter"/>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Database:" Style="{StaticResource TraceLabel}"/>
+                            <controls:CheckListFilter x:Name="FilterDatabase" Width="120" DataContext="{Binding Database}"
+                                                      AutomationProperties.Name="Database filter"/>
+                        </StackPanel>
 
-                        <TextBlock Text="Login:" Style="{StaticResource TraceLabel}"/>
-                        <controls:CheckListFilter x:Name="FilterLogin" Width="110" DataContext="{Binding Login}"
-                                                  AutomationProperties.Name="Login filter"/>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Login:" Style="{StaticResource TraceLabel}"/>
+                            <controls:CheckListFilter x:Name="FilterLogin" Width="110" DataContext="{Binding Login}"
+                                                      AutomationProperties.Name="Login filter"/>
+                        </StackPanel>
 
-                        <TextBlock Text="Application:" Style="{StaticResource TraceLabel}"/>
-                        <controls:CheckListFilter x:Name="FilterApp" Width="150" DataContext="{Binding ClientApp}"
-                                                  AutomationProperties.Name="Application filter"/>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Application:" Style="{StaticResource TraceLabel}"/>
+                            <controls:CheckListFilter x:Name="FilterApp" Width="150" DataContext="{Binding ClientApp}"
+                                                      AutomationProperties.Name="Application filter"/>
+                        </StackPanel>
 
-                        <TextBlock Text="Host:" Style="{StaticResource TraceLabel}"/>
-                        <controls:CheckListFilter x:Name="FilterHost" Width="110" DataContext="{Binding Host}"
-                                                  AutomationProperties.Name="Host filter"/>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Host:" Style="{StaticResource TraceLabel}"/>
+                            <controls:CheckListFilter x:Name="FilterHost" Width="110" DataContext="{Binding Host}"
+                                                      AutomationProperties.Name="Host filter"/>
+                        </StackPanel>
 
-                        <TextBlock Text="Event:" Style="{StaticResource TraceLabel}"/>
-                        <controls:CheckListFilter x:Name="FilterEvent" Width="140" DataContext="{Binding Event}"
-                                                  AutomationProperties.Name="Event filter"/>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Event:" Style="{StaticResource TraceLabel}"/>
+                            <controls:CheckListFilter x:Name="FilterEvent" Width="140" DataContext="{Binding Event}"
+                                                      AutomationProperties.Name="Event filter"/>
+                        </StackPanel>
 
-                        <TextBlock Text="Result:" Style="{StaticResource TraceLabel}"/>
-                        <controls:CheckListFilter x:Name="FilterResult" Width="80" DataContext="{Binding Result}"
-                                                  AutomationProperties.Name="Result filter"/>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Result:" Style="{StaticResource TraceLabel}"/>
+                            <controls:CheckListFilter x:Name="FilterResult" Width="80" DataContext="{Binding Result}"
+                                                      AutomationProperties.Name="Result filter"/>
+                        </StackPanel>
 
-                        <TextBlock Text="SPID:" Style="{StaticResource TraceLabel}"/>
-                        <TextBox x:Name="TxtSpidFilter" Width="50"
-                                 Style="{StaticResource TraceInput}"
-                                 Text="{Binding SpidText, UpdateSourceTrigger=PropertyChanged}"
-                                 ToolTip="Exact session id"/>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="SPID:" Style="{StaticResource TraceLabel}"/>
+                            <TextBox x:Name="TxtSpidFilter" Width="50"
+                                     Style="{StaticResource TraceInput}"
+                                     Text="{Binding SpidText, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Exact session id"/>
+                        </StackPanel>
 
-                        <TextBlock Text="Dur ≥" Style="{StaticResource TraceLabel}"/>
-                        <TextBox x:Name="TxtMinDurFilter" Width="56"
-                                 Style="{StaticResource TraceInput}"
-                                 Text="{Binding MinDurationFilterText, UpdateSourceTrigger=PropertyChanged}"
-                                 ToolTip="Show calls with duration of at least this many ms"/>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Dur ≥" Style="{StaticResource TraceLabel}"/>
+                            <TextBox x:Name="TxtMinDurFilter" Width="56"
+                                     Style="{StaticResource TraceInput}"
+                                     Text="{Binding MinDurationFilterText, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Show calls with duration of at least this many ms"/>
+                        </StackPanel>
 
-                        <TextBlock Text="CPU ≥" Style="{StaticResource TraceLabel}"/>
-                        <TextBox x:Name="TxtMinCpuFilter" Width="56"
-                                 Style="{StaticResource TraceInput}"
-                                 Text="{Binding MinCpuText, UpdateSourceTrigger=PropertyChanged}"
-                                 ToolTip="Show calls with CPU time of at least this many ms"/>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="CPU ≥" Style="{StaticResource TraceLabel}"/>
+                            <TextBox x:Name="TxtMinCpuFilter" Width="56"
+                                     Style="{StaticResource TraceInput}"
+                                     Text="{Binding MinCpuText, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Show calls with CPU time of at least this many ms"/>
+                        </StackPanel>
 
-                        <TextBlock Text="Reads ≥" Style="{StaticResource TraceLabel}"/>
-                        <TextBox x:Name="TxtMinReadsFilter" Width="66"
-                                 Style="{StaticResource TraceInput}"
-                                 Text="{Binding MinReadsText, UpdateSourceTrigger=PropertyChanged}"
-                                 ToolTip="Show calls with at least this many logical reads"/>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Reads ≥" Style="{StaticResource TraceLabel}"/>
+                            <TextBox x:Name="TxtMinReadsFilter" Width="66"
+                                     Style="{StaticResource TraceInput}"
+                                     Text="{Binding MinReadsText, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Show calls with at least this many logical reads"/>
+                        </StackPanel>
 
                         <CheckBox x:Name="ChkHideResets" Content="Hide sp__reset__connection"
                                   IsChecked="{Binding HideResets}" Margin="10,0,0,0" VerticalAlignment="Center"
