@@ -10,6 +10,7 @@ using SqlVitals.Engine.ChatNotifications;
 using SqlVitals.Engine.Errors;
 using SqlVitals.Engine.History;
 using SqlVitals.Engine.Loading;
+using SqlVitals.Engine.Models;
 using SqlVitals.Engine.Repositories;
 
 namespace SqlVitals.Desktop.Tests;
@@ -315,6 +316,171 @@ public sealed class ShellViewModelTests : IDisposable
 
         shell.Attach(_host);
         Assert.True(shell.IsAttached);
+    });
+
+    // ── Closing with an SP Trace running (#288) ──────────────────────────
+
+    // What dropping the trace's session does on PROD-A; how often it was asked.
+    private int _drops;
+
+    private ShellViewModel StartedWithDrop(Func<Task<TraceSessionStatus>> drop)
+    {
+        _repositories.Setup = (_, repo) => repo.StopTraceAsync = () => { Interlocked.Increment(ref _drops); return drop(); };
+        return Started(_a);
+    }
+
+    private static Task<TraceSessionStatus> Dropped => Task.FromResult(TraceSessionStatus.Stopped("trace"));
+
+    [Fact]
+    public void Closing_WithNoTrace_OrAServerThatAnswersAtOnce_WaitsForNothing() => OnDispatcher.Run(() =>
+    {
+        var shell = StartedWithDrop(() => Dropped);
+        shell.TraceStopUnsaid = TimeSpan.FromSeconds(30);   // however busy the PC running the tests
+        var title = shell.Title;
+
+        var stopping = shell.StopTraceForExitAsync();
+
+        Assert.True(stopping.IsCompletedSuccessfully);
+        Assert.Equal(string.Empty, shell.TopBar.Message);
+        Assert.Equal(title, shell.Title);
+        shell.Shutdown(Engine.Monitoring.WatchStop.AppExit);
+        _shell = null;   // Dispose doesn't close it again
+        Assert.Equal(1, _drops);
+    });
+
+    [Fact]
+    public void Closing_WhileTheServerIsSlow_SaysSoWithinASecond_AndCompletesOnceTheSessionIsDropped() => OnDispatcher.Run(() =>
+    {
+        var dropped = new TaskCompletionSource<TraceSessionStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var shell = StartedWithDrop(() => dropped.Task);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        var stopping = shell.StopTraceForExitAsync();
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1), $"{clock.Elapsed}");
+        Assert.False(stopping.IsCompleted);
+        Assert.Equal("Stopping the SP Trace on PROD-A, then SqlVitals closes…", shell.TopBar.Message);
+        Assert.False(shell.TopBar.MessageIsError);
+        Assert.Equal("SqlVitals: stopping the SP Trace…", shell.Title);
+        Assert.Same(stopping, shell.StopTraceForExitAsync());   // closing again while it waits
+
+        _time.Advance(TimeSpan.FromSeconds(8));                 // several seconds to connect
+        Assert.False(stopping.IsCompleted);
+        dropped.SetResult(TraceSessionStatus.Stopped("trace"));
+        UiThread.Wait(stopping);
+        Assert.Equal(1, _drops);
+    });
+
+    [Fact]
+    public void Closing_WhenTheDropFails_ClosesAnyway() => OnDispatcher.Run(() =>
+    {
+        var shell = StartedWithDrop(() => Task.FromException<TraceSessionStatus>(new InvalidOperationException("No server.")));
+        shell.TraceStopUnsaid = TimeSpan.FromSeconds(30);
+
+        Assert.True(shell.StopTraceForExitAsync().IsCompletedSuccessfully);
+        shell.Shutdown(Engine.Monitoring.WatchStop.AppExit);
+        _shell = null;   // Dispose doesn't close it again
+        Assert.Equal(1, _drops);
+    });
+
+    [Fact]
+    public void Closing_WhenTheDropNeverEnds_ClosesAfterTwentySeconds() => OnDispatcher.Run(() =>
+    {
+        var shell = StartedWithDrop(() => new TaskCompletionSource<TraceSessionStatus>().Task);
+
+        var stopping = shell.StopTraceForExitAsync();
+        _time.Advance(ShellViewModel.TraceStopTime - TimeSpan.FromSeconds(1));
+        Assert.False(stopping.IsCompleted);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        UiThread.Wait(stopping);
+
+        Assert.True(stopping.IsCompletedSuccessfully);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        shell.Shutdown(Engine.Monitoring.WatchStop.AppExit);
+        _shell = null;   // Dispose doesn't close it again
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1.5), $"waited again: {clock.Elapsed}");
+    });
+
+    [Fact]
+    public void WindowsSigningOut_IsNotHeldUp_ByADropThatNeverEnds() => OnDispatcher.Run(() =>
+    {
+        var shell = StartedWithDrop(() => new TaskCompletionSource<TraceSessionStatus>().Task);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        shell.Shutdown(Engine.Monitoring.WatchStop.WindowsSignOut);   // Windows doesn't let the window wait first
+        _shell = null;   // Dispose doesn't close it again
+
+        Assert.Equal(1, _drops);
+        Assert.InRange(clock.Elapsed, TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(4));
+    });
+
+    [Fact]
+    public void Closing_WaitsForTheDropOnTheServerLeftToo() => OnDispatcher.Run(() =>
+    {
+        var dropped = new TaskCompletionSource<TraceSessionStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _repositories.Setup = (server, repo) => repo.StopTraceAsync = () => server == "prod-a" ? dropped.Task : Dropped;
+        var shell = Started(_a, _b);
+        UiThread.Wait(shell.SwitchToAsync(_b.Id, "test"));
+
+        var stopping = shell.StopTraceForExitAsync();
+        Assert.False(stopping.IsCompleted);
+        dropped.SetResult(TraceSessionStatus.Stopped("trace"));
+        UiThread.Wait(stopping);
+    });
+
+    [Fact]
+    public void Connecting_DropsWhatWasLeftOnTheServer_OnEachServerOpened() => OnDispatcher.Run(() =>
+    {
+        var looked = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        _repositories.Setup = (server, repo) => repo.DropLeftoverTracesAsync = () =>
+        {
+            looked.Enqueue(server);
+            return server == "prod-a" ? Task.FromException<int>(new InvalidOperationException("Not allowed.")) : Task.FromResult(1);
+        };
+
+        var shell = Started(_a, _b);
+        Assert.True(SpinWait.SpinUntil(() => looked.Count == 1, TimeSpan.FromSeconds(5)));
+        UiThread.Wait(shell.SwitchToAsync(_b.Id, "test"));
+        Assert.True(SpinWait.SpinUntil(() => looked.Count == 2, TimeSpan.FromSeconds(5)));
+
+        Assert.Equal(["prod-a", "prod-b"], looked);
+        Assert.Equal(string.Empty, shell.TopBar.Message);   // one that may not is a line in the log
+        Assert.Empty(_dialogs.Shown);
+    });
+
+    // Code review: with the server unreachable as SqlVitals opened, nothing looked again.
+    [Fact]
+    public void Connecting_ThatFailsAtFirst_LooksForLeftoversOnceAPageHasRead() => OnDispatcher.Run(() =>
+    {
+        var looked = 0;
+        var up = false;
+        var down = new InvalidOperationException("No server.");
+        _repositories.Setup = (_, repo) =>
+        {
+            repo.IsAzureSqlDatabaseAsync = () => Task.FromException<bool>(down);
+            repo.DropLeftoverTracesAsync = () =>
+            {
+                var answers = up;
+                Interlocked.Increment(ref looked);
+                return answers ? Task.FromResult(1) : Task.FromException<int>(down);
+            };
+        };
+
+        // The page opened has read, so it is tried, and fails.
+        var shell = Started(_a);
+        UiThread.WaitUntil(() => looked >= 1);
+        var failed = looked;
+        up = true;
+        UiThread.WaitUntil(() => { shell.ShowRead(Page, PageRead.Timed); return looked > failed; });
+
+        // Done: later reads don't ask again.
+        var done = looked;
+        for (var i = 0; i < 20; i++)
+        {
+            shell.ShowRead(Page, PageRead.Timed);
+            UiThread.Wait(Task.Delay(5));
+        }
+        Assert.Equal(done, looked);
     });
 
     // ── What the page on screen reports ──────────────────────────────────
@@ -691,6 +857,9 @@ public sealed class ShellViewModelTests : IDisposable
         /// <summary>What the edition check waits for, as connecting to a slow server would; null answers at once.</summary>
         public TaskCompletionSource? EditionGate { get; set; }
 
+        /// <summary>Set on each repository made, with its server's name (#288).</summary>
+        public Action<string, FakeRepository>? Setup { get; set; }
+
         /// <summary>The connection string of each repository made, in order.</summary>
         public List<string> Created { get; } = [];
 
@@ -701,7 +870,7 @@ public sealed class ShellViewModelTests : IDisposable
         {
             Created.Add(target.ConnectionString);
             var server = target.ConnectionString.Replace("Server=", string.Empty, StringComparison.Ordinal);
-            return new FakeRepository
+            var repo = new FakeRepository
             {
                 IsAzureSqlDatabaseAsync = async () =>
                 {
@@ -709,7 +878,11 @@ public sealed class ShellViewModelTests : IDisposable
                         await gate.Task;
                     return Azure.Contains(server);
                 },
+                StopTraceAsync          = () => Task.FromResult(TraceSessionStatus.Stopped("trace")),
+                DropLeftoverTracesAsync = () => Task.FromResult(0),
             };
+            Setup?.Invoke(server, repo);
+            return repo;
         }
     }
 }

@@ -16,8 +16,18 @@ public interface ISpTraceRepository
     /// </summary>
     Task<TraceSessionStatus> StartTraceAsync(SpTraceOptions options, CancellationToken cancellationToken = default);
 
-    /// <summary>Stops the trace and drops the event session if this app created one.</summary>
+    /// <summary>
+    /// Stops the trace and drops the event session if this app created one; returns at once, without
+    /// the server, when it didn't. Throws when the session couldn't be dropped: the trace is over, but
+    /// the session is left on the server until <see cref="DropLeftoverTracesAsync"/> or another call.
+    /// </summary>
     Task<TraceSessionStatus> StopTraceAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Drops the event sessions SqlVitals left on the server (#288): made on this PC, by a copy that
+    /// has gone or a trace that is over. Never one that a running copy uses. Returns how many.
+    /// </summary>
+    Task<int> DropLeftoverTracesAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Current trace state, including ring-buffer dropped-event counters.</summary>
     Task<TraceSessionStatus> GetTraceStatusAsync(CancellationToken cancellationToken = default);

@@ -26,6 +26,9 @@ internal sealed class RecordingConnection : DbConnection
     /// <summary>A command whose text contains this waits until it is cancelled, as a long query would.</summary>
     public string? Hangs { get; init; }
 
+    /// <summary>A command whose text contains this waits for the task, cancelled or not, as one the server is slow to give up.</summary>
+    public (string Sql, Task Until)? Waits { get; init; }
+
     /// <summary>A command whose text contains this fails with the exception.</summary>
     public (string Sql, Exception Error)? Fails { get; init; }
 
@@ -102,6 +105,8 @@ internal sealed class RecordingConnection : DbConnection
         {
             connection.Commands.Add(new RecordedCommand(CommandText, CommandTimeout, cancellationToken));
             cancellationToken.ThrowIfCancellationRequested();
+            if (connection.Waits is { } waits && CommandText.Contains(waits.Sql, StringComparison.Ordinal))
+                await waits.Until;
             if (connection.Hangs is { } hangs && CommandText.Contains(hangs, StringComparison.Ordinal))
                 await Task.Delay(Timeout.Infinite, cancellationToken);
             if (connection.Fails is { } fails && CommandText.Contains(fails.Sql, StringComparison.Ordinal))

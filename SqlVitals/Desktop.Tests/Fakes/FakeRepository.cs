@@ -271,6 +271,10 @@ internal sealed class FakeRepository : IWaitStatsRepository
     Task<TraceSessionStatus> ISpTraceRepository.StopTraceAsync(CancellationToken cancellationToken) =>
         StopTraceAsync is { } answer ? Answered(nameof(StopTraceAsync), answer(), cancellationToken) : Unanswered<Task<TraceSessionStatus>>(nameof(StopTraceAsync), cancellationToken);
 
+    public Func<Task<int>>? DropLeftoverTracesAsync { get; set; }
+    Task<int> ISpTraceRepository.DropLeftoverTracesAsync(CancellationToken cancellationToken) =>
+        DropLeftoverTracesAsync is { } answer ? Answered(nameof(DropLeftoverTracesAsync), answer(), cancellationToken) : Unanswered<Task<int>>(nameof(DropLeftoverTracesAsync), cancellationToken);
+
     public Func<Task<TraceSessionStatus>>? GetTraceStatusAsync { get; set; }
     Task<TraceSessionStatus> ISpTraceRepository.GetTraceStatusAsync(CancellationToken cancellationToken) =>
         GetTraceStatusAsync is { } answer ? Answered(nameof(GetTraceStatusAsync), answer(), cancellationToken) : Unanswered<Task<TraceSessionStatus>>(nameof(GetTraceStatusAsync), cancellationToken);

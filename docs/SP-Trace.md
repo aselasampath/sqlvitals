@@ -14,7 +14,18 @@
 2. Pick a **Poll** interval: how often new calls are fetched.
 3. Press **● Start Trace**. The badge in the status strip shows the [capture mode](#two-capture-modes).
 4. Watch the **Live Calls** tab fill. **Auto-scroll** keeps the newest call in view. **Clear** empties the list.
-5. Press **■ Stop Trace** when you're done. The trace also stops when you leave the page or exit the app. Closing or minimizing the window only [hides it to the notification area](Notifications-and-Tray.md#running-in-the-notification-area) by default, and a running trace **keeps running** until you stop it or choose **Exit**.
+5. Press **■ Stop Trace** when you're done. The trace also stops when you leave the page or [exit the app](#closing-sqlvitals-while-a-trace-runs). Closing or minimizing the window only [hides it to the notification area](Notifications-and-Tray.md#running-in-the-notification-area) by default, and a running trace **keeps running** until you stop it or choose **Exit**.
+
+### Closing SqlVitals while a trace runs
+
+SqlVitals drops the trace's event session from the server before it closes, so nothing keeps collecting there.
+
+- **The server answers at once:** SqlVitals closes at once.
+- **It is slow:** the window stays, greyed out, and says **Stopping the SP Trace on …, then SqlVitals closes**, for up to 20 seconds.
+- **It doesn't answer in time, or refuses:** SqlVitals closes anyway and writes it to the log. The session stays on the server until the next time you open that server in SqlVitals on the same PC, which drops it.
+- **Windows is signing out or shutting down:** SqlVitals waits 2 seconds at most.
+
+A session that a crash left behind goes the same way. SqlVitals drops only sessions it made itself on this PC, and never one that another running copy uses. A session made on **another** PC is dropped by SqlVitals on that PC.
 
 ### Live Calls tab
 
@@ -109,7 +120,9 @@ Tracing a busy server isn't free, so SP Trace:
 
 ### Under the hood
 
-**Event session lifecycle.** The session is named `SqlVitals_SpTrace` (`TraceSettings:SessionName`), uses a `ring_buffer` target, and is **created on Start and dropped on Stop**. It's also dropped when you navigate away and when the app exits (hiding the window to the notification area doesn't count). On a real exit `MainWindow.OnClosing` calls `ShellViewModel.Shutdown`, which calls `SpTraceViewModel.PrepareForShutdown()` to stop the poll timer, then waits up to 20 s for the drop. Any session left by a crash is dropped by name before the next one is created. Nothing is left running on the server.
+**Event session lifecycle.** The session is named after the copy that made it (`TraceSessionName`): `SqlVitals_SpTrace` (`TraceSettings:SessionName`), then a hash of the PC, the process id, when the process started and a number, such as `SqlVitals_SpTrace_1a2b3c4d_18484_6949a1c0_1`. So two running copies never share one. It uses a `ring_buffer` target, and is **created on Start and dropped on Stop**, on leaving the page and on exit (hiding the window to the notification area doesn't count). On exit `MainWindow.OnClosing` calls `ShellViewModel.StopTraceForExitAsync`, which cancels a poll or start in flight and drops the session off the window's thread; if that takes over 250 ms the window stays open until it ends, for up to 20 s. When Windows is ending the session, `Shutdown` allows it 2 s instead.
+
+**Leftover sessions.** After connecting to a server, the shell calls `DropLeftoverTracesAsync` in the background. It drops the sessions whose name says they were made on this PC by a process that no longer runs (or by this one, for a trace that is over). When it can't tell whether the process runs, it leaves the session. Starting a trace also drops one named plain `SqlVitals_SpTrace`, which versions before 0.96.1 made.
 
 **Two events are captured**, because how the caller is written decides which one fires:
 
@@ -130,14 +143,14 @@ Tracing a busy server isn't free, so SP Trace:
 
 **Called by and Level** come from `SpTraceNesting.Resolve`, a pure function over the calls kept. It groups them by the GUID of `attach_activity_id` (`GUID-sequence`), orders each request's calls by sequence (the order they ended), and walks them once: each call adopts the latest calls without a caller that began after it began (1 ms slack for the timestamps' precision) and ended after it began. An `rpc_completed` row's longest `module_end` of the same name (of any name, if the row named none), among those it adopted, is the same call (`CallNesting.RepeatsRpc`), which **Top-level only** leaves out. Durations are kept in microseconds (`SpTraceEvent.DurationUs`) for the spans. `SpTraceViewModel` runs it after every poll over all calls kept and updates each `SpTraceCall` row in place.
 
-**Removing a leftover session by hand** (should never be needed):
+**Removing a leftover session by hand** (only for one made on a PC that no longer runs SqlVitals). A trace that is running is listed too:
 
 ```sql
--- On-premises
-IF EXISTS (SELECT 1 FROM sys.server_event_sessions WHERE name = 'SqlVitals_SpTrace')
-    DROP EVENT SESSION [SqlVitals_SpTrace] ON SERVER;
+-- On-premises: lists the DROP for each one; run those you want
+SELECT 'DROP EVENT SESSION ' + QUOTENAME(name) + ' ON SERVER;'
+FROM sys.server_event_sessions WHERE name LIKE 'SqlVitals[_]SpTrace%';
 
 -- Azure SQL Database
-IF EXISTS (SELECT 1 FROM sys.database_event_sessions WHERE name = 'SqlVitals_SpTrace')
-    DROP EVENT SESSION [SqlVitals_SpTrace] ON DATABASE;
+SELECT 'DROP EVENT SESSION ' + QUOTENAME(name) + ' ON DATABASE;'
+FROM sys.database_event_sessions WHERE name LIKE 'SqlVitals[_]SpTrace%';
 ```

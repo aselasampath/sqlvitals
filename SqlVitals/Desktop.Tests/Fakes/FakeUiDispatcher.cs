@@ -8,7 +8,8 @@ namespace SqlVitals.Desktop.Tests.Fakes;
 /// </summary>
 internal sealed class FakeUiDispatcher : IUiDispatcher
 {
-    private readonly Queue<Action> _posted = new();
+    // Posted to from any thread, as the real one is: a real timer's ticks come from the thread pool.
+    private readonly System.Collections.Concurrent.ConcurrentQueue<Action> _posted = new();
 
     public bool IsOnUiThread => true;
 
