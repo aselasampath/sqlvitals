@@ -4,7 +4,7 @@ using SqlVitals.Engine.Monitoring;
 namespace SqlVitals.Engine.ChatNotifications;
 
 /// <summary>
-/// Posts to the Slack and Microsoft Teams channels saved in Settings (#108). Lives with the app,
+/// Posts to the Slack, Microsoft Teams and email (#297) channels saved in Settings (#108). Lives with the app,
 /// not the window, and hears alerts from the app's <c>MonitoringManager.AlertsRaised</c>, so it
 /// carries on while the window is hidden in the notification area. In Engine since #172, so the
 /// collector service posts the same messages, from its own settings.
@@ -27,6 +27,7 @@ namespace SqlVitals.Engine.ChatNotifications;
 public sealed class ChatNotificationService : IDisposable
 {
     private readonly IWebhookSender          _sender;
+    private readonly IEmailSender            _emails;
     private readonly string                  _pcName;
     private readonly Action<string>          _log;
     private readonly SynchronizationContext? _ui;
@@ -81,9 +82,11 @@ public sealed class ChatNotificationService : IDisposable
     /// <param name="log">Where posts and failures are written: the app's log, the service's, or a list in tests; nowhere when null. Never given a URL.</param>
     /// <param name="ui">The UI thread's context, where status changes are raised; null raises them on the queue's worker (tests).</param>
     /// <param name="time">The clock for pacing, retries and the status times; the system clock when null.</param>
+    /// <param name="emails">Sends an email channel's messages; over SMTP when null.</param>
     public ChatNotificationService(IWebhookSender sender, string? pcName = null, Action<string>? log = null,
-                                   SynchronizationContext? ui = null, TimeProvider? time = null)
+                                   SynchronizationContext? ui = null, TimeProvider? time = null, IEmailSender? emails = null)
     {
+        _emails = emails ?? new SmtpEmailSender();
         _sender = sender;
         _pcName = pcName ?? Environment.MachineName;
         _log    = log ?? (_ => { });
@@ -273,18 +276,18 @@ public sealed class ChatNotificationService : IDisposable
         var channel = _channels.FirstOrDefault(c => c.Id == channelId)
                       ?? throw new InvalidOperationException("That chat channel isn't saved any more.");
         var target = Target(channel);
-        var message = ChatMessageBuilder.Test(_pcName, ConnectionsText(channel));
+        var message = ChatMessageBuilder.Test(_pcName, ConnectionsText(channel), channel.Service);
 
         WebhookResult result;
         if (target is null)
         {
-            result = new WebhookResult(WebhookOutcome.Rejected, null, "the saved webhook URL isn't valid", TimeSpan.Zero);
+            result = new WebhookResult(WebhookOutcome.Rejected, null, channel.Service == ChatService.Email ? "it has no email server" : "the saved webhook URL isn't valid", TimeSpan.Zero);
         }
         else
         {
             try
             {
-                result = await _sender.SendAsync(target.Url, ChatFormatter.Format(message, target.Service), target.Service, cancel);
+                result = await target.SendAsync(message, _sender, _emails, cancel);
             }
             catch (Exception ex)
             {
@@ -330,7 +333,7 @@ public sealed class ChatNotificationService : IDisposable
                     OnUi(() => MarkPosted(channelId));
                 else if (report.GaveUp)
                     OnUi(() => MarkFailed(channelId, report.Target, report.Result));
-            }, _time, _grace);
+            }, _time, _grace, _emails);
         return queue;
     }
 
@@ -339,7 +342,9 @@ public sealed class ChatNotificationService : IDisposable
         _channels.FirstOrDefault(c => c.Id == channelId) is { Enabled: true } channel ? Target(channel) : null;
 
     private static ChannelTarget? Target(ChatChannel channel) =>
-        Uri.TryCreate(channel.WebhookUrl, UriKind.Absolute, out var url) ? new ChannelTarget(channel.Name, channel.Service, url) : null;
+        channel.Service == ChatService.Email
+            ? channel.Email is { } email ? new ChannelTarget(channel.Name, email) : null
+            : Uri.TryCreate(channel.WebhookUrl, UriKind.Absolute, out var url) ? new ChannelTarget(channel.Name, channel.Service, url) : null;
 
     private string Name(Guid channelId) => _channels.FirstOrDefault(c => c.Id == channelId)?.Name ?? "a removed channel";
 

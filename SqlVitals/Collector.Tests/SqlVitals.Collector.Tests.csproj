@@ -18,6 +18,11 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!-- The mail server the email tests send to, on this PC (#297). -->
+  <ItemGroup>
+    <Compile Include="..\Engine.Tests\ChatNotifications\FakeSmtpServer.cs" Link="FakeSmtpServer.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Collector\SqlVitals.Collector.csproj" />
   </ItemGroup>

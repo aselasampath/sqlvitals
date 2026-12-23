@@ -4,7 +4,7 @@ What SqlVitals stores, where, how it's protected, and what leaves your PC.
 
 ## At a glance
 
-- **No telemetry, no cloud service of its own.** SqlVitals connects to the SQL Servers you configure and, only when you set them up, to your [chat channels](Chat-Notifications.md)' Slack or Teams webhooks and heartbeat ping URLs, and to Microsoft's sign-in for an Entra MFA connection. The [collector service](#collector-service) does the same from its own PC.
+- **No telemetry, no cloud service of its own.** SqlVitals connects to the SQL Servers you configure and, only when you set them up, to your [chat channels](Chat-Notifications.md)' Slack or Teams webhooks, mail server and heartbeat ping URLs, and to Microsoft's sign-in for an Entra MFA connection. The [collector service](#collector-service) does the same from its own PC.
 - **Credentials are encrypted** with Windows DPAPI, per Windows user. That keeps them from other Windows users and off copies of the file; it doesn't keep them from other programs running as you. See [What DPAPI protects](#what-dpapi-protects-and-what-it-doesnt).
 - **Passwords are optional on disk.** Untick *Remember password* and they stay in memory for the session only.
 - **Secrets are scrubbed from everything that leaves the app**: passwords, access and bearer tokens, and webhook URLs are masked in the log files, the activity log, error messages and Export for AI reports. See [Secrets in messages, logs and reports](#secrets-in-messages-logs-and-reports).
@@ -23,7 +23,7 @@ What SqlVitals stores, where, how it's protected, and what leaves your PC.
 | Diagnostic logs | `%AppData%\SqlVitals\logs\SqlVitals-yyyyMMdd.log` | Windows file permissions | Errors and warnings; **passwords, tokens, webhook URLs and connection strings removed**; 14-day retention |
 | Exported reports / CSVs / scripts | Wherever you save them | Your responsibility | Whatever you exported |
 | Setup log | `%TEMP%\SqlVitals-Setup-*.log` | — | Install steps and paths only |
-| [Collector service](Collector-Service.md) settings (optional, from 0.73.0) | `%ProgramData%\SqlVitals\Collector\collector.json` | Folder locked to SYSTEM, Administrators, the service's account and the installing user; secrets **DPAPI** (*LocalMachine*) | Servers, logins, SQL passwords (protected), chat channels with their webhook and ping URLs (protected), sampling settings |
+| [Collector service](Collector-Service.md) settings (optional, from 0.73.0) | `%ProgramData%\SqlVitals\Collector\collector.json` | Folder locked to SYSTEM, Administrators, the service's account and the installing user; secrets **DPAPI** (*LocalMachine*) | Servers, logins, SQL passwords (protected), chat channels with their webhook and ping URLs and email passwords (protected), sampling settings |
 | Collector service history and logs | `%ProgramData%\SqlVitals\Collector\history.db`, `logs\Collector-yyyyMMdd.log` | The same locked folder | As the app's history and logs; the activity log has the service's account and PC name |
 
 ## Credentials
@@ -37,7 +37,7 @@ What SqlVitals stores, where, how it's protected, and what leaves your PC.
 
 ### What DPAPI protects, and what it doesn't
 
-`settings.dat` holds the connections (with any remembered password) and the chat channels (with their webhook URLs) encrypted by DPAPI in **CurrentUser** scope, with no extra secret of SqlVitals' own. The key is your Windows account's, unlocked by your Windows sign-in.
+`settings.dat` holds the connections (with any remembered password) and the chat channels (with their webhook URLs and email passwords) encrypted by DPAPI in **CurrentUser** scope, with no extra secret of SqlVitals' own. The key is your Windows account's, unlocked by your Windows sign-in.
 
 | Who | Can they read the passwords and webhook URLs in `settings.dat`? |
 |---|---|
@@ -52,13 +52,14 @@ The [collector service](#collector-service) uses DPAPI's **LocalMachine** scope 
 
 ## Collector service
 
-The optional [collector service](Collector-Service.md) (0.73.0, #172) runs as its own Windows account, so it can't read your `settings.dat`, and keeps its own `collector.json`. **The decision:** its secrets (SQL passwords, webhook and ping URLs) are encrypted with **DPAPI in LocalMachine scope**, with an entropy of SqlVitals' own, because the service, the admins and the app (which hands servers over to it) are different Windows users who all read the file. LocalMachine means any process on that PC could decrypt them, so the **folder's permissions** are what keep other users out: install, and the first command that writes the file, set full control for SYSTEM and Administrators, Modify for the service's account and the installing user, and nothing inherited from `%ProgramData%`. The encryption makes a copy of the file taken off the PC useless.
+The optional [collector service](Collector-Service.md) (0.73.0, #172) runs as its own Windows account, so it can't read your `settings.dat`, and keeps its own `collector.json`. **The decision:** its secrets (SQL passwords, webhook and ping URLs, email passwords) are encrypted with **DPAPI in LocalMachine scope**, with an entropy of SqlVitals' own, because the service, the admins and the app (which hands servers over to it) are different Windows users who all read the file. LocalMachine means any process on that PC could decrypt them, so the **folder's permissions** are what keep other users out: install, and the first command that writes the file, set full control for SYSTEM and Administrators, Modify for the service's account and the installing user, and nothing inherited from `%ProgramData%`. The encryption makes a copy of the file taken off the PC useless.
 
 - **Windows authentication is recommended**: the service's account (or the PC's domain account) gets a login, and no secret is stored at all. SQL logins are for servers outside the domain. Entra MFA can't be used, since nobody is there to sign in.
 - **Secrets are never command-line arguments.** The command line takes them at a hidden prompt or from standard input, and never prints them; a secret typed into `collector.json` in clear text is refused rather than used.
 - The service's logs are scrubbed as the app's are.
 - **The share copy** (from 0.74.0, off by default) is the whole history, query text included, written to the folder you choose for other PCs to read. It holds no secret: the settings stay in the locked folder. But anyone who can read the share can read the history, so share it only with the people who could see these servers in SqlVitals.
-- **Handing a server over** gives the service the connection's SQL login and password (only when it's saved), encrypted for the PC as above, and the webhook URLs of its chat channels.
+- **Handing a server over** gives the service the connection's SQL login and password (only when it's saved), encrypted for the PC as above, and the webhook URLs and email passwords of its chat channels.
+- **Email** (0.101.0, #297): the mail server's certificate is always checked, and a password is never sent without encryption. See [Email](Chat-Notifications.md#email).
 
 ## Connections to your servers
 

@@ -1,20 +1,27 @@
 namespace SqlVitals.Engine.ChatNotifications;
 
-/// <summary>The chat service a webhook posts to (#108).</summary>
+/// <summary>What a channel posts to: a chat service's webhook (#108), or email (#297).</summary>
 public enum ChatService
 {
     Slack,
     Teams,
+    Email,
 }
 
 public static class ChatServices
 {
-    /// <summary>"Slack", "Microsoft Teams".</summary>
-    public static string Name(ChatService service) => service == ChatService.Teams ? "Microsoft Teams" : "Slack";
+    /// <summary>"Slack", "Microsoft Teams", "Email".</summary>
+    public static string Name(ChatService service) => service switch
+    {
+        ChatService.Teams => "Microsoft Teams",
+        ChatService.Email => "Email",
+        _                 => "Slack",
+    };
 }
 
 /// <summary>
-/// A Slack or Microsoft Teams channel SqlVitals posts to through an incoming webhook (#120).
+/// A Slack or Microsoft Teams channel SqlVitals posts to through an incoming webhook (#120), or
+/// people it sends email to (#297).
 /// Saved inside the DPAPI-encrypted part of settings.dat, because the webhook URL is a secret:
 /// anyone who has it can post to the channel.
 ///
@@ -32,6 +39,9 @@ public sealed class ChatChannel
 
     /// <summary>The secret. Never logged, shown only masked unless the user asks (see <see cref="WebhookUrl.Mask"/>).</summary>
     public string      WebhookUrl { get; set; } = string.Empty;
+
+    /// <summary>Where an email channel sends (#297), its password a secret too; null for Slack and Teams.</summary>
+    public EmailSettings? Email   { get; set; }
 
     /// <summary>Off pauses the channel without removing it.</summary>
     public bool        Enabled    { get; set; } = true;
@@ -81,9 +91,14 @@ public sealed class ChatChannel
     {
         var copy = (ChatChannel)MemberwiseClone();
         copy.ConnectionIds = new List<Guid>(ConnectionIds ?? []);
+        copy.Email         = Email?.Clone();
         return copy;
     }
 
-    /// <summary>The name and the masked URL, never the URL itself.</summary>
-    public override string ToString() => $"{Name} ({ChatServices.Name(Service)}, {ChatNotifications.WebhookUrl.Mask(WebhookUrl)})";
+    /// <summary>Where it posts, without a secret: the masked URL, or the recipients and the server.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Where => Service == ChatService.Email ? Email?.ToString() ?? string.Empty : ChatNotifications.WebhookUrl.Mask(WebhookUrl);
+
+    /// <summary>The name and where it posts, never a secret.</summary>
+    public override string ToString() => $"{Name} ({ChatServices.Name(Service)}, {Where})";
 }

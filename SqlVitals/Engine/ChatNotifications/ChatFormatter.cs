@@ -207,7 +207,7 @@ public static class ChatFormatter
     }
 
     // Alert times are UTC; one that lost its kind on the way is taken as UTC, not as local time.
-    private static DateTime Utc(DateTime time) =>
+    internal static DateTime Utc(DateTime time) =>
         time.Kind == DateTimeKind.Local ? time.ToUniversalTime() : DateTime.SpecifyKind(time, DateTimeKind.Utc);
 
     private static void WriteTextBlock(Utf8JsonWriter json, string text, bool subtle = false)

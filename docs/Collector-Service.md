@@ -1,6 +1,6 @@
 # Collector Service
 
-*For DBAs who want SqlVitals to keep watching when nobody is signed in.* The **SqlVitals Collector** is an **optional** Windows service. It runs on an always-on PC or server and watches SQL Server around the clock. It collects samples, raises alerts, keeps health scores and posts to Slack or Teams, the same way the app does. It is new in 0.73.0 (#172).
+*For DBAs who want SqlVitals to keep watching when nobody is signed in.* The **SqlVitals Collector** is an **optional** Windows service. It runs on an always-on PC or server and watches SQL Server around the clock. It collects samples, raises alerts, keeps health scores and posts to Slack or Teams or sends email, the same way the app does. It is new in 0.73.0 (#172).
 
 You don't need it. Without it, SqlVitals works as before: the app monitors while it runs, in the window or in the [notification area](Notifications-and-Tray.md). Use the service when a 3 a.m. problem has to be caught even with your laptop closed.
 
@@ -51,7 +51,7 @@ Your connections that match one of its servers (same server and database, ignori
 
 ## Install
 
-You need an always-on Windows 10/11 or Windows Server PC that can reach your SQL Servers (and, for chat, `https://` to Slack or Teams). You need to be an administrator on it.
+You need an always-on Windows 10/11 or Windows Server PC that can reach your SQL Servers (and, for chat, `https://` to Slack or Teams, or your mail server). You need to be an administrator on it.
 
 1. Download **SqlVitals-Collector-&lt;version&gt;-win-x64.zip** from the [latest release](https://github.com/aselasampath/sqlvitals/releases/latest). The .NET runtime is included.
 2. Unzip it to a folder every account can read, such as `C:\Program Files\SqlVitals Collector`. Install refuses a folder inside a user's profile, because the service's account can't read it.
@@ -105,7 +105,7 @@ SqlVitals.Collector.exe list
 | `add-server --server <name>` | Adds a server. Options: `--database`, `--name` (as shown in chat messages), `--sql-login <user>` (otherwise Windows authentication), `--encrypt mandatory\|optional\|strict`, `--trust-server-certificate`, `--connect-timeout <s>`, `--id <guid>` |
 | `set-password <server>` | Sets a SQL login's password again, for example after the file was copied from another PC |
 | `remove-server <server>` | Stops watching it. Its history is kept for the retention days |
-| `add-channel --name <name>` | Adds a Slack or Teams channel. Options: `--service slack\|teams` (otherwise worked out from the URL), `--servers a,b` (otherwise all), `--critical-only`, `--no-ends`, `--heartbeat off\|<1–12>h\|daily@HH:mm`, `--ping` (a dead man's switch URL as well) |
+| `add-channel --name <name>` | Adds a Slack or Teams channel. Options: `--service slack\|teams` (otherwise worked out from the URL), `--servers a,b` (otherwise all), `--critical-only`, `--no-ends`, `--heartbeat off\|<1–12>h\|daily@HH:mm`, `--ping` (a dead man's switch URL as well). From 0.101.0 [email](Chat-Notifications.md#email) instead of a webhook: `--smtp-server <name>`, `--from <address>`, `--to a@x,b@x`, `--smtp-port` (587), `--smtp-encryption starttls\|tls\|none`, `--smtp-user <user>` |
 | `remove-channel <name>` | Removes a channel |
 | `add-window --name <name>` | From 0.100.0: adds a [maintenance window](Alerts.md#maintenance-windows): alerts are recorded, and not posted until it ends. `--from <HH:mm>` on this PC's clock, `--length` (`4h`, `90m`), and `--days mon,tue` (or `daily`) or `--date yyyy-MM-dd`; `--servers a,b` (otherwise all). SqlVitals on the same PC gives the service its own windows and snoozes too; `list` says which are the app's. The checks picked with `set --notify-anyway` stay beside the ones ticked in the app |
 | `remove-window <name>` | Removes a maintenance window. One that SqlVitals gave the service comes back while SqlVitals has it: remove it there too |
@@ -116,7 +116,7 @@ SqlVitals.Collector.exe list
 | `run` | Watches in this console until Ctrl+C: for a first try, before installing |
 | `install`, `uninstall` | See [Install](#install) and [Update and uninstall](#update-and-uninstall) |
 
-**Secrets are never command-line arguments**, where they would stay in the shell's history. A password, webhook URL or ping URL is typed at a hidden prompt, or piped in: `--password-stdin` for `add-server` and `set-password`, and `--stdin` for `add-channel` (the webhook URL on the first line, the ping URL on the second).
+**Secrets are never command-line arguments**, where they would stay in the shell's history. A password, webhook URL or ping URL is typed at a hidden prompt, or piped in: `--password-stdin` for `add-server` and `set-password`, and `--stdin` for `add-channel` (the webhook URL, or the email password when there's a `--smtp-user`, on the first line, the ping URL on the next).
 
 `collector.json` is plain JSON, so you can read it. You can change the sampling settings by hand. Its secrets are stored only in their protected form (`"dpapi:…"`). A secret typed into the file in clear text is refused: the server isn't watched, or the channel isn't used, and `list` says so.
 
@@ -125,7 +125,7 @@ SqlVitals.Collector.exe list
 **The decision (#172): DPAPI with the LocalMachine scope, a locked folder, and Windows authentication recommended.**
 
 - The app's `settings.dat` is encrypted for *your* Windows user (DPAPI CurrentUser), so the service's account can't read it. The service therefore has its own file.
-- The service, the admins and the app (which hands servers over) are different Windows users who must all read that file. So its secrets (SQL passwords, webhook and ping URLs) are encrypted with **DPAPI LocalMachine**, with an entropy of SqlVitals' own. Any process on the PC could decrypt them, so **the folder's permissions are what keep other users out**. Install, and the first command that writes the file, set those permissions: full control for SYSTEM and Administrators, Modify for the service's account and the installing user, and nothing inherited from `%ProgramData%`, which every user can read. The encryption makes a copy of the file useless off the PC: a backup, a file share, a support zip.
+- The service, the admins and the app (which hands servers over) are different Windows users who must all read that file. So its secrets (SQL passwords, webhook and ping URLs, email passwords) are encrypted with **DPAPI LocalMachine**, with an entropy of SqlVitals' own. Any process on the PC could decrypt them, so **the folder's permissions are what keep other users out**. Install, and the first command that writes the file, set those permissions: full control for SYSTEM and Administrators, Modify for the service's account and the installing user, and nothing inherited from `%ProgramData%`, which every user can read. The encryption makes a copy of the file useless off the PC: a backup, a file share, a support zip.
 - **Windows authentication** keeps no secret at all, and is the recommended choice: give the service's account (or the PC's domain account) a login. A SQL login is there for servers outside the domain.
 - Logs never contain a password, access or bearer token, connection string or webhook URL (the same scrubbing as the app's), and neither do the activity log's rows (from 0.77.0).
 
@@ -151,4 +151,4 @@ See [Security and Privacy](Security-and-Privacy.md#collector-service).
 | A server is never watched; `list` says *no password* | A SQL login without a password, or one encrypted on another PC: run `set-password` |
 | *can't be read: Login failed for user 'CONTOSO\DBAPC01$'* in the log | The service's account has no login on that server: run the script from [above](#give-it-a-login-on-each-server) |
 | The service doesn't start; the event log says the settings couldn't be read | `collector.json` isn't valid JSON (after a hand edit): the message gives the line. Fix it, or run `list` to see the same message |
-| Nothing in a chat channel | Run `test`. A channel whose URL can't be decrypted on this PC is listed under *Needs fixing* by `list`: remove it and add it again |
+| Nothing in a chat channel | Run `test`. A channel whose URL or email password can't be decrypted on this PC is listed under *Needs fixing* by `list`: remove it and add it again. A service from before 0.101.0 sends no email: update it with the app |

@@ -52,6 +52,79 @@ public sealed class ChannelQueueTests
 
     private FakeSender Answer(Func<string, WebhookResult> answer) => new(_time, answer);
 
+    // ── Email (#297) ──────────────────────────────────────────────────────────
+
+    private sealed class FakeEmails(TimeProvider time, params WebhookResult[] answers) : IEmailSender
+    {
+        private readonly ConcurrentQueue<WebhookResult> _answers = new(answers);
+
+        public readonly ConcurrentQueue<string> To = new();
+        public readonly ConcurrentQueue<(string Title, double At)> Sent = new();
+
+        public Task<WebhookResult> SendAsync(EmailSettings email, ChatMessage message, CancellationToken cancel = default)
+        {
+            Sent.Enqueue((message.Title, (time.GetUtcNow() - SteppingTime.T0).TotalSeconds));
+            To.Enqueue(string.Join(" ", email.To));
+            return Task.FromResult(_answers.TryDequeue(out var answer) ? answer : Ok);
+        }
+    }
+
+    [Fact]
+    public async Task ARetriedEmail_GoesOnlyToWhoDoesntHaveItYet()
+    {
+        // One recipient has it, then the server is gone, then it takes the rest.
+        var emails = new FakeEmails(_time, Busy with { Settled = ["a@example.com"] }, TimedOut, Busy with { Settled = ["C@example.com"] });
+        var target = new ChannelTarget("On call", new EmailSettings { Host = "smtp.example.com", To = ["a@example.com", "b@example.com", "c@example.com"] });
+        using var queue = new ChannelQueue(() => target, Answer(_ => NotFound), _reports.Enqueue, _time, emails: emails);
+
+        queue.Enqueue(Message("m1"));
+        await queue.WhenIdleAsync().WaitAsync(Wait);
+        queue.Enqueue(Message("m2"));
+        await queue.WhenIdleAsync().WaitAsync(Wait);
+
+        Assert.Equal(["a@example.com b@example.com c@example.com", "b@example.com c@example.com", "b@example.com c@example.com",
+                      "b@example.com", "a@example.com b@example.com c@example.com"], emails.To);
+    }
+
+    [Fact]
+    public async Task Hurry_CutsTheWaitBetweenEmailsShort()
+    {
+        var still  = new FakeTimeProvider(SteppingTime.T0);
+        var emails = new FakeEmails(still);
+        var target = new ChannelTarget("On call", new EmailSettings { Host = "smtp.example.com", To = ["a@example.com"] });
+        using var queue = new ChannelQueue(() => target, Answer(_ => NotFound), _reports.Enqueue, still, emails: emails);
+        queue.Enqueue(Message("m1"));
+        queue.Enqueue(Message("m2"));
+        await WaitUntil(() => !_reports.IsEmpty);
+        await Task.Delay(100);   // m2 is waiting its 10 seconds
+
+        queue.Hurry();
+        await Drive(still, queue);
+
+        Assert.Equal([("m1", 0d), ("m2", 1d)], emails.Sent);
+    }
+
+    [Fact]
+    public async Task ABurstOfEmails_IsAFew_TenSecondsApart_TheRestCombined()
+    {
+        // A clock that stands still until all are queued, however slow this PC is.
+        var still  = new FakeTimeProvider(SteppingTime.T0);
+        var emails = new FakeEmails(still);
+        var target = new ChannelTarget("On call", new EmailSettings { Host = "smtp.example.com" });
+        using var queue = new ChannelQueue(() => target, Answer(_ => NotFound),
+                                           _reports.Enqueue, still, emails: emails);
+
+        foreach (var i in Enumerable.Range(1, 200))
+            queue.Enqueue(Message($"m{i}"));
+        await Drive(still, queue);
+
+        var sent = emails.Sent.ToList();
+        Assert.InRange(sent.Count, 6, 7);   // the first one may go while the rest are queued
+        Assert.Equal("m1", sent[0].Title);
+        Assert.Contains("combined", sent[^1].Title);
+        Assert.All(sent.Zip(sent.Skip(1)), pair => Assert.True(pair.Second.At - pair.First.At >= 10));
+    }
+
     // ── Order and pacing ──────────────────────────────────────────────────────
 
     [Fact]

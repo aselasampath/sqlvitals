@@ -226,6 +226,42 @@ public sealed class SettingsPageTests : IDisposable
         Assert.StartsWith("⚠  Alerts stop when this PC sleeps, shuts down, or SqlVitals is closed", alerts.TxtChatStopsWarning.Text);
     });
 
+    // #297: the form's boxes are what's tested; the logic is in SettingsViewModelTests.
+    [Fact]
+    public void AnEmailChannel_IsTypedInTheForm_InPlaceOfAWebhook() => UiThread.Run(() =>
+    {
+        var page = Open(new SettingsLocation(SettingsCategory.Alerts));
+        var alerts = Assert.IsType<AlertsCategory>(page.Shown);
+        TemplateRolloutTests.Click(alerts.BtnAddChatChannel);
+        UiThread.Layout(page, 1200, 900);
+        Assert.Equal(Visibility.Collapsed, alerts.PnlEmail.Visibility);
+
+        alerts.TxtChatName.Text = "On call";
+        alerts.CmbChatService.SelectedValue = ChatService.Email;
+        UiThread.Layout(page, 1200, 900);
+        Assert.Equal(Visibility.Visible, alerts.PnlEmail.Visibility);
+        Assert.False(alerts.TxtChatUrl.IsVisible);
+        alerts.TxtSmtpHost.Text  = "smtp.example.com";
+        alerts.TxtSmtpPort.Text  = "465";
+        alerts.CmbEmailEncryption.SelectedValue = EmailEncryption.Tls;
+        alerts.TxtEmailFrom.Text = "sqlvitals@example.com";
+        alerts.TxtEmailTo.Text   = "dba@example.com, ops@example.com";
+        alerts.TxtEmailUser.Text = "vitals";
+        alerts.TxtEmailPassword.Password = "S3cret-p4ss";
+        alerts.TxtPingUrl.Text = "https://hc-ping.com/0f3b8a5e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
+        TemplateRolloutTests.Click(alerts.BtnSaveChatChannel);
+        UiThread.Layout(page, 1200, 900);
+
+        var email = Assert.Single(_settings!.Load().ChatChannels).Email!;
+        Assert.Equal(("smtp.example.com", 465, EmailEncryption.Tls, "vitals", "S3cret-p4ss"),
+                     (email.Host, email.Port, email.Encryption, email.UserName, email.Password));
+        Assert.Equal(string.Empty, alerts.TxtEmailPassword.Password);
+        // The ping URL has a Show of its own here: there's no webhook's above.
+        Assert.Equal(string.Empty, alerts.TxtPingUrl.Text);
+        TemplateRolloutTests.Click(alerts.BtnShowPingUrl);
+        Assert.StartsWith("https://hc-ping.com/", alerts.TxtPingUrl.Text);
+    });
+
     [Fact]
     public void AChannelsHeartbeat_IsChosenInItsForm_WithItsPingUrlMaskedOnceSaved() => UiThread.Run(() =>
     {
@@ -961,6 +997,10 @@ public sealed class SettingsPageTests : IDisposable
         Category<AlertsCategoryViewModel>(page).AddChannelCommand.Execute(null);
         UiThread.Layout(page, 1200, 900);
         Render(page, theme, "Alerts-form");
+        Category<AlertsCategoryViewModel>(page).Form!.Service = ChatService.Email;
+        UiThread.Layout(page, 1200, 1900);
+        Render(page, theme, "Alerts-form-email");
+        UiThread.Layout(page, 1200, 900);
 
         // Maintenance windows and a snooze, with the window form open (#296).
         var alerts = Category<AlertsCategoryViewModel>(page);

@@ -6,7 +6,7 @@ using SqlVitals.Engine.Home;
 namespace SqlVitals.Desktop.ViewModels;
 
 /// <summary>
-/// A chat channel's card in Settings → Alerts &amp; chat (#131): never the URL, only its mask. The
+/// A chat channel's card in Settings → Alerts &amp; chat (#131): never the URL, only its mask, and never an email password. The
 /// view colours its dot and label from <see cref="Level"/>, and its status line red while
 /// <see cref="IsFailing"/> (#190).
 /// </summary>
@@ -52,7 +52,7 @@ public sealed record ChatChannelCard(
         return new ChatChannelCard(
             channel.Id,
             channel.Name,
-            $"{ChatServices.Name(channel.Service)} · {WebhookUrl.Mask(channel.WebhookUrl)}",
+            $"{ChatServices.Name(channel.Service)} · {channel.Where}",
             tags,
             label,
             level,

@@ -32,10 +32,13 @@ internal sealed class Commands(ICommandConsole console, string dataDirectory, bo
                                   is typed at a hidden prompt, or piped in with --password-stdin.
           set-password <server>   A SQL login's password again. [--password-stdin]
           remove-server <server>
-          add-channel             --name <name> [--service slack|teams] [--servers <a,b>] [--critical-only] [--no-ends]
+          add-channel             --name <name> [--service slack|teams|email] [--servers <a,b>] [--critical-only] [--no-ends]
                                   [--heartbeat off|<1-12>h|daily@HH:mm] [--ping]
                                   The webhook URL (then, with --ping, the dead man's switch URL) is typed at a hidden
                                   prompt, or piped in, one per line, with --stdin.
+                                  Email instead of a webhook: --smtp-server <name> --from <address> --to <a@x,b@x>
+                                  [--smtp-port <587>] [--smtp-encryption starttls|tls|none] [--smtp-user <user>]
+                                  Its password is typed or piped in the same way.
           remove-channel <name>
           add-window              --name <name> --from <HH:mm> --length <e.g. 4h, 90m> --days <mon,tue|daily> | --date <yyyy-MM-dd>
                                   [--servers <a,b>]
@@ -262,15 +265,29 @@ internal sealed class Commands(ICommandConsole console, string dataDirectory, bo
         channel.HeartbeatAt    = heartbeat.At;
 
         var stdin = line.Flag("stdin");
-        channel.WebhookUrl = Secret(stdin, "Webhook URL: ", "webhook URL", "stdin").Trim();
-        var service = line.Option("service") is { } named
-            ? ParseEnumText<ChatService>(named, "service")
-            : WebhookUrl.Detect(channel.WebhookUrl) ?? throw new UsageException("Couldn't tell Slack from Teams by the URL: add --service slack or --service teams.");
-        channel.Service = service;
-        var check = WebhookUrl.Check(channel.WebhookUrl, service, settings.ChatChannels, channel.Id);
-        if (check.Error is { } urlError)
-            throw new UsageException(urlError);
-        if (check.Warning is { } warning)
+        ChatService? asked = line.Option("service") is { } named ? ParseEnumText<ChatService>(named, "service") : null;
+        var smtp = line.Option("smtp-server");
+        if (smtp is not null && asked is ChatService.Slack or ChatService.Teams)
+            throw new UsageException("--smtp-server is for email: use --service email, or leave --service out.");
+        string? error, warning;
+        if (smtp is not null || asked == ChatService.Email)
+        {
+            channel.Service = ChatService.Email;
+            channel.Email   = ReadEmail(line, smtp, stdin);
+            var check = channel.Email.Check();
+            (error, warning) = (check.Error, check.Warning);
+        }
+        else
+        {
+            channel.WebhookUrl = Secret(stdin, "Webhook URL: ", "webhook URL", "stdin").Trim();
+            channel.Service = asked ?? WebhookUrl.Detect(channel.WebhookUrl)
+                              ?? throw new UsageException("Couldn't tell Slack from Teams by the URL: add --service slack or --service teams.");
+            var check = WebhookUrl.Check(channel.WebhookUrl, channel.Service, settings.ChatChannels, channel.Id);
+            (error, warning) = (check.Error, check.Warning);
+        }
+        if (error is not null)
+            throw new UsageException(error);
+        if (warning is not null)
             console.Error.WriteLine(warning);
 
         if (line.Flag("ping"))
@@ -288,9 +305,32 @@ internal sealed class Commands(ICommandConsole console, string dataDirectory, bo
         if (heartbeat.IsOn)
         {
             console.Out.WriteLine();
-            console.Out.WriteLine(HeartbeatSetup.Steps(service, heartbeat, Environment.MachineName));
+            console.Out.WriteLine(HeartbeatSetup.Steps(channel.Service, heartbeat, Environment.MachineName));
         }
         return 0;
+    }
+
+    // Refused before the password is asked for when it couldn't be sent.
+    private EmailSettings ReadEmail(CommandLine line, string? server, bool stdin)
+    {
+        var email = new EmailSettings
+        {
+            Host       = server ?? throw new UsageException("--smtp-server is needed, e.g. --smtp-server smtp.example.com."),
+            Port       = line.Option("smtp-port") is { } port
+                ? int.TryParse(port, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : 0
+                : EmailSettings.DefaultPort,
+            Encryption = ParseEnum(line, "smtp-encryption", EmailEncryption.StartTls),
+            From       = Required(line, "from"),
+            To         = EmailSettings.ParseRecipients(Required(line, "to")),
+            UserName   = line.Option("smtp-user") ?? string.Empty,
+        };
+        email.Normalize();
+        if (email.UserName.Length == 0)
+            return email;
+        if (email.Encryption == EmailEncryption.None)
+            throw new UsageException("A password isn't sent without encryption: use --smtp-encryption starttls or tls, or leave out --smtp-user.");
+        email.Password = Secret(stdin, "Email password: ", "email password", "stdin");
+        return email;
     }
 
     private int RemoveChannel(CommandLine line)
@@ -532,7 +572,7 @@ internal sealed class Commands(ICommandConsole console, string dataDirectory, bo
             foreach (var channel in settings.ChatChannels)
             {
                 var result = await chat.SendTestAsync(channel.Id).ConfigureAwait(false);
-                console.Out.WriteLine($"Chat \"{channel.Name}\": {(result.IsSuccess ? "posted the test message." : result.LogText())}");
+                console.Out.WriteLine($"Chat \"{channel.Name}\": {(result.IsSuccess ? $"posted the test message{(result.ServiceError is { } but ? $", but {but}" : "")}." : result.LogText())}");
                 failed |= !result.IsSuccess;
             }
         }

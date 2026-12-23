@@ -50,7 +50,7 @@ public sealed record ChannelStatus(DateTime? LastPostedUtc, DateTime? FailingSin
     {
         var name = channelName.Length > MaxNameInNotice ? channelName[..(MaxNameInNotice - 1)] + "…" : channelName;
         // "DBA team (Microsoft Teams)", unless the name already says which it is: "DBA team (Teams)".
-        if (!name.Contains(service == ChatService.Teams ? "Teams" : "Slack", StringComparison.OrdinalIgnoreCase))
+        if (!name.Contains(service == ChatService.Teams ? "Teams" : ChatServices.Name(service), StringComparison.OrdinalIgnoreCase))
             name += $" ({ChatServices.Name(service)})";
         return $"Alerts aren't reaching {name}: {result.Problem(service)}. Check Settings → Alerts & chat.";
     }

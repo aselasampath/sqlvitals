@@ -7,13 +7,39 @@ namespace SqlVitals.Engine.ChatNotifications;
 /// URL, or Slack to Teams) applies to messages still waiting. A class, not a record: a record's
 /// generated <see cref="object.ToString"/> would print the URL.
 /// </summary>
-public sealed class ChannelTarget(string name, ChatService service, Uri url)
+public sealed class ChannelTarget
 {
-    public string      Name    { get; } = name;
-    public ChatService Service { get; } = service;
-    public Uri         Url     { get; } = url;
+    public ChannelTarget(string name, ChatService service, Uri url) => (Name, Service, Url) = (name, service, url);
 
-    public override string ToString() => $"{Name} ({ChatServices.Name(Service)}, {WebhookUrl.Mask(Url.OriginalString)})";
+    /// <summary>An email channel (#297).</summary>
+    public ChannelTarget(string name, EmailSettings email) => (Name, Service, Email) = (name, ChatService.Email, email);
+
+    public string         Name    { get; }
+    public ChatService    Service { get; }
+
+    /// <summary>The webhook; null for email.</summary>
+    public Uri?           Url     { get; }
+
+    /// <summary>Null for a webhook.</summary>
+    public EmailSettings? Email   { get; }
+
+    /// <summary>The same channel without these recipients of its email; null when none is left.</summary>
+    internal ChannelTarget? Without(IReadOnlySet<string> settled)
+    {
+        if (Email is null || settled.Count == 0)
+            return this;
+        var left = Email.Clone();
+        left.To.RemoveAll(settled.Contains);
+        return left.To.Count == 0 ? null : new ChannelTarget(Name, left);
+    }
+
+    /// <summary>Sends one message there, once.</summary>
+    public Task<WebhookResult> SendAsync(ChatMessage message, IWebhookSender webhooks, IEmailSender emails, CancellationToken cancel) =>
+        Email is not null
+            ? emails.SendAsync(Email, message, cancel)
+            : webhooks.SendAsync(Url!, ChatFormatter.Format(message, Service), Service, cancel);
+
+    public override string ToString() => $"{Name} ({ChatServices.Name(Service)}, {Email?.ToString() ?? WebhookUrl.Mask(Url!.OriginalString)})";
 }
 
 /// <summary>How one try at sending a message went, and what happens next (#122).</summary>
@@ -51,6 +77,8 @@ public sealed record ChannelReport(ChannelTarget Target, ChatMessage Message, We
 /// <item>when more than <see cref="MaxWaiting"/> are waiting, the rest are folded into one summary
 /// message (<see cref="ChatMessageBuilder.Summary"/>), built when it's sent; a stopped monitoring
 /// message never is (#123);</item>
+/// <item>email (#297) slower, and combined sooner: at most one every <see cref="EmailPace"/>, with
+/// <see cref="MaxEmailsWaiting"/> waiting, so a bad night is a few emails and not hundreds;</item>
 /// <item>at Exit, <see cref="Hurry"/>: a message waiting to retry is tried once straight away,
 /// and nothing is retried any more, so what's waiting fits in the few seconds left (#123).</item>
 /// </list>
@@ -67,8 +95,15 @@ public sealed class ChannelQueue : IDisposable
     /// <summary>The least time between the starts of two sends.</summary>
     public static readonly TimeSpan Pace = TimeSpan.FromSeconds(1);
 
+    /// <summary>The least time between two emails (#297). The first goes at once.</summary>
+    public static readonly TimeSpan EmailPace = TimeSpan.FromSeconds(10);
+
+    /// <summary>Emails that may wait before the next ones are combined.</summary>
+    public const int MaxEmailsWaiting = 5;
+
     private readonly Func<ChannelTarget?>  _target;
     private readonly IWebhookSender        _sender;
+    private readonly IEmailSender          _emails;
     private readonly Action<ChannelReport> _report;
     private readonly TimeProvider          _time;
     private readonly NetworkGrace?         _grace;
@@ -110,11 +145,13 @@ public sealed class ChannelQueue : IDisposable
     /// </param>
     /// <param name="time">The clock for pacing and retries; <see cref="TimeProvider.System"/> when null.</param>
     /// <param name="grace">Tells when the PC has just woken up (F18); none when null.</param>
+    /// <param name="emails">Sends an email channel's messages (#297); over SMTP when null.</param>
     public ChannelQueue(Func<ChannelTarget?> target, IWebhookSender sender, Action<ChannelReport> report,
-                        TimeProvider? time = null, NetworkGrace? grace = null)
+                        TimeProvider? time = null, NetworkGrace? grace = null, IEmailSender? emails = null)
     {
         _target = target;
         _sender = sender;
+        _emails = emails ?? new SmtpEmailSender();
         _report = report;
         _time   = time ?? TimeProvider.System;
         _grace  = grace;
@@ -127,6 +164,7 @@ public sealed class ChannelQueue : IDisposable
     /// <summary>Queues a message. Never waits and never throws; after <see cref="Stop"/> the message is dropped.</summary>
     public void Enqueue(ChatMessage message)
     {
+        var most = _target()?.Service == ChatService.Email ? MaxEmailsWaiting : MaxWaiting;
         lock (_gate)
         {
             if (_stopped)
@@ -147,7 +185,7 @@ public sealed class ChannelQueue : IDisposable
                 summary.Folded!.Add(message);
                 return;
             }
-            else if (_individual >= MaxWaiting)
+            else if (_individual >= most)
             {
                 _summary = new Item(null, [message]);
                 _items.Enqueue(_summary);
@@ -216,10 +254,12 @@ public sealed class ChannelQueue : IDisposable
     private async Task DeliverAsync(ChatMessage message)
     {
         int retries = 0, rateLimited = 0, attempt = 0;
+        // An email's recipients who have it, or can't: a retry is for the others only.
+        var settled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         while (true)
         {
             await PaceAsync().ConfigureAwait(false);
-            if (_cancel.IsCancellationRequested || _target() is not { } target)
+            if (_cancel.IsCancellationRequested || _target()?.Without(settled) is not { } target)
                 return;
 
             attempt++;
@@ -227,6 +267,8 @@ public sealed class ChannelQueue : IDisposable
             var result = await SendAsync(target, message).ConfigureAwait(false);
             // Stopped while it was in flight: whoever stopped the queue counts it as not sent.
             _cancel.ThrowIfCancellationRequested();
+
+            settled.UnionWith(result.Settled);
 
             // Exiting: no time left to wait for a retry.
             var next = result.IsSuccess || _draining ? null : RetryPolicy.Decide(result, retries, rateLimited, _grace?.IsSettling == true);
@@ -238,14 +280,15 @@ public sealed class ChannelQueue : IDisposable
             if (retry.Number > 0)
                 retries = retry.Number;
             rateLimited = result.Outcome == WebhookOutcome.RateLimited ? rateLimited + 1 : 0;
-            await WaitToRetryAsync(retry.Wait).ConfigureAwait(false);
+            // Hurried: the message is tried once straight away.
+            await WaitUnlessHurriedAsync(retry.Wait).ConfigureAwait(false);
         }
     }
 
-    // Waits to retry, unless Hurry cuts it short: then the message is tried once straight away.
-    private async Task WaitToRetryAsync(TimeSpan wait)
+    // Waits, unless Hurry cuts it short.
+    private async Task WaitUnlessHurriedAsync(TimeSpan wait)
     {
-        if (_draining)
+        if (_draining || wait <= TimeSpan.Zero)
             return;
         using var either = CancellationTokenSource.CreateLinkedTokenSource(_cancel, _hurried);
         try
@@ -261,7 +304,7 @@ public sealed class ChannelQueue : IDisposable
     /// <summary>
     /// SqlVitals is exiting (#123): a message waiting to retry is tried once straight away, and
     /// nothing is retried after this, so what's waiting fits in the seconds left. The pacing stays
-    /// (Slack's limit still applies). Safe from any thread.
+    /// at one a second (Slack's limit still applies), for email too. Safe from any thread.
     /// </summary>
     public void Hurry()
     {
@@ -273,6 +316,9 @@ public sealed class ChannelQueue : IDisposable
     {
         if (_lastStart is not { } last)
             return;
+        if (!_draining && _target()?.Service == ChatService.Email)
+            await WaitUnlessHurriedAsync(EmailPace - _time.GetElapsedTime(last)).ConfigureAwait(false);
+        // Exiting: only a few seconds are left, so what's waiting goes as fast as it may.
         var wait = Pace - _time.GetElapsedTime(last);
         if (wait > TimeSpan.Zero)
             await Task.Delay(wait, _time, _cancel).ConfigureAwait(false);
@@ -282,8 +328,7 @@ public sealed class ChannelQueue : IDisposable
     {
         try
         {
-            return await _sender.SendAsync(target.Url, ChatFormatter.Format(message, target.Service), target.Service, _cancel)
-                                .ConfigureAwait(false);
+            return await target.SendAsync(message, _sender, _emails, _cancel).ConfigureAwait(false);
         }
         catch (Exception ex)
         {

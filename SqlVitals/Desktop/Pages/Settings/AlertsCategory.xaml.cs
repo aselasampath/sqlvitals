@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using SqlVitals.Desktop.ViewModels;
 using SqlVitals.Desktop.ViewModels.Settings;
+using SqlVitals.Engine.ChatNotifications;
 
 namespace SqlVitals.Desktop.Pages.Settings;
 
@@ -31,6 +32,8 @@ internal partial class AlertsCategory : UserControl
         MaintenanceHost.Content = new MaintenanceSection(model.Maintenance);
         model.PropertyChanged += OnModelChanged;
         ChannelCards.SizeChanged += (_, _) => UpdateChannelWidth();
+        // A password isn't bound: copied to the form as it's typed.
+        TxtEmailPassword.PasswordChanged += (_, _) => _form?.Password = TxtEmailPassword.Password;
         Loaded   += (_, _) => model.Activate();
         Unloaded += (_, _) => model.Deactivate();
     }
@@ -48,6 +51,9 @@ internal partial class AlertsCategory : UserControl
         if (e.PropertyName != nameof(AlertsCategoryViewModel.Form))
             return;
         _form?.FocusRequested -= Focus;
+        // The box is emptied before the new form listens, so what was typed goes nowhere else.
+        _form = null;
+        TxtEmailPassword.Clear();
         _form = ViewModel.Form;
         if (_form is null)
             return;
@@ -58,8 +64,15 @@ internal partial class AlertsCategory : UserControl
     // Once the form has laid out its boxes for the form just opened.
     private void Focus(string field) => Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
     {
-        var box = field switch
+        Control box = field switch
         {
+            nameof(EmailSettings.Host)       => TxtSmtpHost,
+            nameof(EmailSettings.Port)       => TxtSmtpPort,
+            nameof(EmailSettings.Encryption) => CmbEmailEncryption,
+            nameof(EmailSettings.From)       => TxtEmailFrom,
+            nameof(EmailSettings.To)         => TxtEmailTo,
+            nameof(EmailSettings.UserName)   => TxtEmailUser,
+            nameof(EmailSettings.Password)   => TxtEmailPassword,
             "Url"     => TxtChatUrl,
             "PingUrl" => TxtPingUrl,
             _         => TxtChatName,

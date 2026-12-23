@@ -41,8 +41,8 @@ monitoring platform first.
   chains with the head blocker named, and a transaction left open.
 - 🔔 **Watches in the background.** Start monitoring when you want it. Alerts with start, end and worst value, Windows
   notifications even with the window closed to the notification area, and a message in your team's Slack or
-  Microsoft Teams channel when an alert starts, turns critical and ends. Snooze an alert you know about, and set
-  maintenance windows for planned work.
+  Microsoft Teams channel, or an email, when an alert starts, turns critical and ends. Snooze an alert you know
+  about, and set maintenance windows for planned work.
 - 🕰️ **Remembers.** A local history of metrics, waits and top queries, compared with the same time last week.
 - 🧯 **The DBA checklist.** Deadlock history, failed and long-running SQL Agent jobs, backups against your RPO, file
   I/O latency, server settings checked against best practice, and a security audit of sysadmin, sa, TRUSTWORTHY and
@@ -95,7 +95,7 @@ Every screen is one click away in the sidebar, with a dot on the ones that have 
 - **Private.** No telemetry. Saved connections and cached results are encrypted with Windows DPAPI, and history is a
   local file on the PC that collects it: yours, or the collector service's. The cache holds no server name, login or
   password, and you can clear it on close or turn it off. Only what you set up leaves the PC: chat alerts and heartbeats
-  to your Slack or Teams channels. See [Security and Privacy](docs/Security-and-Privacy.md).
+  to your Slack or Teams channels or by email. See [Security and Privacy](docs/Security-and-Privacy.md).
 
 ## How it compares
 
@@ -104,7 +104,7 @@ Every screen is one click away in the sidebar, with a dot on the ones that have 
 | On-premises SQL Server and Azure SQL in one view | ✅ | ✅ | Azure SQL. On-premises needs Azure Arc |
 | Several servers watched continuously, with a health score each | ✅ | ❌ Activity Monitor: one server, while open | ⚠️ Per-resource metrics and alert rules you configure |
 | History, compared with last week | ✅ Local, retention you choose | ⚠️ Query Store reports, per database | ⚠️ Platform metrics; deeper data needs Log Analytics (billed per GB) |
-| Alerts, desktop notifications and Slack or Teams messages | ✅ Built in | ⚠️ SQL Agent alerts and Database Mail, set up per server | ✅ Alert rules and action groups, set up per resource |
+| Alerts, desktop notifications, and Slack, Teams or email messages | ✅ Built in | ⚠️ SQL Agent alerts and Database Mail, set up per server | ✅ Alert rules and action groups, set up per resource |
 | Blocking chains, deadlocks, Agent jobs, backups, file I/O, configuration, security | ✅ One place | ⚠️ Separate reports and monitors, one server at a time | ⚠️ Partly, Azure SQL only |
 | Query regressions with before and after plans | ✅ Query Store or its own history | ⚠️ Regressed Queries report, Query Store only | ⚠️ Query Performance Insight, Azure SQL Database only |
 | Fix scripts for indexes, statistics, settings and security risks | ✅ Review, then run yourself | ⚠️ Missing-index hint in a plan | ⚠️ Automatic tuning, Azure SQL only |

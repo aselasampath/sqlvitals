@@ -113,12 +113,11 @@ public static class ChatMessageBuilder
 
     /// <summary>The message Send test message posts (#120, #121).</summary>
     /// <param name="connections">"all monitored connections", "Sales-Prod and HR-DB"; null says only that alerts will come.</param>
-    public static ChatMessage Test(string pcName, string? connections = null) => new(
+    public static ChatMessage Test(string pcName, string? connections = null, ChatService service = ChatService.Slack) => new(
         ChatTone.Neutral,
         "SqlVitals test message",
-        connections is null
-            ? $"Test message from SqlVitals on {pcName}. Alerts will be posted here."
-            : $"Test message from SqlVitals on {pcName}. Alerts for {connections} will be posted here.",
+        $"Test message from SqlVitals on {pcName}. Alerts {(connections is null ? "" : $"for {connections} ")}will be " +
+        (service == ChatService.Email ? "sent to you." : "posted here."),
         [],
         SentFrom: null)
     {
