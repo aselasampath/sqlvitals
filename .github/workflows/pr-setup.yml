@@ -38,6 +38,16 @@ jobs:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # The runner's C: drive is slow, and TEMP and the NuGet packages are there by default. The tests
+      # keep their SQLite files in TEMP: on the work drive the Engine tests take a third of the time.
+      - name: Use the faster drive
+        shell: pwsh
+        run: |
+          $temp = New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP 'temp')
+          "TEMP=$temp" >> $env:GITHUB_ENV
+          "TMP=$temp" >> $env:GITHUB_ENV
+          "NUGET_PACKAGES=$(Join-Path $env:RUNNER_TEMP 'nuget')" >> $env:GITHUB_ENV
+
       - name: Set up .NET 10
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:

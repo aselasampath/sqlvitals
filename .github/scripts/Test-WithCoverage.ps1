@@ -28,9 +28,16 @@ $projects = [ordered]@{
     'Desktop'   = 'SqlVitals/Desktop.Tests/SqlVitals.Desktop.Tests.csproj'
     'Collector' = 'SqlVitals/Collector.Tests/SqlVitals.Collector.Tests.csproj'
 }
+# Restored once for all of them: a restore per test project costs more than this one (#313).
+Write-Host '::group::Restore'
+dotnet restore SqlVitals.slnx
+$failed = $LASTEXITCODE
+Write-Host '::endgroup::'
+if ($failed) { throw 'Restore failed.' }
+
 foreach ($name in $projects.Keys) {
     Write-Host "::group::Test $name"
-    dotnet test $projects[$name] -c $Configuration --collect 'XPlat Code Coverage' --results-directory "$OutDir/$name"
+    dotnet test $projects[$name] -c $Configuration --no-restore --collect 'XPlat Code Coverage' --results-directory "$OutDir/$name"
     $failed = $LASTEXITCODE
     Write-Host '::endgroup::'
     if ($failed) { throw "$name tests failed." }
