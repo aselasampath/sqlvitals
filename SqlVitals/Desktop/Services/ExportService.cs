@@ -420,6 +420,22 @@ public class ExportService(IWaitStatsRepository repo)
                     ("Seeks",     u => u.UserSeeks),
                     ("Scans",     u => u.UserScans)));
             }
+            var dl = (await repo.GetDuplicateIndexesAsync()).ToList();
+            if (dl.Count > 0)
+            {
+                sb.AppendLine();
+                sb.AppendLine("  -- Duplicate and Overlapping Indexes --");
+                sb.Append(Table(dl,
+                    ("Table",    d => d.TableName),
+                    ("Index",    d => d.IndexName),
+                    ("Finding",  d => d.Redundancy),
+                    ("Keep",     d => d.KeepIndex),
+                    ("Size KB",  d => d.SizeKb),
+                    ("Reads",    d => d.Reads),
+                    ("Writes",   d => d.Writes),
+                    ("Keys",     d => d.KeyColumns),
+                    ("Included", d => d.IncludedColumns)));
+            }
         }
         catch (Exception ex) { sb.AppendLine(CultureInfo.InvariantCulture, $"  ERROR: {ex.Message}"); }
         return sb.ToString();

@@ -11,7 +11,7 @@ namespace SqlVitals.Engine.Cache;
 /// date (a restore), and the last index created or altered on a user table (a rebuild, a new index).
 /// The fragmentation scan (<c>sys.dm_db_index_physical_stats</c>), the heaviest query in the app,
 /// is kept per pair of criteria and checked against that alone: a restart doesn't change
-/// fragmentation. Missing and unused indexes and usage patterns are checked against the server's
+/// fragmentation. Missing, unused and duplicate indexes and usage patterns are checked against the server's
 /// version and start time too, since the index DMVs reset when it restarts; stale statistics also
 /// against the newest statistics update, so an UPDATE STATISTICS is seen, and the database's
 /// compatibility level and AUTO_UPDATE_STATISTICS, which they are judged by (#286).
@@ -54,6 +54,10 @@ public sealed class CachingIndexRepository : IIndexRepository
                                      keep: h => h.Missing.All(m => m.Match != MissingIndexMatch.NotCompared));
         return (health.Missing, health.Unused);
     }
+
+    public async Task<IEnumerable<DuplicateIndex>> GetDuplicateIndexesAsync(CancellationToken cancellationToken = default) =>
+        await ReadListAsync(new CacheKey(_connectionId, CacheKind.IndexDuplicates), ServerAndDatabase(d => d.Validator),
+                            _inner.GetDuplicateIndexesAsync, cancellationToken);
 
     public async Task<IEnumerable<IndexUsagePattern>> GetIndexUsagePatternsAsync(CancellationToken cancellationToken = default) =>
         await ReadListAsync(new CacheKey(_connectionId, CacheKind.IndexUsage), ServerAndDatabase(d => d.Validator),

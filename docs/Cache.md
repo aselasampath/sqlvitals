@@ -15,7 +15,7 @@ Each is checked first against the connection's **database**: which database it i
 | Result | Also checked against | Kept for (Normal) |
 |---|---|---|
 | Fragmentation (`sys.dm_db_index_physical_stats`), the slowest query in the app: one result per **Min Frag %** and **Min Page Count** | Nothing else: a restart doesn't change fragmentation | 12 h |
-| Missing indexes, unused indexes, index usage | The server's version and start time: these DMVs reset when it restarts | 30 min |
+| Missing indexes, unused indexes, duplicate indexes (from 0.99.0), index usage | The server's version and start time: these DMVs reset when it restarts | 30 min |
 | Stale statistics | The server's version and start time, and the newest statistics update (`STATS_DATE`), so an `UPDATE STATISTICS`, yours or SQL Server's own, is seen; from 0.95.0 also the database's compatibility level and `AUTO_UPDATE_STATISTICS`, which they are judged by | 30 min |
 
 So opening Index Health again within 12 hours doesn't scan the database unless an index was created or rebuilt: the Fragmentation tab says *… · scanned 3 h ago*, and its own **↻ Refresh** scans again. What these checks can't see is left to the maximum age and Refresh: fragmentation growing with writes, an index reorganized, usage counts moving on. On Azure SQL Database, which reports no start time, a failover isn't noticed either. Missing indexes that couldn't be [compared with the existing ones](Index-and-Statistics-Maintenance.md#compared-with-existing-indexes) aren't kept.
@@ -121,7 +121,7 @@ The longest a result stays good, by kind:
 | Server info | 1 d | 7 d | 30 d |
 | Fragmentation scan | 2 h | 12 h | 48 h |
 | Table and index sizes, database lists, config checks, security audit | 15 min | 1 h | 6 h |
-| Index usage, missing indexes, stale statistics | 10 min | 30 min | 2 h |
+| Index usage, missing and duplicate indexes, stale statistics | 10 min | 30 min | 2 h |
 
 Results that never change once read (closed Query Store intervals, a query's text or a plan by its id, a histogram for one `last_updated`) have no maximum age. Only the size limit, a clear, or their own check removes them.
 

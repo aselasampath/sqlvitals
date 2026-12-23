@@ -38,6 +38,7 @@ public sealed class IndexCacheTests(SqlServerFixture server) : IDisposable
             scanned = (await repo.GetIndexFragmentationAsync(0, 0)).ToList();
             stale   = (await repo.GetStaleStatisticsAsync()).ToList();
             await repo.GetIndexHealthAsync();
+            await repo.GetDuplicateIndexesAsync();
             await repo.GetIndexUsagePatternsAsync();
             Assert.All(first.Summary.Reads, r => Assert.Equal(CacheSource.Live, r.Source));
         }
@@ -47,9 +48,10 @@ public sealed class IndexCacheTests(SqlServerFixture server) : IDisposable
         Assert.Equal(scanned, await again.GetIndexFragmentationAsync(0, 0));
         Assert.Equal(stale, await again.GetStaleStatisticsAsync());
         await again.GetIndexHealthAsync();
+        await again.GetDuplicateIndexesAsync();
         await again.GetIndexUsagePatternsAsync();
 
-        Assert.Equal(4, second.Summary.Reads.Count);
+        Assert.Equal(5, second.Summary.Reads.Count);
         Assert.All(second.Summary.Reads, r => Assert.Equal(CacheSource.Verified, r.Source));
         Assert.NotEmpty(scanned);
     }

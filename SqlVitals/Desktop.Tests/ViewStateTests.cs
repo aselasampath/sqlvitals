@@ -247,6 +247,7 @@ public sealed class ViewStateTests
                 return Task.FromResult<(IEnumerable<MissingIndex>, IEnumerable<UnusedIndex>)>(
                     (_reads % 2 == 0 ? rows : rows.Reverse(), []));
             },
+            GetDuplicateIndexesAsync = () => Task.FromResult<IEnumerable<DuplicateIndex>>([]),
             GetIndexUsagePatternsAsync = () => Task.FromResult<IEnumerable<IndexUsagePattern>>([]),
             GetIndexFragmentationAsync = (_, _) => Task.FromResult<IEnumerable<IndexFragmentation>>([]),
         };

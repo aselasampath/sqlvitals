@@ -108,6 +108,10 @@ internal sealed class FakeRepository : IWaitStatsRepository
     Task<(IEnumerable<MissingIndex> Missing, IEnumerable<UnusedIndex> Unused)> IIndexRepository.GetIndexHealthAsync(CancellationToken cancellationToken) =>
         GetIndexHealthAsync is { } answer ? Answered(nameof(GetIndexHealthAsync), answer(), cancellationToken) : Unanswered<Task<(IEnumerable<MissingIndex> Missing, IEnumerable<UnusedIndex> Unused)>>(nameof(GetIndexHealthAsync), cancellationToken);
 
+    public Func<Task<IEnumerable<DuplicateIndex>>>? GetDuplicateIndexesAsync { get; set; }
+    Task<IEnumerable<DuplicateIndex>> IIndexRepository.GetDuplicateIndexesAsync(CancellationToken cancellationToken) =>
+        GetDuplicateIndexesAsync is { } answer ? Answered(nameof(GetDuplicateIndexesAsync), answer(), cancellationToken) : Unanswered<Task<IEnumerable<DuplicateIndex>>>(nameof(GetDuplicateIndexesAsync), cancellationToken);
+
     public Func<Task<IEnumerable<IndexUsagePattern>>>? GetIndexUsagePatternsAsync { get; set; }
     Task<IEnumerable<IndexUsagePattern>> IIndexRepository.GetIndexUsagePatternsAsync(CancellationToken cancellationToken) =>
         GetIndexUsagePatternsAsync is { } answer ? Answered(nameof(GetIndexUsagePatternsAsync), answer(), cancellationToken) : Unanswered<Task<IEnumerable<IndexUsagePattern>>>(nameof(GetIndexUsagePatternsAsync), cancellationToken);

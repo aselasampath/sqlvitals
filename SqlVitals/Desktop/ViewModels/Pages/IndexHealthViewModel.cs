@@ -15,7 +15,7 @@ namespace SqlVitals.Desktop.ViewModels.Pages;
 
 /// <summary>
 /// Index Health (#150, #187), from the connection's database: the missing indexes SQL Server asks
-/// for, the unused ones, how each index is used, and the fragmented ones, each with a script to
+/// for, the unused ones, those that duplicate another (#292), how each index is used, and the fragmented ones, each with a script to
 /// review (nothing is run). Read once and on Refresh; the fragmentation can be read again on its
 /// own with other criteria, cancelling a read of it still running. The verdict names the missing
 /// indexes asked for most, and the unused ones. An unused or fragmented row links to its table on
@@ -29,8 +29,8 @@ namespace SqlVitals.Desktop.ViewModels.Pages;
 public sealed partial class IndexHealthViewModel(IIndexRepository repo, IServerRepository server, IDialogService dialogs,
                                                  INavigator navigator, TimeProvider? time = null) : PageViewModel
 {
-    /// <summary>The tabs: missing, unused, usage, fragmentation.</summary>
-    internal const int MissingTab = 0, UnusedTab = 1, UsageTab = 2, FragmentationTab = 3;
+    /// <summary>The tabs: missing, unused, duplicates, usage, fragmentation.</summary>
+    internal const int MissingTab = 0, UnusedTab = 1, DuplicatesTab = 2, UsageTab = 3, FragmentationTab = 4;
 
     internal const double DefaultMinFragPct   = 10;
     internal const long   DefaultMinPageCount = 1000;
@@ -57,6 +57,17 @@ public sealed partial class IndexHealthViewModel(IIndexRepository repo, IServerR
     [NotifyCanExecuteChangedFor(nameof(OpenUnusedTableCommand))]
     private UnusedIndex? _selectedUnused;
 
+    /// <summary>The indexes another makes redundant (#292): exact duplicates first, then the largest.</summary>
+    public GridRows<DuplicateIndex> Duplicates { get; } = [];
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(OpenDuplicateTableCommand))]
+    private DuplicateIndex? _selectedDuplicate;
+
+    /// <summary>Why the duplicates couldn't be read; empty when they were. The other tabs are read regardless.</summary>
+    [ObservableProperty]
+    private string _duplicatesError = string.Empty;
+
     /// <summary>How each index is read and written.</summary>
     public GridRows<IndexUsagePattern> Usage { get; } = [];
 
@@ -66,6 +77,7 @@ public sealed partial class IndexHealthViewModel(IIndexRepository repo, IServerR
     /// <summary>What the CREATE, DROP and maintenance scripts cover: the rows selected, or those shown.</summary>
     public ScriptScope MissingScope { get; } = new("CREATE");
     public ScriptScope UnusedScope { get; } = new("DROP");
+    public ScriptScope DuplicatesScope { get; } = new("DROP");
     public ScriptScope FragmentationScope { get; } = new("Maintenance");
 
     /// <summary>A missing index to show: the verdict's Show it selected it. The view scrolls to it, past a search, and opens the drawer.</summary>
@@ -89,7 +101,7 @@ public sealed partial class IndexHealthViewModel(IIndexRepository repo, IServerR
         var (missing, unused) = await repo.GetIndexHealthAsync(cancel);
         var missingList = missing.ToList();
         var unusedList  = unused.ToList();
-        Verdict = IndexHealthVerdict.From(missingList, unusedList);
+        Verdict = IndexHealthVerdict.From(missingList, unusedList, []);
         _judged = true;
 
         // A refresh keeps each grid's column sort and filter; the order below is only the default.
@@ -99,6 +111,13 @@ public sealed partial class IndexHealthViewModel(IIndexRepository repo, IServerR
         SelectedMissing = Missing.FirstOrDefault(m => keptMissing is not null && Key(m) == Key(keptMissing));
         SelectedUnused  = Unused.FirstOrDefault(u => keptUnused is not null && Key(u) == Key(keptUnused));
 
+        // On their own, after the two lists above are shown: a verdict without them until they are read.
+        var duplicates = await ReadDuplicatesAsync(cancel);
+        Verdict = IndexHealthVerdict.From(missingList, unusedList, duplicates);
+        var keptDuplicate = SelectedDuplicate;
+        Duplicates.Replace(duplicates ?? []);
+        SelectedDuplicate = Duplicates.FirstOrDefault(d => keptDuplicate is not null && Key(d) == Key(keptDuplicate));
+
         var usage     = await repo.GetIndexUsagePatternsAsync(cancel);
         var keptUsage = SelectedUsage;
         Usage.Replace(usage);
@@ -106,6 +125,22 @@ public sealed partial class IndexHealthViewModel(IIndexRepository repo, IServerR
 
         await CheckOnlineRebuildAsync(cancel);
         await ReadFragmentationAsync(criteria.MinFrag, criteria.MinPages, cancel);
+    }
+
+    // The duplicates (#292); null, and why on their tab, when they can't be read: the rest of the page doesn't need them.
+    private async Task<List<DuplicateIndex>?> ReadDuplicatesAsync(CancellationToken cancel)
+    {
+        try
+        {
+            var duplicates = (await repo.GetDuplicateIndexesAsync(cancel)).ToList();
+            DuplicatesError = string.Empty;
+            return duplicates;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && !cancel.IsCancellationRequested)
+        {
+            DuplicatesError = $"The indexes couldn't be compared: {ex.Message}";
+            return null;
+        }
     }
 
     // Whether this read judged the missing and unused indexes. A failed fragmentation read after
@@ -123,6 +158,8 @@ public sealed partial class IndexHealthViewModel(IIndexRepository repo, IServerR
 
     private static (string, string, string, string) Key(UnusedIndex u) => (u.DatabaseName, u.SchemaName, u.TableName, u.IndexName);
 
+    private static (string, string, string, string) Key(DuplicateIndex d) => (d.DatabaseName, d.SchemaName, d.TableName, d.IndexName);
+
     private static (string, string, string?) Key(IndexUsagePattern u) => (u.DatabaseName, u.TableName, u.IndexName);
 
     private static (string, string, string, string?, string) Key(IndexFragmentation f) =>
@@ -134,6 +171,7 @@ public sealed partial class IndexHealthViewModel(IIndexRepository repo, IServerR
         {
             case IndexHealthVerdict.ShowMissing: ShowTopMissing();     break;
             case IndexHealthVerdict.ShowUnused:  TabIndex = UnusedTab; break;
+            case IndexHealthVerdict.ShowDuplicates: TabIndex = DuplicatesTab; break;
         }
     }
 
@@ -158,6 +196,13 @@ public sealed partial class IndexHealthViewModel(IIndexRepository repo, IServerR
         (row ?? SelectedUnused) is { } index ? OpenTable(index.DatabaseName, index.SchemaName, index.TableName) : Task.CompletedTask;
 
     private bool CanOpenUnusedTable(UnusedIndex? row) => (row ?? SelectedUnused) is not null;
+
+    /// <summary>Opens Table Statistics on a duplicate index's table: <paramref name="row"/>, or the grid's current row.</summary>
+    [RelayCommand(CanExecute = nameof(CanOpenDuplicateTable))]
+    private Task OpenDuplicateTable(DuplicateIndex? row) =>
+        (row ?? SelectedDuplicate) is { } index ? OpenTable(index.DatabaseName, index.SchemaName, index.TableName) : Task.CompletedTask;
+
+    private bool CanOpenDuplicateTable(DuplicateIndex? row) => (row ?? SelectedDuplicate) is not null;
 
     /// <summary>Opens Table Statistics on a fragmented index's table: <paramref name="row"/>, or the grid's current row.</summary>
     [RelayCommand(CanExecute = nameof(CanOpenFragmentedTable))]
@@ -223,6 +268,30 @@ public sealed partial class IndexHealthViewModel(IIndexRepository repo, IServerR
             notice,
             UnusedIndexDropScript.Build(indexes, now),
             $"DropUnusedIndexes_{now:yyyyMMdd_HHmm}.sql"), modal: true);
+    }
+
+    /// <summary>The DROP INDEX script for the duplicate indexes selected, or those shown (#292).</summary>
+    [RelayCommand]
+    private void DropDuplicatesScript(IEnumerable? shown)
+    {
+        var indexes = Scripted(shown, Duplicates, DuplicatesScope);
+        if (indexes.Count == 0) return;
+
+        int dropped  = indexes.Count(i => i.CanDrop);
+        int overlaps = indexes.Count(i => i.Redundancy == IndexRedundancy.Overlapping);
+        int unique   = indexes.Count - dropped - overlaps;
+        var notice =
+            $"Review before running. {dropped:N0} exact duplicate(s) will be dropped" +
+            (overlaps > 0 ? $"; {overlaps:N0} overlapping index(es) are commented out for review" : "") +
+            (unique > 0 ? $"; {unique:N0} unique index(es) are commented out" : "") +
+            ". A query that names a dropped index in a hint fails. SqlVitals does not run this script.";
+
+        var now = _time.GetLocalNow().DateTime;
+        dialogs.ShowSqlScript(new SqlScript(
+            "Drop Duplicate Indexes",
+            notice,
+            DuplicateIndexDropScript.Build(indexes, now),
+            $"DropDuplicateIndexes_{now:yyyyMMdd_HHmm}.sql"), modal: true);
     }
 
     /// <summary>The ALTER INDEX script for the fragmented indexes selected, or those shown.</summary>
