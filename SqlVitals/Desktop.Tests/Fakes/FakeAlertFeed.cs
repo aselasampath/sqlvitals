@@ -70,6 +70,7 @@ internal sealed class FakeAlertFeed : IAlertFeed
         public IReadOnlyList<StoredConnection> ReadConnections() => [];
         public IReadOnlyList<MetricHistoryPoint> ReadMetrics(Guid connectionId, DateTime fromUtc, DateTime toUtc, TimeSpan bucket) => [];
         public IReadOnlyList<CounterHistoryBucket> ReadCounters(Guid connectionId, DateTime fromUtc, DateTime toUtc, TimeSpan bucket) => [];
+        public int ReadMostQueriesPerSnapshot(Guid connectionId, DateTime fromUtc, DateTime toUtc) => 0;
         public IReadOnlyList<HistoryQueryTotals> ReadQueryTotals(Guid connectionId, DateTime fromUtc, DateTime toUtc) => [];
         public IReadOnlyDictionary<string, QueryTextInfo> ReadQueryTexts(Guid connectionId, IReadOnlyCollection<string> queryHashes) =>
             _empty.ReadQueryTexts(connectionId, queryHashes);
