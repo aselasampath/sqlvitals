@@ -132,6 +132,9 @@ The login lacks a permission to make or read an Extended Events session. The ver
 **Where are my ORM's queries?**
 Tick **T-SQL** before **● Start**. From 0.104.0 a capture takes in stored-procedure calls only, unless you tick more. See [Profiler → What to capture](Profiler.md#what-to-capture).
 
+**It says events were missed.**
+More calls arrive between two polls than the server's buffer holds. Raise **Min duration**, tick less to capture, or pick a shorter **Poll**. See [Profiler → When events are missed](Profiler.md#when-events-are-missed).
+
 **Is a trace session left running on my server?**
 Not after you stop it. It's dropped on Stop, when you leave the page, and when the app exits. Closing the window only hides it to the notification area, and a running trace keeps running until you stop it or choose **Exit**. A session left by a crash is removed at the next Start. To check or remove it by hand, see [Profiler → Under the hood](Profiler.md#under-the-hood).
 

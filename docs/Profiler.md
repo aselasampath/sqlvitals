@@ -8,14 +8,14 @@
 
 ## How to use it
 
-**The verdict** (from 0.65.0) says what the capture is doing: *Not capturing* (with **Start**), *Capturing; no call yet*, *Capturing: 5 calls so far* with the slowest call, *This login can't capture calls* with what it is [missing](#permissions), *Stopped, with 1,204 calls captured*, or, in amber, *Capturing, but 340 events were dropped*. **Start**, **Stop** and **Show the slowest** do what they say. See [The page template](Getting-Started.md#verdict-first-then-the-detail).
+**The verdict** (from 0.65.0) says what the capture is doing: *Not capturing* (with **Start**), *Capturing; no call yet*, *Capturing: 5 calls so far* with the slowest call, *This login can't capture calls* with what it is [missing](#permissions), *Stopped, with 1,204 calls captured*, or, in amber, *Capturing, but 340 events were missed* (see [When events are missed](#when-events-are-missed)). **Start**, **Stop** and **Show the slowest** do what they say. See [The page template](Getting-Started.md#verdict-first-then-the-detail).
 
 ![Profiler: the verdict says the trace is capturing, 5 calls so far, above the trace's controls and the calls](images/page-template/sp-trace.png)
 
 1. Tick [what to capture](#what-to-capture), and set **Min duration (ms)**: only calls at least this slow are captured. **On a busy server, start high** (e.g. 100 ms) and lower it if needed.
 2. Pick a **Poll** interval: how often new calls are fetched.
 3. Press **● Start**. It's unavailable with nothing ticked, or while the login lacks a [permission](#permissions).
-4. Watch the calls come in. **Auto-scroll** keeps the newest call in view. **Clear** empties the list.
+4. Watch the calls come in, newest first. **Pause** holds the list still to read it; see [Reading while it runs](#reading-while-it-runs). **Clear** empties the list.
 5. Press **■ Stop** when you're done. The trace also stops when you leave the page or [exit the app](#closing-sqlvitals-while-a-trace-runs). Closing or minimizing the window only [hides it to the notification area](Notifications-and-Tray.md#running-in-the-notification-area) by default, and a running trace **keeps running** until you stop it or choose **Exit**.
 
 ### What to capture
@@ -32,6 +32,23 @@ From 0.104.0. The choices apply **on the server** when you press **● Start**, 
 > ⚠️ **T-SQL, statements and All can each mean far more events.** The buffer holds the newest 1,000 between two polls, so on a busy server the calls you want can be pushed out. Set a **Min duration** first.
 
 A kind that isn't ticked has no rows. Before 0.104.0 parameterised queries always showed, and **Hide sp_executesql** hid them.
+
+### Reading while it runs
+
+From 0.105.0.
+
+- **Pause** holds the list still. The capture and the reading go on, and the button says how many calls wait: **Resume (120 waiting)** shows them. Pausing doesn't stop anything on the server; **■ Stop** does.
+- **A selected call stays where it is** in the window, with its neighbours, while calls arrive above it. So does a list you scrolled down with **Auto-scroll** off.
+- **Auto-scroll** keeps the newest call in view. It waits while a call is selected, or while the list is sorted by a column other than **Time**.
+- The list keeps the newest **10,000** calls (5,000 before).
+
+### When events are missed
+
+The server keeps a capture's newest 1,000 events. If more than that arrive between two polls, the oldest go before SqlVitals reads them. The verdict turns amber and says how many, and still says so after **■ Stop**. A quiet server never shows it.
+
+To miss fewer: raise **Min duration**, tick less under [What to capture](#what-to-capture), or pick a shorter **Poll**.
+
+> Before 0.105.0 the page went by the server's own count of dropped events, which stays 0 when this happens, so nothing was said.
 
 ### Closing SqlVitals while a trace runs
 
@@ -68,7 +85,7 @@ Narrow the list with the filters above it:
 
 | Filter | Shows |
 |---|---|
-| **Search** | Procedure name or statement text contains… |
+| **Filter rows…** | Calls that have every word you type, in any column or in the statement (from 0.105.0; before, **Search** looked at the name and the statement only). Use "double quotes" for a phrase. |
 | **Database / Login / Application / Host / Event / Result** | Only the values ticked (from 0.83.0). Each box opens a list with a check box per value captured, and **(All)** at the top. Tick as many as you like: a call shows when its value is any of those ticked, and when it matches every box. Nothing ticked, or **(All)**, means no filter. |
 | **SPID** | One session |
 | **Dur ≥ / CPU ≥ / Reads ≥** | Only calls at least this heavy |
@@ -76,7 +93,7 @@ Narrow the list with the filters above it:
 | **Top-level only** | Off by default (from 0.84.0). Shows only the calls the application made (**Level** 1). Totals over the rows then aren't counted twice. A call whose caller isn't known yet stays (see [below](#called-by-and-level)). |
 | **Hide SqlVitals calls** | On by default (from 0.83.0). Hides the calls SqlVitals itself makes while the trace runs: reading the trace's ring buffer, refreshing its pages, and the [collector service](Collector-Service.md) if it watches this server. They show as application **SqlVitals** or **SqlVitals Collector**. Untick it to see them again: the trace keeps running. |
 
-A closed box shows what's ticked: **(All)**, the value itself when one is ticked, or **3 selected**; hover it for the full list. Values you've ticked stay in the list after their calls have left the buffer (it keeps the newest 5,000), and the list stays open, with its ticks, while new calls arrive. **Esc** closes it.
+A closed box shows what's ticked: **(All)**, the value itself when one is ticked, or **3 selected**; hover it for the full list. Values you've ticked stay in the list after their calls have left the buffer (it keeps the newest 10,000), and the list stays open, with its ticks, while new calls arrive. **Esc** closes it.
 
 > **Known limit:** **Hide SqlVitals calls** knows SqlVitals's calls by their application name. If you gave a connection its own `Application Name` in its [additional connection parameters](Connections.md), SqlVitals keeps that name, so its calls aren't recognised and still show. To hide them too, take `Application Name` out of that connection's additional parameters, so its calls are named **SqlVitals** again.
 
@@ -102,7 +119,7 @@ A procedure that calls itself shows the outer call as its caller.
 - **The caller hasn't ended yet.** A caller's event comes in after its children's, so a procedure still running leaves its children without one. Until it ends they show level 1, and **Top-level only** shows them; Called by and Level fill in at the poll after it ends, on the same rows.
 - **The procedure was run without the word `EXEC`** (`dbo.A 1` as the first line of a batch). With only stored procedures ticked, only batches that contain `EXEC` are captured, so its caller isn't known, and it has no CPU, reads or result.
 - **The application prepared the call and runs it by its handle** (`sp_execute`, as some ODBC and JDBC drivers do). What a handle runs isn't known on the server, so only **T-SQL** captures these. Tick it for their values, CPU and result.
-- **The caller's event was lost**: dropped by the ring buffer under load (the verdict says so), or the caller is in another database and only **This one** is captured.
+- **The caller's event was lost**: pushed out of the buffer under load (the verdict [says so](#when-events-are-missed)), or the caller is in another database and only **This one** is captured.
 - **The event has no activity id.** Then Level is empty too; a client's event is still the client's.
 
 **Min duration** doesn't break it: a procedure never runs longer than the one that called it, so if a call was captured, its caller was too. A function or trigger in between isn't captured, so a procedure it called shows the procedure above it as its caller.
@@ -139,7 +156,8 @@ Tracing a busy server isn't free, so Profiler:
 - **never starts on its own**; you press Start;
 - captures **only stored-procedure calls in the connected database** unless you tick more, and only the events of what is ticked;
 - caps its buffer (4 MB, 1,000 events) and applies **Min duration** on the server, so fast calls cost almost nothing;
-- **warns you** in the verdict if events are dropped or truncated, instead of making the server look quiet.
+- reads the buffer **once per poll** (twice before 0.105.0);
+- **warns you** in the verdict if [events are missed](#when-events-are-missed), instead of making the server look quiet.
 
 ---
 
@@ -166,6 +184,10 @@ Each is narrowed on the server (`TraceSessionSql`): `module_end` and `sp_stateme
 **Permission check.** `SpTrace/Permissions.sql` asks `HAS_PERMS_BY_NAME` for each name; `NULL` means the server doesn't have it. `TracePermissions.Evaluate`, a pure function, says what is missing and writes the script. `StartTraceAsync` checks again and throws `TracePermissionException` before it makes anything.
 
 **Parsing.** Ring-buffer XML is shredded in C# (`SpTraceXmlParser`), not with T-SQL `.nodes()`, so the monitored server doesn't spend CPU on it. It is pure, and unit-tested.
+
+**Events missed** are the target's `totalEventsProcessed` less the distinct events read since Start. Its `droppedCount` stays 0 when the ring buffer overwrites its oldest events, on SQL Server 2017 to 2025.
+
+**The list** (`GridRows.Update`) adds and removes only the rows that changed at each poll, so 10,000 rows cost the window what the poll brought in.
 
 **Values** are read by `CallTextReader`, with ScriptDom: Extended Events has no field for parameters, but writes the call as T-SQL. A variable is replaced by a value only when the text says what it holds.
 
