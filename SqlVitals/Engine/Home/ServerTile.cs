@@ -30,6 +30,7 @@ public enum TileAction { Open, Retry, Start }
 /// <param name="LastError">Why the last collection failed, credentials masked.</param>
 /// <param name="NotMonitoredReason">Why it isn't monitored, e.g. "Stopped by you at 10:42…".</param>
 /// <param name="CanStart">Start can be pressed: false while the password or the sign-in is missing.</param>
+/// <param name="Quiet">In maintenance or with a snooze (#296): <see cref="QuietText.Mark"/>.</param>
 public sealed record TileInput(
     Guid         Id,
     string       Name,
@@ -43,7 +44,8 @@ public sealed record TileInput(
     string?      LastError          = null,
     string?      NotMonitoredReason = null,
     bool         CanStart           = true,
-    ElsewhereWatch? Elsewhere       = null);
+    ElsewhereWatch? Elsewhere       = null,
+    (string Label, string ToolTip)? Quiet = null);
 
 /// <summary>
 /// What a collector service knows of a connection the app hands to it (#172), read from the
@@ -83,6 +85,12 @@ public sealed record ServerTile(
     TileAction              Action,
     bool                    CanAct)
 {
+    /// <summary>"MAINTENANCE", "SNOOZED", "2 SNOOZED" (#296), so a quiet server isn't taken for a healthy one; null otherwise.</summary>
+    public string? QuietLabel { get; init; }
+
+    /// <summary>What is quiet, and until when.</summary>
+    public string? QuietToolTip { get; init; }
+
     /// <summary>The label beside the name: "CRITICAL", "UNREACHABLE", "OFF"…</summary>
     public string StatusLabel => Label(Status).ToUpperInvariant();
 
@@ -100,7 +108,8 @@ public sealed record ServerTile(
         TileStatus.Off     => $"{Name}, not monitored",
         TileStatus.Waiting => $"{Name}, waiting for the first sample",
         _                  => $"{Name}, {Headline.ToLower(CultureInfo.CurrentCulture)}, score {ScoreText} of {HealthScore.Max}",
-    } + (IsActive ? ", the active connection" : string.Empty);
+    } + (IsActive ? ", the active connection" : string.Empty)
+      + (QuietLabel is { } quiet ? $", {quiet.ToLower(CultureInfo.CurrentCulture)}" : string.Empty);
 
     /// <summary>Its place in the sort: unreachable and critical first, not monitored last.</summary>
     public int Rank => Status switch
@@ -151,6 +160,14 @@ public sealed record ServerTile(
 
     /// <param name="now">This PC's clock, so a time from another day shows its date.</param>
     public static ServerTile From(TileInput input, DateTime now)
+    {
+        var tile = Of(input, now);
+        // A server nobody watches notifies nothing anyway.
+        return input.Quiet is { } quiet && tile.Status != TileStatus.Off
+            ? tile with { QuietLabel = quiet.Label, QuietToolTip = quiet.ToolTip } : tile;
+    }
+
+    private static ServerTile Of(TileInput input, DateTime now)
     {
         if (input.Elsewhere is { } elsewhere)
             return FromElsewhere(input, elsewhere, now);

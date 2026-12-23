@@ -12,6 +12,9 @@ namespace SqlVitals.Engine.ChatNotifications;
 /// <item>An alert <b>turning critical</b> is posted as "Now critical" when the channel was told
 /// about it. When it wasn't (a Critical only channel skipped the warning, or the alert started
 /// while the channel was off or before it was added), it's posted as a new critical alert.</item>
+/// <item>An alert <b>still active</b> when its snooze or maintenance window is over (#296, see
+/// <see cref="AlertGate"/>) is posted as "Still active" when the channel was told about it, and as
+/// a new alert when it wasn't.</item>
 /// <item>An alert <b>getting worse</b> posts nothing.</item>
 /// <item>An alert <b>ending</b> is posted only when the channel was told about it, even if the
 /// channel's filters changed since: ends follow starts. Back to normal is posted when the
@@ -63,6 +66,15 @@ public sealed class ChannelRouter
                     break;
 
                 case AlertChangeKind.Escalated when Takes(channel, connectionId, HealthLevel.Critical):
+                    _told[alert.Id] = connectionName ?? DeletedConnection;
+                    raised.Add(new RaisedAlert(alert));
+                    break;
+
+                case AlertChangeKind.StillActive when _told.ContainsKey(alert.Id):
+                    raised.Add(new RaisedAlert(alert, StillActive: true));
+                    break;
+
+                case AlertChangeKind.StillActive when Takes(channel, connectionId, alert.Severity):
                     _told[alert.Id] = connectionName ?? DeletedConnection;
                     raised.Add(new RaisedAlert(alert));
                     break;

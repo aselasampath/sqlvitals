@@ -39,13 +39,18 @@ public sealed partial class AlertsViewModel : PageViewModel
     /// <summary>A change is queued to the history writer, which saves it within moments; reading straight away could miss it.</summary>
     internal static readonly TimeSpan ReloadDelay = TimeSpan.FromSeconds(1);
 
+    /// <summary>A snooze changes only the settings, already saved when it's told: no history to wait for.</summary>
+    internal static readonly TimeSpan QuietDelay = TimeSpan.FromMilliseconds(20);
+
     /// <summary>Keeps the durations of active alerts moving while nothing else changes.</summary>
     internal static readonly TimeSpan DurationsInterval = TimeSpan.FromSeconds(30);
 
     private readonly IAlertFeed                _monitoring;
     private readonly ConnectionSettingsService _settings;
     private readonly INavigator                _navigator;
+    private readonly IUiDispatcher             _ui;
     private readonly TimeProvider              _time;
+    private readonly SnoozeMenu                _snooze;
 
     // A read has started: a filter changed after it reads again.
     private bool _read;
@@ -55,13 +60,16 @@ public sealed partial class AlertsViewModel : PageViewModel
 
     /// <param name="connectionId">The connection to filter on at first, e.g. the one a notification was about; null for all.</param>
     /// <param name="monitoring">The alerts saved and active now: the app's <see cref="MonitoringManager"/>.</param>
-    public AlertsViewModel(IAlertFeed monitoring, ConnectionSettingsService settings, INavigator navigator,
+    /// <param name="ui">Settings saved elsewhere are told of on another thread: the page changes on this one.</param>
+    public AlertsViewModel(IAlertFeed monitoring, ConnectionSettingsService settings, INavigator navigator, IUiDispatcher ui,
                            Guid? connectionId = null, TimeProvider? time = null)
     {
+        _ui         = ui;
         _monitoring = monitoring;
         _settings   = settings;
         _navigator  = navigator;
         _time       = time ?? TimeProvider.System;
+        _snooze     = new SnoozeMenu(monitoring, settings, _time, ActivitySources.AlertsPage, ex => ShowError("the settings, to save the snooze", ex));
 
         Connections = [new("All connections", null, null), ..settings.Load().Connections
             .OrderBy(c => c.DisplayName, StringComparer.CurrentCultureIgnoreCase)
@@ -144,18 +152,27 @@ public sealed partial class AlertsViewModel : PageViewModel
         OnLeaving();   // once, however often it is shown
         _monitoring.AlertsChanged     += OnAlertsChanged;
         _monitoring.MonitoringChanged += OnMonitoringChanged;
+        _settings.Changed             += OnSettingsChanged;
     }
 
     protected override void OnLeaving()
     {
         _monitoring.AlertsChanged     -= OnAlertsChanged;
         _monitoring.MonitoringChanged -= OnMonitoringChanged;
+        _settings.Changed             -= OnSettingsChanged;
     }
 
     private void OnAlertsChanged(Guid connectionId, IReadOnlyList<AlertChange> changes) => RefreshSoon(ReloadDelay);
 
     // Monitoring started or stopped: whether alerts are raised changed, which the verdict says.
     private void OnMonitoringChanged() => RefreshSoon(ReloadDelay);
+
+    // A snooze or a maintenance window (#296) set, ended or woken, here or elsewhere: told on any thread.
+    private void OnSettingsChanged(IReadOnlyList<ActivityEntry> rows)
+    {
+        if (rows.Any(r => QuietActivity.Is(r.Setting)))
+            _ui.Post(() => RefreshSoon(QuietDelay));
+    }
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {
@@ -210,7 +227,7 @@ public sealed partial class AlertsViewModel : PageViewModel
             })
             .OrderByDescending(a => a.IsActive)
             .ThenByDescending(a => a.StartedUtc)
-            .Select(a => new AlertRow(a, NameOf(a.ConnectionId), nowUtc))
+            .Select(a => new AlertRow(a, NameOf(a.ConnectionId), nowUtc, _snooze.Text(a, store.Quiet), _snooze.ToolTip(a, store.Quiet)))
             .ToList();
 
         // The grid clears its selection as the rows are replaced: the same alert is selected again.
@@ -277,6 +294,9 @@ public sealed partial class AlertsViewModel : PageViewModel
     private Task Investigate(AlertRow? row) =>
         row is null ? Task.CompletedTask : ReportErrorsOf(_navigator.InvestigateAsync(row.Alert, ActivitySources.AlertsPage));
 
+    /// <summary>What snoozing offers for a row (#296): the view opens it under the Notified column's link.</summary>
+    public IReadOnlyList<SnoozeChoice?> SnoozeChoicesFor(AlertRow row) => row.IsActive ? _snooze.For(row.Alert) : [];
+
     protected override Task OnActionAsync(VerdictAction action)
     {
         switch (action.Key)
@@ -288,7 +308,8 @@ public sealed partial class AlertsViewModel : PageViewModel
     }
 
     /// <summary>One alert as the grid shows it; times on this PC's clock.</summary>
-    public sealed class AlertRow(Alert alert, string connectionName, DateTime nowUtc)
+    /// <param name="snoozeText">Whether it's notified (#296): "Snooze…", "Snoozed until 14:00"; a past one's "During maintenance".</param>
+    public sealed class AlertRow(Alert alert, string connectionName, DateTime nowUtc, string snoozeText = "", string? snoozeToolTip = null)
     {
         public Alert     Alert          { get; } = alert;
         public string    ConnectionName { get; } = connectionName;
@@ -307,6 +328,8 @@ public sealed partial class AlertsViewModel : PageViewModel
         public string    ThresholdText  => AlertText.Threshold(Alert.Indicator, Alert.Threshold);
         public string    EndReasonText  => AlertText.EndReason(Alert.EndReason);
         public string    Detail         => Alert.Detail;
+        public string    SnoozeText     { get; } = snoozeText;
+        public string?   SnoozeToolTip  { get; } = snoozeToolTip;
         [SuppressMessage("Performance", "CA1822", Justification = "Bound in XAML; a binding needs an instance member")]
         public string    InvestigateText => "Investigate →";
         public string    InvestigateToolTip => $"Open {EvidenceRoutes.For(Alert.Indicator).Text} on {ConnectionName}, " +

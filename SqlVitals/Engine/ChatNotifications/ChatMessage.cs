@@ -93,7 +93,8 @@ public sealed record ChatDigest(ChatMessageKind Kind, string Connection, IReadOn
 /// A warning the channel was already told about turned critical: "Now critical". False for an
 /// alert that's new to the channel, including a warning a Critical only channel skipped.
 /// </param>
-public sealed record RaisedAlert(Alert Alert, bool NowCritical = false);
+/// <param name="StillActive">The channel was told about it, and it's still active after a snooze or maintenance window (#296).</param>
+public sealed record RaisedAlert(Alert Alert, bool NowCritical = false, bool StillActive = false);
 
 /// <summary>
 /// A server SqlVitals stopped watching, and the alerts a channel was told about that were still
@@ -142,7 +143,9 @@ public static class ChatMessageBuilder
         {
             var (alert, nowCritical) = (sorted[0].Alert, sorted[0].NowCritical);
             var name  = HealthThresholds.Info(alert.Indicator).Name;
-            var title = nowCritical
+            var title = sorted[0].StillActive
+                ? $"{ChatFormatter.Emoji(tone)} Still active: {name} on {connectionName}"
+                : nowCritical
                 ? $"{ChatFormatter.Emoji(ChatTone.Critical)} Now critical: {name} on {connectionName}"
                 : $"{ChatFormatter.Emoji(tone)} {AlertText.Severity(alert.Severity)}: {name} on {connectionName}";
 
@@ -166,7 +169,7 @@ public static class ChatMessageBuilder
         var lines = sorted.Take(MaxLines).Select(a => new ChatLine(
             a.Alert.Severity == HealthLevel.Critical ? ChatTone.Critical : ChatTone.Warning,
             HealthThresholds.Info(a.Alert.Indicator).Name,
-            (a.NowCritical ? "now critical, " : "") + AlertText.Figure(a.Alert) +
+            (a.StillActive ? "still active, " : a.NowCritical ? "now critical, " : "") + AlertText.Figure(a.Alert) +
             (AlertText.Context(a.Alert) is { } context ? $" · {context}" : ""),
             a.Alert.StartedUtc)).ToList();
 

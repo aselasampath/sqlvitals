@@ -83,12 +83,15 @@ A channel gets a message when an alert starts or turns critical, the same moment
 | An alert **starts** | 🔴 *Critical: CPU on Sales-Prod* or 🟠 *Warning: Blocking on Sales-Prod* | Channels that take the connection; warnings only to *Warnings and critical* channels |
 | A warning **turns critical** | 🔴 *Now critical: CPU on Sales-Prod* | Channels that were told about the warning |
 | A warning a channel skipped **turns critical** | 🔴 *Critical: CPU on Sales-Prod*, as a new alert | *Critical only* channels, and a channel that was off (or not yet added) when the warning started |
+| An alert is **still active** when its [snooze or maintenance window](Alerts.md#snooze-an-alert) ends (from 0.100.0) | 🔴 *Still active: CPU on Sales-Prod*; to a channel that wasn't told it started, as a new alert | Channels that take the alert |
 | An alert **gets worse** | Nothing | |
 | An alert is **back to normal** | ✅ *Back to normal: CPU on Sales-Prod* ([below](#back-to-normal)) | Channels that were told about the alert and have **Also post when an alert ends** on |
 | SqlVitals **stops watching** a server | ⏹ *SqlVitals stopped watching Sales-Prod*, with why and the alerts still active ([below](#stopped-watching-and-watching-again)) | Channels that take the connection, or were told about one of its alerts, whatever **Also post when an alert ends** says |
 | SqlVitals **starts watching** it again | ▶ *SqlVitals is watching Sales-Prod again*, with how long it wasn't watched | Channels that take the connection |
 
 **Ends follow starts.** A channel only hears the end of an alert it was told about. It isn't told the end of an alert it filtered out (another connection, or a warning on a *Critical only* channel), and it is told the end of one it was told about even if its **Connections** or **Post** changed since. A warning that turned critical and was posted to a *Critical only* channel posts its end.
+
+**Snoozed or in maintenance** (from 0.100.0), an alert's start and its turning critical aren't posted; the end of one a channel was told about still is. Heartbeats, *stopped watching* and *watching again* are always sent, and name the servers in maintenance: *Sales-Prod (in maintenance until 06:00)*. See [Maintenance windows](Alerts.md#maintenance-windows).
 
 Alerts of one connection that start on the same sample share one message, critical first: *🔴 3 alerts on Sales-Prod (1 critical)*, with a line each. After 10 lines it says *…and N more*.
 

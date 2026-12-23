@@ -41,7 +41,8 @@ monitoring platform first.
   chains with the head blocker named, and a transaction left open.
 - 🔔 **Watches in the background.** Start monitoring when you want it. Alerts with start, end and worst value, Windows
   notifications even with the window closed to the notification area, and a message in your team's Slack or
-  Microsoft Teams channel when an alert starts, turns critical and ends.
+  Microsoft Teams channel when an alert starts, turns critical and ends. Snooze an alert you know about, and set
+  maintenance windows for planned work.
 - 🕰️ **Remembers.** A local history of metrics, waits and top queries, compared with the same time last week.
 - 🧯 **The DBA checklist.** Deadlock history, failed and long-running SQL Agent jobs, backups against your RPO, file
   I/O latency, server settings checked against best practice, and a security audit of sysadmin, sa, TRUSTWORTHY and

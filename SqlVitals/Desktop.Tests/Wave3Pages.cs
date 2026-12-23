@@ -20,7 +20,7 @@ internal static class Wave3Pages
 
     public static AlertsPage Alerts(MonitoringManager monitoring, ConnectionSettingsService settings, Guid? connectionId = null,
                                     INavigator? navigator = null) =>
-        new(new AlertsViewModel(monitoring, settings, navigator ?? new FakeNavigator(), connectionId), settings);
+        new(new AlertsViewModel(monitoring, settings, navigator ?? new FakeNavigator(), new FakeUiDispatcher(), connectionId), settings);
 
     public static MemoryPage Memory(IWaitStatsRepository repo, ISectionFolds? folds = null) =>
         new(new MemoryViewModel(repo), folds);

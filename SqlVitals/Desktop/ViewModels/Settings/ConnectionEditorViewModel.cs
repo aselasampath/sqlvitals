@@ -542,7 +542,7 @@ public sealed partial class ConnectionEditorViewModel : ObservableValidator
         }
         else
         {
-            var tile = ServerTile.From(HomeViewModel.InputFor(conn, _store, _context.Monitoring), DateTime.Now);
+            var tile = ServerTile.From(HomeViewModel.InputFor(conn, _store, _context.Monitoring, _context.Time), DateTime.Now);
             Title      = conn.DisplayName;
             HasStatus  = true;
             TileStatus = tile.Status;

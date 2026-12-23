@@ -13,7 +13,7 @@ namespace SqlVitals.Desktop.Pages;
 
 /// <summary>
 /// Alerts, bound to <see cref="AlertsViewModel"/> (#34, #187): the code-behind fills the details
-/// drawer with the alert selected, and turns a click on the Evidence link, a double-click on a row
+/// drawer with the alert selected, opens a row's snooze menu (#296), and turns a click on the Evidence link, a double-click on a row
 /// or Enter into the view model's Investigate.
 /// </summary>
 public partial class AlertsPage : Page, IPageContext, IDetailsSource
@@ -67,18 +67,40 @@ public partial class AlertsPage : Page, IPageContext, IDetailsSource
     {
         if (e.OriginalSource is TextBlock { DataContext: AlertRow row } text && CellOf(text)?.Column == InvestigateColumn)
             ViewModel.InvestigateCommand.Execute(row);
+        else if (e.OriginalSource is TextBlock { DataContext: AlertRow snoozed } link && CellOf(link) is { } cell && cell.Column == SnoozeColumn)
+            OpenSnoozeMenu(snoozed, cell);
+    }
+
+    /// <summary>The snooze menu last opened (#296); for tests.</summary>
+    internal ContextMenu? SnoozeMenu { get; private set; }
+
+    internal void OpenSnoozeMenu(AlertRow row, FrameworkElement anchor)
+    {
+        if (ViewModel.SnoozeChoicesFor(row) is { Count: > 0 } choices)
+            SnoozeMenu = SnoozeMenus.Open(anchor, choices);
     }
 
     private void AlertsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         // Only a row: not the header or the scroll bar.
-        if (e.OriginalSource is DependencyObject source && ItemsControl.ContainerFromElement(AlertsGrid, source) is DataGridRow { Item: AlertRow row })
+        // The Snooze link opened its menu at the first click.
+        if (e.OriginalSource is DependencyObject source && CellOf(source)?.Column != SnoozeColumn && ItemsControl.ContainerFromElement(AlertsGrid, source) is DataGridRow { Item: AlertRow row })
             ViewModel.InvestigateCommand.Execute(row);
     }
 
     private void AlertsGrid_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || AlertsGrid.SelectedItem is not AlertRow row)
+        if (AlertsGrid.SelectedItem is not AlertRow row)
+            return;
+        // S: the row's snooze menu, under its cell, scrolled into view (#296).
+        if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            e.Handled = true;
+            AlertsGrid.ScrollIntoView(row, SnoozeColumn);
+            OpenSnoozeMenu(row, CellOf(SnoozeColumn.GetCellContent(row)) as FrameworkElement ?? AlertsGrid);
+            return;
+        }
+        if (e.Key != Key.Enter)
             return;
         e.Handled = true;
         ViewModel.InvestigateCommand.Execute(row);

@@ -35,6 +35,9 @@ public sealed class AlertTracker(Guid connectionId, int samples = AlertSettings.
         set => _samples = CheckSamples(value);
     }
 
+    /// <summary>Whether a maintenance window is running (#296): an alert raised during one is marked so. Null: none ever is.</summary>
+    public Func<DateTime, bool>? InMaintenance { get; set; }
+
     /// <summary>The alerts that have started and not ended, in <see cref="HealthIndicator"/> order.</summary>
     public IReadOnlyList<Alert> Active =>
         _states.OrderBy(s => s.Key).Select(s => s.Value.Active).OfType<Alert>().ToList();
@@ -134,7 +137,10 @@ public sealed class AlertTracker(Guid connectionId, int samples = AlertSettings.
             state.Active = new Alert(
                 Guid.NewGuid(), ConnectionId, reading.Indicator, severity,
                 state.BreachStartUtc, EndedUtc: null,
-                state.Worst.Value, Limit(reading.Limits, severity), state.Worst.Reason ?? string.Empty);
+                state.Worst.Value, Limit(reading.Limits, severity), state.Worst.Reason ?? string.Empty)
+            {
+                DuringMaintenance = InMaintenance?.Invoke(nowUtc) ?? false,
+            };
             return new AlertChange(state.Active, AlertChangeKind.Started);
         }
 

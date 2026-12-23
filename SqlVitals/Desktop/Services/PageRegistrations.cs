@@ -26,7 +26,7 @@ public static class PageRegistrations
             .AddPage("LiveMetrics",      (s, a) => new LiveMetricsDashboardPage(new LiveMetricsDashboardViewModel(a.Repo, Monitoring(s), a.ConnectionId,
                                                                                 History(s, a), a.ConnectionName, Navigator(s), Starter(s),
                                                                                 a.IsAzureSqlDatabase)), p => p.ViewModel)
-            .AddPage("Alerts",           (s, a) => new AlertsPage(new AlertsViewModel(Monitoring(s), Settings(s), Navigator(s), a.Route.AlertsConnectionId, Time(s)),
+            .AddPage("Alerts",           (s, a) => new AlertsPage(new AlertsViewModel(Monitoring(s), Settings(s), Navigator(s), Ui(s), a.Route.AlertsConnectionId, Time(s)),
                                                                   Settings(s)), p => p.ViewModel)
             .AddPage("Waits",            (s, a) => new WaitsPage(new WaitsViewModel(a.Repo, History(s, a), Navigator(s), Time(s)), Settings(s)), p => p.ViewModel)
             .AddPage("Processes",        (s, a) => new ProcessesPage(new ProcessesViewModel(a.Repo, a.Repo, Settings(s), Navigator(s), a.Route.View), Settings(s)), p => p.ViewModel)

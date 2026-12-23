@@ -123,6 +123,7 @@ public class ConnectionSettingsService : ISectionFolds
         if (store.Connections.RemoveAll(c => c.Id == id) > 0)
             _targetsChanged.Add(id);
         store.NotificationsMuted.Remove(id);
+        store.Quiet = store.Quiet.For(store.Connections.Select(c => c.Id).ToHashSet());
         foreach (var channel in store.ChatChannels)
             channel.ConnectionIds.Remove(id);
         if (store.ActiveConnectionId == id)
@@ -191,6 +192,30 @@ public class ConnectionSettingsService : ISectionFolds
     /// <summary>Saves how many samples in a row start and end an alert (see <see cref="AlertSettings"/>).</summary>
     public void SetAlertSettings(int samples) =>
         Update(ActivitySources.Settings, store => store.AlertSamples = AlertSettings.NormalizeSamples(samples));
+
+    // ── What isn't notified for a while (#296) ────────────────────────────
+
+    /// <summary>Snoozes a check of a server, in place of any snooze it has.</summary>
+    /// <param name="source">The page it was set on, for the activity log.</param>
+    public void Snooze(AlertSnooze snooze, string source) => Update(source, store => store.Quiet = store.Quiet.With(snooze));
+
+    /// <summary>Takes snoozes out: woken by the user, or over (<see cref="ActivitySources.SnoozeOver"/>).</summary>
+    public void RemoveSnoozes(IReadOnlyCollection<Guid> ids, string source)
+    {
+        if (Load().Quiet.Snoozes.Any(s => ids.Contains(s.Id)))
+            Update(source, store => store.Quiet = store.Quiet.WithoutSnoozes(ids));
+    }
+
+    /// <summary>Adds a maintenance window, or saves the one with its id.</summary>
+    public void SaveMaintenanceWindow(MaintenanceWindow window) =>
+        Update(ActivitySources.Settings, store => store.Quiet = store.Quiet.With(window));
+
+    public void RemoveMaintenanceWindow(Guid id) =>
+        Update(ActivitySources.Settings, store => store.Quiet = store.Quiet.WithoutWindow(id));
+
+    /// <summary>Saves which checks are notified during maintenance all the same.</summary>
+    public void SetNotifyAnyway(IReadOnlySet<HealthIndicator> checks) =>
+        Update(ActivitySources.Settings, store => store.Quiet = store.Quiet with { NotifyAnyway = checks });
 
     /// <summary>
     /// Turns Windows notifications for a connection's alerts off or on. Saved on its own, without
@@ -578,6 +603,7 @@ public class ConnectionSettingsService : ISectionFolds
             // Only saved connections can be muted; anything else is dropped on the next save.
             var known = store.Connections.Select(c => c.Id).ToHashSet();
             store.NotificationsMuted = (raw.NotificationsMuted ?? []).Where(known.Contains).ToHashSet();
+            store.Quiet = QuietData.Read(raw.Quiet, known);
 
             // Likewise a chat channel's chosen connections (#121).
             foreach (var channel in store.ChatChannels)
@@ -690,6 +716,7 @@ public class ConnectionSettingsService : ISectionFolds
             FileIoIntervalSeconds   = store.FileIoIntervalSeconds,
             AlertSamples            = store.AlertSamples,
             NotificationsMuted      = store.NotificationsMuted.Count > 0 ? store.NotificationsMuted.ToList() : null,
+            Quiet                   = QuietData.From(store.Quiet),
             KeepRunningInTray       = store.KeepRunningInTray,
             TrayHintShown           = store.TrayHintShown,
             ProcessesRefreshSeconds = store.ProcessesRefreshSeconds,
@@ -768,6 +795,7 @@ public class ConnectionSettingsService : ISectionFolds
         public int     FileIoIntervalSeconds     { get; set; } = ConnectionStore.DefaultFileIoIntervalSeconds;
         public int     AlertSamples             { get; set; } = AlertSettings.DefaultSamples;
         public List<Guid>? NotificationsMuted    { get; set; }
+        public QuietData? Quiet                  { get; set; }
         public bool    KeepRunningInTray         { get; set; } = true;
         public bool    TrayHintShown             { get; set; }
         public int     ProcessesRefreshSeconds   { get; set; } = ConnectionStore.DefaultProcessesRefreshSeconds;
@@ -877,6 +905,9 @@ public class ConnectionStore
 
     /// <summary>Saved connections whose alerts raise no Windows notification (#35).</summary>
     public HashSet<Guid> NotificationsMuted { get; set; } = new();
+
+    /// <summary>The snoozed alerts and the maintenance windows (#296).</summary>
+    public QuietSettings Quiet { get; set; } = QuietSettings.None;
 
     /// <summary>Whether a connection's alerts raise a Windows notification.</summary>
     public bool NotifiesFor(Guid connectionId) => !NotificationsMuted.Contains(connectionId);

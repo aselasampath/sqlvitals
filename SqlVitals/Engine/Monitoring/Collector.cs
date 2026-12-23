@@ -241,6 +241,16 @@ public sealed class Collector : IDisposable
         }
     }
 
+    /// <summary>
+    /// Whether a maintenance window is running for this server at a time (#296): an alert raised
+    /// during one is marked so. Called under the lock, on any thread. Applies from the next sample.
+    /// </summary>
+    public Func<DateTime, bool>? InMaintenance
+    {
+        get { lock (_gate) return _alerts?.InMaintenance; }
+        set { lock (_gate) _alerts?.InMaintenance = value; }
+    }
+
     /// <summary>Time left before the next scheduled collection; zero when paused.</summary>
     public TimeSpan TimeUntilNextSample
     {

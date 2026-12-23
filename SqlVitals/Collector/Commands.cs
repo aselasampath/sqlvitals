@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.ServiceProcess;
+using SqlVitals.Engine.Alerts;
 using SqlVitals.Engine.ChatNotifications;
 using SqlVitals.Engine.Errors;
+using SqlVitals.Engine.Monitoring;
 using SqlVitals.Engine.Service;
 
 namespace SqlVitals.Collector;
@@ -35,14 +37,20 @@ internal sealed class Commands(ICommandConsole console, string dataDirectory, bo
                                   The webhook URL (then, with --ping, the dead man's switch URL) is typed at a hidden
                                   prompt, or piped in, one per line, with --stdin.
           remove-channel <name>
+          add-window              --name <name> --from <HH:mm> --length <e.g. 4h, 90m> --days <mon,tue|daily> | --date <yyyy-MM-dd>
+                                  [--servers <a,b>]
+                                  A maintenance window, on this PC's clock: alerts are recorded, and not posted until it
+                                  ends. For every server unless --servers.
+          remove-window <name>
           set                     [--sample-seconds <5-300>] [--detail-minutes 1|5|15|30] [--retention-days 7|14|30|90]
                                   [--alert-samples 1|2|3|5|10] [--command-timeout <s>]
                                   [--share-copy-minutes <5-1440>|0] [--share-copy-folder <folder>]
                                   [--backup-rpo-full <age, e.g. 7d>] [--backup-rpo-log <age, e.g. 1h>]
-                                  [--query-text full|without-literals|off]
+                                  [--query-text full|without-literals|off] [--notify-anyway <checks>|none]
                                   A share copy of the history, for SqlVitals on other PCs to read over a share. The
                                   backup RPO is what the backups check counts databases against. --query-text: how the
                                   top queries' text is kept in the history; text already kept stays until clear-query-text.
+                                  --notify-anyway: checks still posted during maintenance, e.g. diskfree,failedjobs.
           clear-query-text        Deletes the query text kept in the history; the numbers stay.
           test                    Reads each server once and posts a test message to each channel.
           install                 As an administrator: install the Windows service. [--account <name>] [--password-stdin] [--start]
@@ -75,6 +83,8 @@ internal sealed class Commands(ICommandConsole console, string dataDirectory, bo
                 "remove-server"  => RemoveServer(line),
                 "add-channel"    => AddChannel(line),
                 "remove-channel" => RemoveChannel(line),
+                "add-window"     => AddWindow(line),
+                "remove-window"  => RemoveWindow(line),
                 "set"            => Set(line),
                 "clear-query-text" => ClearQueryText(),
                 "test"           => await TestAsync().ConfigureAwait(false),
@@ -145,6 +155,7 @@ internal sealed class Commands(ICommandConsole console, string dataDirectory, bo
             o.WriteLine($"  {c} · {Servers(c, settings)} · {(c.CriticalOnly ? "critical only" : "warnings and critical")} · " +
                         $"heartbeat {c.Heartbeat.Describe().ToLowerInvariant()}{(string.IsNullOrEmpty(c.HeartbeatPingUrl) ? "" : " with a ping")}" +
                         (c.Enabled ? "" : " · off"));
+        ListQuiet(settings);
         if (problems.Count > 0)
         {
             o.WriteLine();
@@ -293,6 +304,106 @@ internal sealed class Commands(ICommandConsole console, string dataDirectory, bo
         return 0;
     }
 
+    // ── Maintenance windows (#296) ───────────────────────────────────────────
+
+    private int AddWindow(CommandLine line)
+    {
+        var settings = Read().Settings;
+        var name = Required(line, "name");
+        if (FindWindow(settings, name) is not null)
+            throw new UsageException($"There's already a maintenance window called {name}.");
+        if (line.Option("date") is not null == line.Option("days") is not null)
+            throw new UsageException("Give --days for a weekly window, or --date for one that happens once.");
+
+        DateOnly? date = line.Option("date") is { } day
+            ? DateOnly.TryParseExact(day.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+                ? parsed : throw new UsageException("--date must be like 2026-12-24.")
+            : null;
+        List<Guid>? servers = null;
+        if (line.Option("servers") is { } names)
+            servers = names.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                           .Select(n => settings.FindServer(n)?.Id
+                                        ?? throw new UsageException($"There's no server called {n}. See: SqlVitals.Collector list")).ToList();
+
+        var window = new MaintenanceWindow(
+            Guid.NewGuid(), name, servers, date, date is null ? ParseDays(line.Option("days")!) : [],
+            QuietData.TryTime(Required(line, "from"), out var start) ? start : throw new UsageException("--from must be a time like 22:00."),
+            ParseLength(Required(line, "length")));
+        if (window.Problem is { } problem)
+            throw new UsageException(problem);
+        if (date is not null && window.RunningUntil(DateTime.UtcNow, TimeZoneInfo.Local) is null && window.NextStart(DateTime.UtcNow, TimeZoneInfo.Local) is null)
+            throw new UsageException("That window is already over.");
+
+        settings.QuietAlerts = settings.QuietAlerts.With(window);
+        Save(settings);
+        Saved($"Added the maintenance window {name}: {window.Schedule()}, {ServerNames(window, settings)}.");
+        return 0;
+    }
+
+    private int RemoveWindow(CommandLine line)
+    {
+        var settings = Read().Settings;
+        var name = line.Value ?? throw new UsageException("Which window? SqlVitals.Collector remove-window <name>");
+        var window = FindWindow(settings, name) ?? throw new UsageException($"There's no maintenance window called {name}. See: SqlVitals.Collector list");
+        if (window.From is { } from)
+            throw new UsageException($"{window.Name} was set in SqlVitals by {from}, which would give it to the service again. Remove it there, in Settings → Alerts & chat.");
+        settings.QuietAlerts = settings.QuietAlerts.WithoutWindow(window.Id);
+        Save(settings);
+        Saved($"Removed the maintenance window {window.Name}.");
+        return 0;
+    }
+
+    private void ListQuiet(CollectorSettings settings)
+    {
+        var quiet = settings.QuietAlerts;
+        if (quiet.IsEmpty)
+            return;
+        var o   = console.Out;
+        var now = DateTime.UtcNow;
+        o.WriteLine();
+        o.WriteLine($"Maintenance windows ({quiet.Windows.Count}):");
+        foreach (var w in quiet.Windows)
+            o.WriteLine($"  {w.Name} · {w.Schedule()} · {ServerNames(w, settings)}" +
+                        (w.RunningUntil(now, TimeZoneInfo.Local) is { } end ? $" · running until {QuietText.Time(end, now, TimeZoneInfo.Local)}" : "") +
+                        (w.From is null ? "" : $" · set in SqlVitals by {w.From}"));
+        if (quiet.NotifyAnyway.Count > 0)
+            o.WriteLine($"  Posted all the same: {string.Join(", ", quiet.NotifyAnyway.Order().Select(c => HealthThresholds.Info(c).Name))}");
+        foreach (var s in quiet.Snoozes.Where(s => !s.IsOver(now)))
+            o.WriteLine($"  Snoozed: {HealthThresholds.Info(s.Indicator).Name} on {settings.Servers.First(c => c.Id == s.ConnectionId).DisplayName}, " +
+                        QuietText.Until(s.UntilUtc, now, TimeZoneInfo.Local));
+    }
+
+    private static string ServerNames(MaintenanceWindow window, CollectorSettings settings) =>
+        window.ConnectionIds is null
+            ? "all servers"
+            : ChatMessageBuilder.List(settings.Servers.Where(s => window.ConnectionIds.Contains(s.Id)).Select(s => s.DisplayName).ToList());
+
+    private static MaintenanceWindow? FindWindow(CollectorSettings settings, string name) =>
+        settings.QuietAlerts.Windows.FirstOrDefault(w => string.Equals(w.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    // "mon,sat", "Monday", "daily".
+    private static List<DayOfWeek> ParseDays(string text) =>
+        text.Trim().Equals("daily", StringComparison.OrdinalIgnoreCase)
+            ? MaintenanceWindow.Week.ToList()
+            : text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                  .Select(d => MaintenanceWindow.Week.Where(w => d.Length >= 3 && w.ToString().StartsWith(d, StringComparison.OrdinalIgnoreCase))
+                                                     .Select(w => (DayOfWeek?)w).FirstOrDefault()
+                               ?? throw new UsageException("--days must be days such as mon,sat, or daily."))
+                  .Distinct().ToList();
+
+    // "4h", "90m".
+    private static TimeSpan ParseLength(string text)
+    {
+        var value = text.Trim().ToLowerInvariant();
+        if (value.Length > 1 && int.TryParse(value[..^1], NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number <= 10_080)
+            switch (value[^1])
+            {
+                case 'h': return TimeSpan.FromHours(number);
+                case 'm': return TimeSpan.FromMinutes(number);
+            }
+        throw new UsageException("--length must be like 4h or 90m.");
+    }
+
     private int Set(CommandLine line)
     {
         var settings = Read().Settings;
@@ -351,6 +462,17 @@ internal sealed class Commands(ICommandConsole console, string dataDirectory, bo
             settings.QueryText = Engine.History.QueryTextStorages.TryParse(queryText, out var storage)
                 ? storage : throw new UsageException("--query-text must be full, without-literals or off.");
             changed.Add($"query text kept: {Engine.History.QueryTextStorages.Describe(storage).ToLowerInvariant()}");
+        }
+        if (line.Option("notify-anyway") is { } anyway)
+        {
+            var checks = anyway.Trim().Equals("none", StringComparison.OrdinalIgnoreCase)
+                ? new HashSet<HealthIndicator>()
+                : anyway.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                        .Select(c => ParseEnumText<HealthIndicator>(c, "notify-anyway")).ToHashSet();
+            settings.QuietAlerts = settings.QuietAlerts with { NotifyAnyway = checks };
+            changed.Add(checks.Count == 0
+                ? "no check posted during maintenance"
+                : $"posted during maintenance too: {string.Join(", ", checks.Order().Select(c => HealthThresholds.Info(c).Name))}");
         }
         if (changed.Count == 0)
             throw new UsageException("Nothing to set. See: SqlVitals.Collector help");

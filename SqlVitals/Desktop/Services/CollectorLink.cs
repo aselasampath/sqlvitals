@@ -224,6 +224,32 @@ public sealed class CollectorLink : IDisposable
     }
 
     /// <summary>
+    /// Gives the service the app's snoozes and maintenance windows (#296) for the servers it
+    /// watches of this app's, in place of those it was given before. The service notifies their
+    /// alerts, so without this they wouldn't be quiet.
+    /// </summary>
+    public async Task ApplyQuietAsync(ConnectionStore store)
+    {
+        await Task.Run(() =>
+        {
+            if (!Directory.Exists(_control.DataDirectory))
+                return;
+            var settings = _control.Read().Settings;
+            var shared   = CollectorHandover.Shared(settings, store);
+            if (shared.Count == 0)
+                return;
+            var given = store.Quiet.GivenTo(settings.QuietAlerts, shared, CollectorHandover.From);
+            if (AsSaved(given) == AsSaved(settings.QuietAlerts))
+                return;
+            settings.QuietAlerts = given;
+            _control.Save(settings);
+        }).ConfigureAwait(false);
+
+        static string AsSaved(Engine.Alerts.QuietSettings quiet) =>
+            System.Text.Json.JsonSerializer.Serialize(Engine.Alerts.QuietData.From(quiet));
+    }
+
+    /// <summary>
     /// Asks the service on this PC, when there is one, to clear the query text in its history too
     /// (#175): it owns that file, and does it within a settings check, or when it next starts.
     /// False when it isn't installed, even with its folder left behind.

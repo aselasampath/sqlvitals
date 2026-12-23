@@ -56,6 +56,9 @@ public sealed class HomeTile : INotifyPropertyChanged
 
     public string? ReasonToolTip => Tile.ReasonToolTip ?? Tile.Reason;
 
+    /// <summary>In maintenance or with a snooze (#296).</summary>
+    public bool ShowsQuiet => Tile.QuietLabel is not null;
+
     /// <summary>"More for UAT": the tile's menu.</summary>
     public string MenuName => $"More for {Tile.Name}";
 

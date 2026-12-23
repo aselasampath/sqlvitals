@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using SqlVitals.Engine.Activity;
+using SqlVitals.Engine.Alerts;
 using SqlVitals.Engine.ChatNotifications;
 using SqlVitals.Engine.Errors;
 using SqlVitals.Engine.History;
@@ -61,6 +62,12 @@ public sealed class CollectorHost : IDisposable
     private DateTime?                _queryTextsClearedFor;
     private DateTime?                _queryTextsClearAsked;
 
+    // What isn't notified (#296), between the collectors and the chat channels.
+    private readonly AlertGate       _gate;
+    private QuietSettings            _quiet = QuietSettings.None;
+    private int                      _alertSamples = AlertSettings.DefaultSamples;
+    private ITimer?                  _quietTimer;
+
     // One watched server: its settings as started, and its collector.
     private sealed class Watched(CollectorServer server, ServerCollector collector, HistoryRecorder recorder, string fingerprint)
     {
@@ -84,6 +91,7 @@ public sealed class CollectorHost : IDisposable
         _sender        = sender;
         _log           = log;
         _time          = time ?? TimeProvider.System;
+        _gate          = new AlertGate(_time.LocalTimeZone);
         _serial        = new SerialContext("SqlVitals collector", (message, ex) => _log.Error(message, ex));
     }
 
@@ -124,8 +132,12 @@ public sealed class CollectorHost : IDisposable
                               Detail: $"SqlVitals Collector {version?.Major}.{version?.Minor}.{version?.Build}"));
         _log.Info($"SqlVitals Collector {version?.Major}.{version?.Minor}.{version?.Build} started: settings {SettingsPath}, history {HistoryPath}");
 
-        _chat = new ChatNotificationService(_sender, PcName, text => _log.Info(text), _serial, _time);
+        _chat = new ChatNotificationService(_sender, PcName, text => _log.Info(text), _serial, _time)
+        {
+            NoteFor = id => _gate.MaintenanceNote(id, NowUtc),
+        };
         Apply(read, ActivitySources.CollectorService);
+        _quietTimer = _time.CreateTimer(_ => _serial.Post(_ => CheckQuiet(), null), null, AlertGate.CheckEvery, AlertGate.CheckEvery);
 
         _settingsTimer = _time.CreateTimer(_ => _serial.Post(_ => CheckSettings(), null), null, SettingsCheckEvery, SettingsCheckEvery);
     });
@@ -144,6 +156,7 @@ public sealed class CollectorHost : IDisposable
                 return;
             _stopped = stopping = true;
             _settingsTimer?.Dispose();
+            _quietTimer?.Dispose();
             _shareTimer?.Dispose();
             _chat!.BeginExit(WatchStop.ServiceStopped);
             foreach (var id in _watched.Keys.ToList())
@@ -228,6 +241,9 @@ public sealed class CollectorHost : IDisposable
     {
         var settings = read.Settings;
         SayProblems(settings, read.Problems);
+        LogQuiet(settings, source);
+        _quiet        = settings.QuietAlerts;
+        _alertSamples = settings.AlertSamples;
         _history!.Retention = TimeSpan.FromDays(settings.HistoryRetentionDays);
         ScheduleShareCopy(settings);
 
@@ -278,6 +294,7 @@ public sealed class CollectorHost : IDisposable
             watched.Collector.IntervalSeconds = settings.SampleSeconds;
             watched.Collector.ChecksInterval  = detail;
             watched.Collector.BackupRpo       = settings.BackupRpo;
+            watched.Collector.InMaintenance   = InMaintenance(server.Id);
             watched.Recorder.DetailInterval   = detail;
             watched.Recorder.QueryTexts       = settings.QueryTexts;
         }
@@ -293,6 +310,9 @@ public sealed class CollectorHost : IDisposable
         var change = new WatchChange(started, stopped, restarted);
         if (!change.IsEmpty)
             _chat.OnWatchingChanged(change);
+        // After the channels are up to date: ending a snooze or a window may notify an alert (#296).
+        Notify(_gate.Apply(_quiet, now));
+        CheckQuiet();
 
         if (started.Count > 0 || stopped.Count > 0 || restarted.Count > 0 || source == ActivitySources.CollectorService)
             _log.Info(_watched.Count == 0
@@ -399,6 +419,7 @@ public sealed class CollectorHost : IDisposable
             AlertSamples   = settings.AlertSamples,
             ChecksInterval = TimeSpan.FromMinutes(settings.HistoryIntervalMinutes),
             BackupRpo      = settings.BackupRpo,
+            InMaintenance  = InMaintenance(id),
         };
         collector.Updated += update => OnUpdated(id, update);
         _watched[id] = new Watched(server.Clone(), collector, recorder, server.Fingerprint(settings.CommandTimeoutSeconds));
@@ -445,8 +466,15 @@ public sealed class CollectorHost : IDisposable
         if (update.Kind == CollectorUpdateKind.Alerts && update.Alerts is { Count: > 0 } changes)
         {
             // Raised for a server that just stopped, too: the channels hear its alerts end.
-            _chat?.OnAlertsRaised(id, changes);
+            if (_gate.Filter(id, changes, NowUtc) is { Count: > 0 } passed)
+                _chat?.OnAlertsRaised(id, passed);
+            SayEndedSnoozes();
             return;
+        }
+        if (update.Kind == CollectorUpdateKind.Sample)
+        {
+            _gate.Sampled(id, update.State.Score, update.State.ActiveAlerts, _alertSamples);
+            SayEndedSnoozes();
         }
 
         // A server that starts or stops failing is said once, not at every retry.
@@ -457,6 +485,60 @@ public sealed class CollectorHost : IDisposable
         else if (update.State.ConsecutiveFailures == 0)
             _log.Info($"Collector: {watched.Server.DisplayName} answers again, after {watched.Failures} failed sample(s)");
         watched.Failures = update.State.ConsecutiveFailures;
+    }
+
+    private DateTime NowUtc => _time.GetUtcNow().UtcDateTime;
+
+    // Read by the collector on the thread pool: the settings never change once made.
+    private Func<DateTime, bool> InMaintenance(Guid id)
+    {
+        var (quiet, zone) = (_quiet, _time.LocalTimeZone);
+        return utc => quiet.Maintenance(id, utc, zone) is not null;
+    }
+
+    // Every AlertGate.CheckEvery, on the host's thread: a snooze or a window may be over (#296).
+    private void CheckQuiet()
+    {
+        if (!_started || _stopped)
+            return;
+        try
+        {
+            _gate.End(AlertGate.EndedInHistory(_gate.Settings, (id, fromUtc) =>
+                _reader!.ReadAlerts(id, fromUtc, NowUtc.AddMinutes(1)).Select(a => a.Alert)));
+        }
+        catch (Exception ex)
+        {
+            _log.Error("Collector: couldn't read the history to see whether a snoozed alert has ended", ex);
+        }
+        Notify(_gate.Due(NowUtc));
+        SayEndedSnoozes();
+    }
+
+    private void Notify(IReadOnlyList<AlertChange> changes)
+    {
+        foreach (var server in changes.GroupBy(c => c.Alert.ConnectionId))
+            _chat?.OnAlertsRaised(server.Key, server.ToList());
+    }
+
+    // The app takes them out of the settings when it next runs; until then the gate ignores them.
+    private void SayEndedSnoozes()
+    {
+        foreach (var id in _gate.TakeEnded())
+            if (_quiet.Snoozes.FirstOrDefault(s => s.Id == id) is { } snooze)
+                _log.Info($"Collector: the snooze on {HealthThresholds.Info(snooze.Indicator).Name} of " +
+                          $"{(_watched.TryGetValue(snooze.ConnectionId, out var w) ? w.Server.DisplayName : "a server that isn't watched")} is over");
+    }
+
+    // Snoozes and windows that changed while the service ran go to its activity log, as the app's go to the app's (#296).
+    private void LogQuiet(CollectorSettings settings, string source)
+    {
+        if (source != ActivitySources.CollectorSettings)
+            return;
+        var names = _watched.Values.Select(w => w.Server).Concat(settings.Servers)
+                            .GroupBy(s => s.Id).ToDictionary(g => g.Key, g => g.Last().DisplayName);
+        SettingsSnapshot Snapshot(QuietSettings quiet) => new(QuietActivity.Values(quiet, names, _time.LocalTimeZone).ToList(), []);
+        foreach (var row in SettingsDiff.Between(Snapshot(_quiet), Snapshot(settings.QuietAlerts), source, NowUtc))
+            Log(row);
     }
 
     // Through the history's queue; never blocks. The service's account and this PC say who did it.

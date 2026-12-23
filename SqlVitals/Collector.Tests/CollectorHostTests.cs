@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using SqlVitals.Engine.Activity;
+using SqlVitals.Engine.Alerts;
 using SqlVitals.Engine.ChatNotifications;
 using SqlVitals.Engine.History;
 using SqlVitals.Engine.Service;
@@ -127,6 +128,32 @@ public sealed class CollectorHostTests : IDisposable
         var alerts = new HistoryReader(CollectorPaths.HistoryFile(_folder.Path)).ReadAlerts(a.Id, DateTime.UtcNow.AddHours(-1), DateTime.UtcNow.AddHours(1));
         Assert.Single(alerts);
         Assert.NotNull(alerts[0].Alert.EndedUtc);
+    }
+
+    [Fact]
+    public async Task DuringMaintenance_AlertsAreRecordedAndMarked_AndPostedWhenItEnds()
+    {
+        var a = Server("Sales-Prod", cpu: 99);
+        var settings = Settings([a], Channel());
+        // Around the clock, whatever the time is.
+        settings.QuietAlerts = QuietSettings.None.With(new MaintenanceWindow(Guid.NewGuid(), "Patching", [a.Id], null, MaintenanceWindow.Week,
+                                                                             TimeSpan.Zero, TimeSpan.FromDays(2)));
+        Save(settings);
+
+        using var host = Host();
+        await host.StartAsync();
+        IReadOnlyList<StoredAlert> Alerts() => new HistoryReader(CollectorPaths.HistoryFile(_folder.Path))
+            .ReadAlerts(a.Id, DateTime.UtcNow.AddHours(-1), DateTime.UtcNow.AddHours(1));
+        await WaitUntil(() => File.Exists(CollectorPaths.HistoryFile(_folder.Path)) && Alerts().Count > 0, "the alert in the history");
+        Assert.True(Alerts()[0].Alert.DuringMaintenance);
+        Assert.DoesNotContain(_sender.Texts, t => t.Contains("CPU", StringComparison.Ordinal));
+
+        // The window is removed: the alert is still active, so it's posted now.
+        settings.QuietAlerts = QuietSettings.None;
+        Save(settings);
+        await host.CheckSettingsNowAsync();
+        await WaitUntil(() => _sender.Texts.Any(t => t.Contains("CPU", StringComparison.Ordinal)), "the alert after the window");
+        await host.StopAsync();
     }
 
     [Fact]

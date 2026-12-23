@@ -135,8 +135,16 @@
                                                Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"
                                                ToolTip="{Binding Tile.Name}"/>
                                 </DockPanel>
-                                <TextBlock DockPanel.Dock="Top" Text="{Binding Tile.ServerLine}" Style="{StaticResource Muted}"
-                                           Margin="18,2,0,8" ToolTip="{Binding Tile.ServerLine}"/>
+                                <DockPanel DockPanel.Dock="Top" Margin="18,2,0,8">
+                                    <!-- In maintenance, or with a snooze (#296): quiet isn't healthy -->
+                                    <Border x:Name="QuietChip" DockPanel.Dock="Right" Style="{StaticResource Chip}" Background="Transparent"
+                                            BorderBrush="{StaticResource TextMuted}" BorderThickness="1"
+                                            ToolTip="{Binding Tile.QuietToolTip}" Visibility="{Binding ShowsQuiet, Converter={StaticResource Visible}}">
+                                        <TextBlock Text="{Binding Tile.QuietLabel}" Style="{StaticResource ChipText}"/>
+                                    </Border>
+                                    <TextBlock Text="{Binding Tile.ServerLine}" Style="{StaticResource Muted}" VerticalAlignment="Center"
+                                               ToolTip="{Binding Tile.ServerLine}"/>
+                                </DockPanel>
 
                                 <!-- When it was sampled, and the button -->
                                 <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">

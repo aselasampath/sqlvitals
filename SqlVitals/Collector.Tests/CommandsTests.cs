@@ -1,6 +1,7 @@
 using System.Security.Principal;
 using SqlVitals.Engine.ChatNotifications;
 using SqlVitals.Engine.History;
+using SqlVitals.Engine.Monitoring;
 using SqlVitals.Engine.Service;
 
 namespace SqlVitals.Collector.Tests;
@@ -173,6 +174,33 @@ public sealed class CommandsTests : IDisposable
         Assert.Equal(2, code);
         Assert.Contains(says, console.Text);
         Assert.DoesNotContain("abcdEFGH", console.Text);
+    }
+
+    [Fact]
+    public async Task AddWindow_ListsIt_RefusesOneThatsWrong_AndRemoveWindowTakesItOut()
+    {
+        await Run("add-server --server sql01 --name Sales-Prod");
+        var (code, console) = await Run("add-window --name Patching --from 22:00 --length 4h --days sat,sun --servers Sales-Prod");
+
+        Assert.True(code == 0, console.Text);
+        var window = Assert.Single(Saved().QuietAlerts.Windows);
+        Assert.Equal(("Patching", TimeSpan.FromHours(22), TimeSpan.FromHours(4)), (window.Name, window.Start, window.Length));
+        Assert.Equal([DayOfWeek.Saturday, DayOfWeek.Sunday], window.Days.Order(Comparer<DayOfWeek>.Create((x, y) => ((int)x + 6) % 7 - ((int)y + 6) % 7)));
+        Assert.Equal([Saved().Servers.Single().Id], window.ConnectionIds!);
+        Assert.Contains("Patching", (await Run("list")).Console.Text);
+
+        foreach (var wrong in new[] { "--from 25:00 --length 4h --days sat", "--from 22:00 --length 1m --days sat", "--from 22:00 --length 4h",
+                                      "--from 22:00 --length 4h --days someday", "--from 22:00 --length 4h --days sat --servers Nobody" })
+            Assert.NotEqual(0, (await Run($"add-window --name Wrong {wrong}")).Code);
+        Assert.Single(Saved().QuietAlerts.Windows);
+
+        Assert.Equal(0, (await Run("set --notify-anyway diskfree,failedjobs")).Code);
+        Assert.Equal([HealthIndicator.DiskFree, HealthIndicator.FailedJobs], Saved().QuietAlerts.NotifyAnyway.Order());
+        Assert.Equal(0, (await Run("set --notify-anyway none")).Code);
+        Assert.Empty(Saved().QuietAlerts.NotifyAnyway);
+
+        Assert.Equal(0, (await Run("remove-window Patching")).Code);
+        Assert.Empty(Saved().QuietAlerts.Windows);
     }
 
     [Fact]

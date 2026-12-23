@@ -9,7 +9,8 @@ SqlVitals can watch your servers in the background. It keeps an icon in the Wind
 A notification appears when a monitored connection's alert:
 
 - **starts**: e.g. **Critical: CPU on Sales-Prod**, *CPU 97% (threshold ≥ 90 %)*;
-- or **turns critical**: **Now critical: Blocking on Sales-Prod**.
+- or **turns critical**: **Now critical: Blocking on Sales-Prod**;
+- or is **still active** when its [snooze](Alerts.md#snooze-an-alert) or [maintenance window](Alerts.md#maintenance-windows) ends (from 0.100.0): **Still active: Blocking on Sales-Prod**.
 
 Alerts that start on the same sample share one notification, critical ones listed first: **2 alerts on Sales-Prod (1 critical)**. An alert getting worse or ending doesn't notify. The [Alerts page](Alerts.md#the-alerts-page) shows those.
 
@@ -25,6 +26,10 @@ Turn off **Windows notifications** on its **Monitoring & alerts** tab (**⚙️ 
 - A muted connection's alerts are **still recorded** and listed on the Alerts page, and still count in the sidebar.
 - New connections notify until you mute them.
 - Muting is only about Windows notifications on this PC. It doesn't stop a connection's alerts being posted to [Slack or Teams channels](Chat-Notifications.md), and a channel's own choice of connections doesn't change who gets Windows notifications.
+
+### Quiet for a while
+
+Muting is per connection and lasts until you undo it. For one problem you already know about, [snooze the alert](Alerts.md#snooze-an-alert) for an hour, until tomorrow or until it ends; for planned work, add a [maintenance window](Alerts.md#maintenance-windows) (both from 0.100.0). They hold back the chat messages too, and tell you when the problem outlasts them.
 
 ### When a chat channel stops receiving alerts
 

@@ -26,6 +26,7 @@ Each tile shows:
 | **Nine bars** | One per check (CPU, Block, PLE, Grants, Log, Temp, and from 0.76.0 Disk, RPO, Jobs; from 0.76.0 TempDB's is *Temp*, so nine fit), each in its own colour. On Azure SQL Database a tenth, **IO** (from 0.82.0), after Temp. Point at a bar for its figure and thresholds. A check with no data is grey, and left out of the score. |
 | **Footer** | When the last sample was taken, and whether it's the active connection or monitored in the background |
 | **Button** | **Open** its Overview, **Retry** a server that can't be reached, or **▶ Start monitoring** one that isn't monitored |
+| **MAINTENANCE**, **SNOOZED** | From 0.100.0: its alerts aren't being notified, because of a [maintenance window](Alerts.md#maintenance-windows) or a [snooze](Alerts.md#snooze-an-alert). The tooltip says which, and until when |
 | **⋯ menu** | From 0.57.0: **Open**, **Start monitoring** or **Stop monitoring**, **Why this score…** (the score's breakdown, beside the tile) and **Edit connection…**: what the sidebar's connection selector did for each server before |
 
 The last tile, **+ Add a connection**, opens Settings on a new connection.
@@ -72,6 +73,7 @@ First, the server's alerts that are active now, the critical ones first. Each sa
 
 - **what and how bad**: *CPU · Critical*, and **since when**: *since 14:02 · 25 min so far*;
 - **what is happening, in plain words**, with the worst figure and the threshold it crossed: *SQL Server's CPU reached 97 % (critical at ≥ 90 %).*, *Requests are blocked: the longest has waited 3.5 min (critical at ≥ 2 min).*, *Pages leave the buffer pool after only 120 s (warning at < 300 s): memory pressure.*;
+- **Snooze…** (from 0.100.0): stop being notified of it [for a while](Alerts.md#snooze-an-alert); snoozed, it says until when. While the server is in a [maintenance window](Alerts.md#maintenance-windows), the card says so;
 - **Investigate →**: its evidence, from 0.61.0 filtered to the problem and set to the alert's time, e.g. Processes showing only the head blocker's chain (see [From an alert to its evidence](Alerts.md#from-an-alert-to-its-evidence)).
 
 With none: *None: no check has stayed past its threshold long enough to alert*, with how many ended earlier today. **All alerts** opens 🔔 Alerts filtered to this connection.
