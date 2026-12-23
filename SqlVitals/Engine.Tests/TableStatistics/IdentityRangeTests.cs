@@ -68,7 +68,7 @@ public sealed class IdentityRangeTests
     {
         var half = Use("int", "-2147483648", "1", "-1");
         Assert.Equal(50.0, half.UsedPct, 6);
-        Assert.Null(half.Room);   // nothing below its seed to reseed to
+        Assert.True(half.Room.IsZero);   // nothing below its seed to reseed to
     }
 
     [Fact]
@@ -146,7 +146,14 @@ public sealed class IdentityRangeTests
         Assert.DoesNotContain("ALTER TABLE", advice, StringComparison.OrdinalIgnoreCase);
 
         var tiny = Column("tinyint", "1", "1", "250");
-        Assert.Contains("no unused range", IdentityRange.Advice(tiny, IdentityRange.Use(tiny)!), StringComparison.Ordinal);
+        Assert.Contains("has only 1 to reseed to, too few", IdentityRange.Advice(tiny, IdentityRange.Use(tiny)!), StringComparison.Ordinal);
+
+        var whole = Column("int", "-2147483648", "1", "2140000000");
+        Assert.Contains("no numbers the other side", IdentityRange.Advice(whole, IdentityRange.Use(whole)!), StringComparison.Ordinal);
+
+        // Over a billion numbers below the seed, though fewer than it has used.
+        var low = Column("int", "-1000000000", "1", "2100000000");
+        Assert.Contains(string.Format(CultureInfo.CurrentCulture, "to use the {0:N0} numbers", 1_147_483_648), IdentityRange.Advice(low, IdentityRange.Use(low)!), StringComparison.Ordinal);
 
         var gone = Column("bigint", "1", "1", "9223372036854775807");
         var last = IdentityRange.Advice(gone, IdentityRange.Use(gone)!);

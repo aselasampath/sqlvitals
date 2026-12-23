@@ -34,8 +34,9 @@ public enum IdentityLevel
 /// <param name="Left">How many it can still give out before inserts fail.</param>
 /// <param name="IsUnused">No number given out yet.</param>
 /// <param name="IsBeforeSeed">Reseeded to before its seed, so none of the range from the seed on is used.</param>
-/// <param name="Room">The unused numbers the other side of the seed, when they are enough to win time with; null when they aren't.</param>
-public sealed record IdentityUse(double UsedPct, BigInteger Left, bool IsUnused, bool IsBeforeSeed, BigInteger? Room)
+/// <param name="Room">How many numbers lie the other side of the seed, which a reseed could use; 0 when there are none.</param>
+/// <param name="RoomStart">Where a reseed to them starts: the type's limit there.</param>
+public sealed record IdentityUse(double UsedPct, BigInteger Left, bool IsUnused, bool IsBeforeSeed, BigInteger Room, BigInteger RoomStart)
 {
     public IdentityLevel Level => UsedPct >= IdentityRange.CriticalPct ? IdentityLevel.Critical
         : UsedPct >= IdentityRange.WarningPct ? IdentityLevel.Warning
@@ -70,20 +71,20 @@ public static class IdentityRange
         // Counted in steps of the increment, so a column going down is the same sum as one going up.
         var up    = increment.Sign > 0;
         var total = (up ? limits.Max - seed : limits.Min - seed) / increment + 1;
-        var behind = (up ? seed - limits.Min : seed - limits.Max) / increment;
-        BigInteger? room = behind * 2 >= total ? (up ? limits.Min : limits.Max) : null;
+        var start = up ? limits.Min : limits.Max;
+        var room  = (seed - start) / increment;
 
         if (Number(column.LastValue) is not { } last)
-            return new IdentityUse(0, total, IsUnused: true, IsBeforeSeed: false, room);
+            return new IdentityUse(0, total, IsUnused: true, IsBeforeSeed: false, room, start);
 
         var left = BigInteger.Max(0, (up ? limits.Max - last : limits.Min - last) / increment);
         if (up ? last < seed : last > seed)
-            return new IdentityUse(0, left, IsUnused: false, IsBeforeSeed: true, null);
+            return new IdentityUse(0, left, IsUnused: false, IsBeforeSeed: true, room, start);
 
         var used = (last - seed) / increment + 1;
         // At the last number it can give, all of it is used, whatever the rounding of large numbers says.
         var pct = left.IsZero ? 100 : Math.Min(100, (double)(used * 100) / (double)total);
-        return new IdentityUse(pct, left, IsUnused: false, IsBeforeSeed: false, room);
+        return new IdentityUse(pct, left, IsUnused: false, IsBeforeSeed: false, room, start);
     }
 
     /// <summary>The table nearest to running out, when it is near enough to act on; null when none is.</summary>
@@ -138,12 +139,18 @@ public static class IdentityRange
             ? "No wider type exists."
             : $"The lasting fix is to change the column to {wider}, together with every foreign key column that refers to it. " +
               "On a large table that can take hours and block it meanwhile, so plan the downtime.";
-        var stopgap = use.Room is { } start
-            ? string.Format(CultureInfo.CurrentCulture, " As a stopgap, DBCC CHECKIDENT with RESEED can restart it at {0:N0}, to use the numbers the other side " +
-                                                        "of its seed, if nothing uses them yet and your applications accept them.", start)
-            : " There is no unused range the other side of its seed to reseed to.";
+        // The other side of the seed is worth a reseed only when it holds a fair part of what the column has used up.
+        var stopgap = use.Room.IsZero ? " There are no numbers the other side of its seed to reseed to."
+            : string.Format(CultureInfo.CurrentCulture, use.Room * 10 >= Used(column)
+                ? " As a stopgap, DBCC CHECKIDENT with RESEED can restart it at {0:N0}, to use the {1:N0} numbers the other side of its seed, if nothing " +
+                  "uses them yet and your applications accept them."
+                : " The other side of its seed has only {1:N0} to reseed to, too few to win much time.", use.RoomStart, use.Room);
         return $"{failure} {fix}{stopgap}";
     }
+
+    private static BigInteger Used(IdentityColumn column) =>
+        Number(column.LastValue) is { } last && Number(column.Seed) is { } seed && Number(column.Increment) is { IsZero: false } increment
+            ? BigInteger.Abs((last - seed) / increment) : 0;
 
     private static BigInteger? Number(string? text) =>
         BigInteger.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value) ? value : null;

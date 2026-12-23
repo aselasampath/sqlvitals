@@ -51,7 +51,16 @@ public sealed class TableStatisticsRepository(SqlTarget target, ServerCapabiliti
         var sizeRows = await PartlyAsync(conn, database, SqlScripts.Get("TableStatistics/TableSizes"), null, SizeList, DatabaseState, failures, cancellationToken);
         var lockRows = await PartlyAsync(conn, database, SqlScripts.Get("TableStatistics/LockedTables"), null, LockedList, ServerState, failures, cancellationToken);
 
-        var identityRows = await PartlyAsync(conn, database, SqlScripts.Get("TableStatistics/IdentityColumns"), null, TableReadFailure.Identities, DatabaseDefinition, failures, cancellationToken);
+        // Any error here, such as a deadlock, costs the identity columns alone: the list and its sizes are read.
+        IReadOnlyList<dynamic>? identityRows = null;
+        try
+        {
+            identityRows = (await In(conn, database, SqlScripts.Get("TableStatistics/IdentityColumns"), cancellationToken)).ToList();
+        }
+        catch (WaitStatsException ex) when (conn.State == ConnectionState.Open && !cancellationToken.IsCancellationRequested)
+        {
+            failures.Add(await FailureAsync(conn, TableReadFailure.Identities, ex, DatabaseDefinition, database, cancellationToken));
+        }
 
         var sizes = sizeRows?.ToDictionary(r => (int)r.ObjectId, r => ((long)r.RowsInTable, (long)r.DataPages, (long)r.IndexPages));
         var locked = (lockRows ?? []).Select(r => (int)r.ObjectId).ToHashSet();

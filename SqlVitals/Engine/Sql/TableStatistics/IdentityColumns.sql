@@ -1,12 +1,13 @@
 -- Each user table's identity column (#291). Which column it is comes from plain catalog views; its seed,
 -- increment and last value come from sys.identity_columns, which can wait on a table under a schema
 -- change. So nothing waits: when the read of them all meets a lock, each table is read on its own, and
--- one that is locked is listed without its values. They are text, since decimal(38) is larger than a .NET decimal.
+-- one that is locked is listed without its values. A dirty read can meet a row twice while tables change, so a
+-- repeat is ignored. The values are text, since decimal(38) is larger than a .NET decimal.
 SET NOCOUNT ON;
 SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
 SET LOCK_TIMEOUT 2000;
-DECLARE @columns TABLE (object_id INT NOT NULL PRIMARY KEY, name NVARCHAR(128) NOT NULL, type_name NVARCHAR(128) NOT NULL, type_precision INT NOT NULL);
-DECLARE @values TABLE (object_id INT NOT NULL PRIMARY KEY, seed VARCHAR(41) NULL, increment VARCHAR(41) NULL, last_value VARCHAR(41) NULL);
+DECLARE @columns TABLE (object_id INT NOT NULL PRIMARY KEY WITH (IGNORE_DUP_KEY = ON), name NVARCHAR(128) NOT NULL, type_name NVARCHAR(128) NOT NULL, type_precision INT NOT NULL);
+DECLARE @values TABLE (object_id INT NOT NULL PRIMARY KEY WITH (IGNORE_DUP_KEY = ON), seed VARCHAR(41) NULL, increment VARCHAR(41) NULL, last_value VARCHAR(41) NULL);
 INSERT @columns (object_id, name, type_name, type_precision)
 SELECT c.object_id, c.name, ty.name, c.precision
 FROM sys.columns c
