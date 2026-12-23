@@ -100,7 +100,7 @@ public static class TraceCalls
                     unparented.Add(call);
                 continue;
             }
-            while (unparented.Count > 0 && unparented[^1] is var last && Inside(last, call))
+            while (unparented.Count > 0 && unparented[^1] is var last && (Inside(last, call) || inSequence && IsOwnOf(last, call)))
             {
                 if (last.IsStatement && !call.IsClient && !SameProcedure(last.Event.ObjectName, call.Event.ObjectName))
                 {
@@ -280,6 +280,13 @@ public static class TraceCalls
     private static bool Inside(Call call, Call caller) =>
         !call.IsClient
         && call.Event.StartTime >= caller.Event.StartTime - Slack && call.Event.EventTime >= caller.Event.StartTime;
+
+    // The procedure a client's event names, ended just before it in its request: the same call,
+    // though the client's event can be stamped some milliseconds late, and so read as starting after
+    // the procedure did (seen on SQL Server 2019).
+    private static bool IsOwnOf(Call call, Call client) =>
+        client.IsClient && call is { IsClient: false, IsStatement: false }
+        && SameProcedure(call.Event.ObjectName, client.Event.Text is { IsOneCall: true } text ? text.Calls[0].Procedure : client.IsQuery ? null : client.Event.ObjectName);
 
     // A module_end with no caller: it hasn't ended yet, or its event was lost. Not known.
     private static string? CalledBy(Call call) =>

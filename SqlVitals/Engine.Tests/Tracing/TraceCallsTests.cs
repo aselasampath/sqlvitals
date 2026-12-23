@@ -440,4 +440,17 @@ public class TraceCallsTests
             : $"{e.ProcedureText} {(e.Statement!.Contains("calls", StringComparison.Ordinal) ? "calls" : e.Statement.Contains("query", StringComparison.Ordinal) ? "query" : "SELECT")}";
         Assert.Equal(expected, string.Join(",", rows.Select(r => Of(r.Event))));
     }
+
+    [Fact]
+    public void AClientsEventStampedLate_IsStillOneCallWithItsProcedure()
+    {
+        // The procedure ended at 1 ms; the client's event, 0.4 ms long, is stamped 5: it reads as starting after.
+        var rpc = Assert.Single(TraceCalls.Resolve([Module("Typed", 0.7, 0.3, 1), Rpc("trace.Typed", 4.6, 0.4, 2)]));
+        Assert.Equal(("trace.Typed", 2), (rpc.Event.ObjectName, rpc.Sources.Count));
+
+        Assert.Single(TraceCalls.Resolve([Module("Typed", 0.7, 0.3, 1), Batch("EXEC trace.Typed", 4.6, 0.4, 2)]));
+
+        // Another procedure's is not.
+        Assert.Equal(2, TraceCalls.Resolve([Module("Other", 0.7, 0.3, 1), Rpc("trace.Typed", 4.6, 0.4, 2)]).Count);
+    }
 }
