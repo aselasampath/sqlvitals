@@ -233,6 +233,38 @@ public sealed class Wave4PagesTests : IDisposable
         page.ViewModel.OnNavigatedFrom();
     });
 
+    [Fact]
+    public void SpTrace_TheDrawersStatement_IsTheClients_OnceItsEventIsRead() => UiThread.Run(() =>
+    {
+        var running = new TraceSessionStatus(true, TraceMode.ExtendedEvents, "SqlVitals_SpTrace", null, 3, 0, false);
+        const string sent = "exec sp_executesql N'EXEC dbo.usp_PlaceOrder @p0',N'@p0 int',@p0=77";
+        var polls = new Queue<IReadOnlyList<SpTraceEvent>>(
+        [
+            [Nested("module_end", "usp_PlaceOrder", 0.1, 20, 2) with { Statement = "EXEC dbo.usp_PlaceOrder @p0" }],
+            [Nested("rpc_completed", "sp_executesql", 0, 20.3, 3) with { Statement = sent }],
+        ]);
+        var page = Wave4Pages.SpTrace(new FakeRepository
+        {
+            StartTraceAsync         = _ => Task.FromResult(running),
+            StopTraceAsync          = () => Task.FromResult(TraceSessionStatus.Stopped("SqlVitals_SpTrace")),
+            GetTraceStatusAsync     = () => Task.FromResult(running),
+            PollTraceEventsAsync    = () => Task.FromResult(polls.Count > 0 ? polls.Dequeue() : []),
+            PollProcedureStatsAsync = () => Task.FromResult<IReadOnlyList<SpAggregateRow>>([]),
+        }, Settings());
+        UiThread.Wait(page.ViewModel.ToggleTraceCommand.ExecuteAsync(null));   // Start
+        page.ViewModel.PrepareForShutdown();   // no timed poll during the test
+        UiThread.Wait(page.ViewModel.RefreshAsync());
+        page.CallsGrid.SelectedItem = page.CallsGrid.Items[0];
+        var view = Assert.IsType<RowDetailsView>(((IDetailsSource)page).Details.Body);
+        Assert.DoesNotContain("77", view.Text, StringComparison.Ordinal);
+
+        UiThread.Wait(page.ViewModel.RefreshAsync());
+
+        Assert.Single(page.CallsGrid.Items);
+        Assert.Contains("@p0=77", view.Text, StringComparison.Ordinal);
+        page.ViewModel.OnNavigatedFrom();
+    });
+
     [Theory, MemberData(nameof(Themes))]
     public void SpTrace_Renders_TheButtonAndBadgeInTheirColours_AndTheDrawerFollowsTheCall(string theme) => UiThread.Run(() =>
     {

@@ -26,6 +26,9 @@ public sealed class SpTraceCall(TraceCall call) : ObservableObject
     /// <summary>The events it was made of.</summary>
     internal IReadOnlyList<SpTraceEvent> Sources => _call.Sources;
 
+    /// <summary>The errors raised in it that nothing caught.</summary>
+    internal IReadOnlyList<SpTraceEvent> Errors => _call.Errors;
+
     /// <summary>What its events say now; raised as one change of every property, when it is one.</summary>
     internal void Update(TraceCall call)
     {

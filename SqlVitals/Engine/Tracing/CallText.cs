@@ -30,12 +30,14 @@ public sealed record ProcedureCall(string? Procedure, IReadOnlyList<CallParamete
 /// <param name="Calls">The procedures it calls, in the order written; not those in dynamic SQL it builds.</param>
 /// <param name="IsOneCall">It does nothing but call one procedure, so its cost is that call's.</param>
 /// <param name="Handle">A prepared statement run by its handle (<c>sp_execute</c>): the trace doesn't have its text.</param>
+/// <param name="RunsEveryCall">Each of its calls runs, once and in this order: none is in an IF, a loop or a TRY.</param>
 public sealed record CallText(
     string?                       Query,
     IReadOnlyList<CallParameter>  Values,
     IReadOnlyList<ProcedureCall>  Calls,
     bool                          IsOneCall,
-    string?                       Handle = null)
+    string?                       Handle = null,
+    bool                          RunsEveryCall = false)
 {
     /// <summary>Longest parameter list a grid cell is given; the drawer lists every value whole.</summary>
     public const int MaxLineLength = SqlPreview.MaxLineLength;

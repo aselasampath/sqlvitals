@@ -331,4 +331,35 @@ public class TraceCallsTests
     [Fact]
     public void ACancelledCall_KeepsItsAbort() =>
         Assert.Equal("Abort", Assert.Single(TraceCalls.Resolve([Rpc("A", 0, 1000, 1) with { Result = "Abort" }])).Event.Result);
+
+    // ── What the review of #308 found ────────────────────────────────────
+
+    [Fact]
+    public void ACallJustAfterOneThatFailed_DoesntFail_ButTheBatchDoes()
+    {
+        // Fails ran 0.2 ms, Fine 0.3 ms after it, in the same millisecond: Fine reads as its caller.
+        var rows = TraceCalls.Resolve([Error(50000, 0, 1), Module("Fails", 0, 0.2, 2), Module("Fine", 0.2, 0.3, 3), Batch("EXEC dbo.Fails; EXEC dbo.Fine", 0, 1, 4)]);
+
+        Assert.Equal(["Error", null, "Error"], rows.Select(r => r.Event.Result));
+        Assert.Equal(50000, Assert.Single(rows[0].Errors).ErrorNumber);
+        Assert.Empty(rows[1].Errors);
+    }
+
+    [Fact]
+    public void ValuesOfABatchWithABranch_AreNotGivenToTheCallsItRan()
+    {
+        const string sql = "WHILE @i<2 BEGIN IF @f=1 EXEC dbo.A 1 ELSE EXEC dbo.A 2; SET @i+=1 END";
+        var rows = TraceCalls.Resolve([Module("A", 0, 5, 1, "EXEC dbo.A 2"), Module("A", 10, 5, 2, "EXEC dbo.A 2"), Batch(sql, 0, 20, 3)]);
+
+        Assert.Equal(["2", "2"], rows.Take(2).Select(r => r.Event.ParametersText));
+    }
+
+    [Fact]
+    public void ACallsOwnValues_AreKept_WhereItsBatchSaysOthers()
+    {
+        var rows = TraceCalls.Resolve([Module("A", 0, 5, 1, "EXEC dbo.A 7"), Module("A", 10, 5, 2, "EXEC dbo.A @x"),
+                                       Batch("DECLARE @x int = 9; EXEC dbo.A @x; EXEC dbo.A @x", 0, 20, 3)]);
+
+        Assert.Equal(["7", "9"], rows.Take(2).Select(r => r.Event.ParametersText));
+    }
 }

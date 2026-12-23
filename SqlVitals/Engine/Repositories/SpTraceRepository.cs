@@ -338,16 +338,18 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
         // module_end fires for every module type — functions and triggers on a busy OLTP
         // server would swamp the buffer, so restrict it to stored procedures ("P ", or "PC" for a
         // CLR one). A batch is captured for the EXEC it holds, which has the call's CPU, reads and
-        // result (#308). SQL Server 2017-2025 take both filters; a build that refuses one gets a
-        // session without them, and the app drops the rest itself. That costs bandwidth, not
-        // correctness.
-        string BuildDdl(bool withTextPredicates)
+        // result (#308). SQL Server 2017-2025 take both filters. A build that refuses object_type's
+        // gets a session without it, and the app drops the rest itself: that costs bandwidth, not
+        // correctness. One that refuses batch_text's gets no batches: every query the database runs
+        // would push the calls out of the buffer before they are read.
+        string BuildDdl(bool filterModules, bool withBatches)
         {
             var filters         = $"duration >= {minDurationUs}{dbPredicate}";
-            var modulePredicate = withTextPredicates ? $"{filters} AND sqlserver.like_i_sql_ansi_string(object_type, 'P%')" : filters;
-            var batchPredicate  = withTextPredicates ? $"{filters} AND sqlserver.like_i_sql_unicode_string(batch_text, N'%EXEC%')" : filters;
+            var modulePredicate = filterModules ? $"{filters} AND sqlserver.like_i_sql_ansi_string(object_type, 'P%')" : filters;
+            var batchPredicate  = $"{filters} AND sqlserver.like_i_sql_unicode_string(batch_text, N'%EXEC%')";
 
-            return SqlScripts.Get("SpTrace/CreateSession")
+            var ddl = SqlScripts.Get("SpTrace/CreateSession");
+            return (withBatches ? ddl : WithoutBatches(ddl))
                 .Replace("/*SESSION*/", _sessionName)
                 .Replace("/*SCOPE*/", scope)
                 .Replace("/*ACTIONS*/", actions)
@@ -359,19 +361,30 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
                 .Replace("/*MAX_EVENTS*/", maxEvents.ToString(CultureInfo.InvariantCulture));
         }
 
-        try
+        (bool FilterModules, bool WithBatches)[] attempts = [(true, true), (false, true), (true, false), (false, false)];
+        for (var i = 0; i < attempts.Length; i++)
         {
-            await Exec(conn, BuildDdl(withTextPredicates: true), cancellationToken);
-        }
-        catch (WaitStatsException)
-        {
-            // A failed CREATE leaves nothing behind, but drop defensively in case the
-            // statement partially applied before erroring.
-            await DropSessionAsync(conn, _sessionName, cancellationToken);
-            await Exec(conn, BuildDdl(withTextPredicates: false), cancellationToken);
+            try
+            {
+                await Exec(conn, BuildDdl(attempts[i].FilterModules, attempts[i].WithBatches), cancellationToken);
+                break;
+            }
+            catch (WaitStatsException) when (i < attempts.Length - 1)
+            {
+                // A failed CREATE leaves nothing behind, but drop defensively in case the
+                // statement partially applied before erroring.
+                await DropSessionAsync(conn, _sessionName, cancellationToken);
+            }
         }
 
         await Exec(conn, SqlScripts.Get("SpTrace/StartSession").Replace("/*SESSION*/", _sessionName).Replace("/*SCOPE*/", scope), cancellationToken);
+    }
+
+    /// <summary>The session's DDL without its sql_batch_completed event.</summary>
+    internal static string WithoutBatches(string ddl)
+    {
+        var from = ddl.IndexOf("ADD EVENT sqlserver.sql_batch_completed", StringComparison.Ordinal);
+        return ddl.Remove(from, ddl.IndexOf("ADD EVENT", from + 1, StringComparison.Ordinal) - from);
     }
 
     // The session was refused: whatever was made of it goes now. If that fails too, StopTraceAsync tries again.

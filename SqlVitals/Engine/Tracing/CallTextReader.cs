@@ -47,10 +47,13 @@ public static class CallTextReader
     {
         if (text.Length > MaxTextLength)
             return null;
-        TSqlFragment tree;
-        IList<ParseError> errors;
+        var parser = new TSql170Parser(initialQuotedIdentifiers: true);
+        IList<TSqlParserToken> tokens;
         using (var reader = new StringReader(text))
-            tree = new TSql170Parser(initialQuotedIdentifiers: true).Parse(reader, out errors);
+            tokens = parser.GetTokenStream(reader, out _);
+        if (IsTooDeep(tokens))
+            return null;
+        var tree = parser.Parse(tokens, out var errors);
         if (errors.Count > 0 || tree is not TSqlScript script)
             return null;
 
@@ -63,7 +66,57 @@ public static class CallTextReader
             return Unwrap(only.Call, only.Execute, text);
 
         var calls = walk.Calls.ConvertAll(c => c.Call);
-        return new CallText(text, [], calls, IsOneCall: calls.Count == 1 && !walk.DoesMore);
+        return new CallText(text, [], calls, IsOneCall: calls.Count == 1 && !walk.DoesMore,
+                            RunsEveryCall: walk.RunsEveryCall);
+    }
+
+    /// <summary>The most a text may nest, and the longest chain of operators it may have.</summary>
+    internal const int MaxDepth = 100, MaxChain = 500;
+
+    // The parser and the walk over its tree call themselves once for each level, and a stack that
+    // overflows ends the app: nothing can catch it. Anyone can send the traced database such a text,
+    // 10 KB of parentheses, so how deep it can go is told from its tokens, which are read in a loop.
+    // a OR b OR c nests as (a OR b) OR c does, so a chain counts as levels, up to the next semicolon;
+    // ELSE IF … ELSE IF nests across them.
+    private static bool IsTooDeep(IList<TSqlParserToken> tokens)
+    {
+        int depth = 0, chain = 0, branches = 0;
+        TSqlTokenType? previous = null;
+        foreach (var token in tokens)
+        {
+            switch (token.TokenType)
+            {
+                case TSqlTokenType.WhiteSpace or TSqlTokenType.SingleLineComment or TSqlTokenType.MultilineComment:
+                    continue;
+                case TSqlTokenType.LeftParenthesis or TSqlTokenType.Begin or TSqlTokenType.Case:
+                    depth++;
+                    break;
+                case TSqlTokenType.RightParenthesis or TSqlTokenType.End:
+                    depth = Math.Max(0, depth - 1);
+                    break;
+                case TSqlTokenType.If or TSqlTokenType.While:
+                    branches++;
+                    break;
+                case TSqlTokenType.Semicolon:
+                    chain = 0;
+                    break;
+                case TSqlTokenType.And or TSqlTokenType.Or or TSqlTokenType.Not or TSqlTokenType.Plus or TSqlTokenType.Minus
+                    or TSqlTokenType.Star or TSqlTokenType.Divide or TSqlTokenType.PercentSign or TSqlTokenType.Ampersand
+                    or TSqlTokenType.VerticalLine or TSqlTokenType.Circumflex or TSqlTokenType.Tilde or TSqlTokenType.Collate
+                    or TSqlTokenType.Union or TSqlTokenType.Except or TSqlTokenType.Intersect or TSqlTokenType.Join
+                    or TSqlTokenType.Cross or TSqlTokenType.Outer or TSqlTokenType.Pivot or TSqlTokenType.Unpivot:
+                case TSqlTokenType.Dot when previous is TSqlTokenType.RightParenthesis:   // x.f().g()
+                case TSqlTokenType.Identifier when token.Text.Equals("ZONE", StringComparison.OrdinalIgnoreCase):   // AT TIME ZONE
+                    chain++;
+                    break;
+                default:
+                    break;
+            }
+            if (depth > MaxDepth || chain > MaxChain || branches > MaxDepth)
+                return true;
+            previous = token.TokenType;
+        }
+        return false;
     }
 
     // sp_executesql N'query', N'@p0 int', @p0=77; sp_prepexec @handle output, N'@p0 int', N'query', @p0=77;
@@ -109,13 +162,21 @@ public static class CallTextReader
     // and whether anything but calling them was done.
     private sealed class Walk(string text, Dictionary<string, string> known)
     {
-        // The rows inserted into each table variable: a table-valued parameter's.
+        // The rows inserted into each table variable: a table-valued parameter's. Not there once
+        // something else changed it, as an INSERT … SELECT: how many it has isn't known then.
         private readonly Dictionary<string, int> _rows = new(StringComparer.OrdinalIgnoreCase);
+
+        // Declared with a type of the database's own, and nothing put in it yet: a table's, or a
+        // scalar's other name. The text doesn't say which until rows are inserted into it.
+        private readonly HashSet<string> _userTyped = new(StringComparer.OrdinalIgnoreCase);
 
         public List<(ProcedureCall Call, ExecuteSpecification Execute)> Calls { get; } = [];
 
         /// <summary>It reads or changes something besides its calls, so its cost isn't theirs alone.</summary>
         public bool DoesMore { get; private set; }
+
+        /// <summary>No call is in a branch, a loop or a TRY, or after a GOTO or a RETURN: each runs, once.</summary>
+        public bool RunsEveryCall { get; private set; } = true;
 
         public void Take(TSqlStatement statement)
         {
@@ -125,8 +186,8 @@ public static class CallTextReader
                     foreach (var variable in declare.Declarations)
                     {
                         // The trace declares a table-valued parameter as a variable of its type, then inserts its rows.
-                        if (variable is { DataType: UserDataTypeReference, Value: null })
-                            _rows[variable.VariableName.Value] = 0;
+                        if (variable is { DataType: UserDataTypeReference type, Value: null } && !IsSysname(type))
+                            _userTyped.Add(variable.VariableName.Value);
                         else
                             Set(variable.VariableName.Value, variable.Value ?? new NullLiteral { Value = "NULL" });
                     }
@@ -138,10 +199,13 @@ public static class CallTextReader
                     Set(set.Variable.Name, set.Expression);
                     break;
                 case SetVariableStatement { FunctionCallExists: false } set:
-                    known.Remove(set.Variable.Name);   // SET @i += 1
+                    Lose(set.Variable.Name);   // SET @i += 1
                     break;
-                case InsertStatement { InsertSpecification: { Target: VariableTableReference target, InsertSource: ValuesInsertSource source } }:
-                    _rows[target.Variable.Name] = _rows.GetValueOrDefault(target.Variable.Name) + source.RowValues.Count;
+                case InsertStatement { InsertSpecification: { Target: VariableTableReference target, InsertSource: ValuesInsertSource source, TopRowFilter: null, OutputIntoClause: null } }:
+                    if (_userTyped.Remove(target.Variable.Name))
+                        _rows[target.Variable.Name] = 0;
+                    if (_rows.TryGetValue(target.Variable.Name, out var rows))
+                        _rows[target.Variable.Name] = rows + source.RowValues.Count;
                     break;
                 case ExecuteStatement { ExecuteSpecification: { ExecutableEntity: ExecutableProcedureReference } execute }:
                     Add(execute);
@@ -150,7 +214,10 @@ public static class CallTextReader
                 // The driver's way to hand an output parameter back, and SSMS's 'Return Value': no FROM, no cost.
                 case SelectStatement { QueryExpression: QuerySpecification { FromClause: null, SelectElements: var elements } } when elements.All(IsBare):
                     break;
-                case PredicateSetStatement or SetCommandStatement or PrintStatement or UseStatement or ReturnStatement:
+                case PredicateSetStatement or SetCommandStatement or PrintStatement or UseStatement:
+                    break;
+                case ReturnStatement:
+                    RunsEveryCall = false;
                     break;
                 default:
                     // Anything else, a branch or a loop included: a variable it sets isn't known in it or after it.
@@ -160,6 +227,8 @@ public static class CallTextReader
                     statement.Accept(found);
                     foreach (var execute in found.Calls)
                         Add(execute);
+                    if (found.Calls.Count > 0 || statement is GoToStatement or IfStatement or WhileStatement or TryCatchStatement or BeginEndBlockStatement)
+                        RunsEveryCall = false;
                     break;
             }
         }
@@ -168,12 +237,23 @@ public static class CallTextReader
         private static bool IsBare(SelectElement element) =>
             element is SelectScalarExpression { Expression: VariableReference or Literal };
 
+        private static bool IsSysname(UserDataTypeReference type) =>
+            type.Name?.BaseIdentifier?.Value.Equals("sysname", StringComparison.OrdinalIgnoreCase) == true;
+
         private void Set(string variable, ScalarExpression value)
         {
-            if (Value(value) is { } literal)
+            var literal = Value(value);
+            Lose(variable);
+            if (literal is not null)
                 known[variable] = literal;
-            else
-                known.Remove(variable);
+        }
+
+        // What it holds isn't known from here on.
+        private void Lose(string variable)
+        {
+            known.Remove(variable);
+            _rows.Remove(variable);
+            _userTyped.Remove(variable);
         }
 
         private void Forget(TSqlFragment statement)
@@ -181,14 +261,14 @@ public static class CallTextReader
             var assigned = new Assigned();
             statement.Accept(assigned);
             foreach (var variable in assigned.Variables)
-                known.Remove(variable);
+                Lose(variable);
         }
 
         private void Add(ExecuteSpecification execute)
         {
             var procedure = (ExecutableProcedureReference)execute.ExecutableEntity;
             var name = procedure.ProcedureReference?.ProcedureReference?.Name;
-            Calls.Add((new ProcedureCall(name is null ? null : string.Join('.', name.Identifiers.Select(i => i.Value).Where(i => i.Length > 0).TakeLast(2)),
+            Calls.Add((new ProcedureCall(name is null ? null : string.Join('.', name.Identifiers.Select(i => i.Value).TakeLast(2).Where(i => i.Length > 0)),   // Db..usp_X is usp_X
                                          procedure.Parameters.Select(Parameter).ToList()), execute));
         }
 
@@ -199,6 +279,8 @@ public static class CallTextReader
             {
                 if (_rows.TryGetValue(variable.Name, out var rows) && !known.ContainsKey(variable.Name))
                     return new(name, string.Create(CultureInfo.InvariantCulture, $"(table: {rows:N0} {(rows == 1 ? "row" : "rows")})"), IsValue: true);
+                if (_userTyped.Contains(variable.Name))
+                    return new(name, "(empty table, or NULL)", IsValue: true, parameter.IsOutput);
                 return known.TryGetValue(variable.Name, out var value)
                     ? new(name, value, IsValue: true, parameter.IsOutput)
                     : new(name, variable.Name, IsValue: false, parameter.IsOutput);
@@ -253,6 +335,25 @@ public static class CallTextReader
         public override void Visit(AssignmentSetClause node) { if (node.Variable is not null) Variables.Add(node.Variable.Name); }
         public override void Visit(ExecuteSpecification node) { if (node.Variable is not null) Variables.Add(node.Variable.Name); }
         public override void Visit(ExecuteParameter node) { if (node.IsOutput && node.ParameterValue is VariableReference v) Variables.Add(v.Name); }
+        public override void Visit(InsertSpecification node) => Table(node.Target);
+        public override void Visit(MergeSpecification node) => Table(node.Target);
+        public override void Visit(OutputIntoClause node) => Table(node.IntoTable);
+
+        // DELETE t FROM @t t names it by its alias, so any it reads counts.
+        public override void Visit(DeleteSpecification node)
+        {
+            Table(node.Target);
+            foreach (var table in node.FromClause?.TableReferences ?? [])
+                table.Accept(new Tables(Variables));
+        }
+
+        private void Table(TableReference? target) { if (target is VariableTableReference { Variable.Name: { } name }) Variables.Add(name); }
+
         public override void Visit(FetchCursorStatement node) { foreach (var v in node.IntoVariables) Variables.Add(v.Name); }
+    }
+
+    private sealed class Tables(HashSet<string> variables) : TSqlFragmentVisitor
+    {
+        public override void Visit(VariableTableReference node) => variables.Add(node.Variable.Name);
     }
 }

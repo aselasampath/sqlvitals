@@ -815,4 +815,78 @@ public sealed class SpTraceViewModelTests
         Assert.Equal(["ISpTraceRepository.cs", "LifetimeRepository.cs", "QueriesVerdicts.cs", "RowDetails.cs", "SpTrace.cs", "SpTraceCall.cs", "SpTraceCallList.cs", "SpTraceRepository.cs",
                       "SpTraceViewModel.cs", "SpTraceXmlParser.cs", "TraceCalls.cs", "WaitStatsRepository.cs"], knows);
     }
+
+    // ── What the review of #308 found ────────────────────────────────────
+
+    private static SpTraceEvent Ran(string ev, string? proc, double startMs, double durationMs, int sequence, string request, string? sql = null) =>
+        new(Now.AddMilliseconds(Math.Floor(startMs + durationMs)), ev, proc, "P", "SalesDb", (long)durationMs, null, null, null, null, null, 61, "svc", "App", "HOST",
+            sql ?? $"EXEC {proc}", $"{request}-{sequence}") { DurationUs = (long)(durationMs * 1000), Result = ev == SpTraceEvent.Module ? null : "OK" };
+
+    private static SpTraceEvent Raised(double atMs, int sequence, string request, bool caught = false) =>
+        Ran(SpTraceEvent.ErrorReported, null, atMs, 0, sequence, request) with { ErrorNumber = 50000 + sequence, Error = "boom", IsCaught = caught, Result = null };
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALongCall_IsStillFailed_ByAnErrorWhoseRowWent(bool cleared)
+    {
+        var request = Guid.NewGuid().ToString();
+        var list = new SpTraceCallList(maxRows: 3);
+        list.Add([Raised(10, 1, request), Ran(SpTraceEvent.Module, "dbo.Inner", 5, 10, 2, request)]);
+        Assert.Equal("Error", Assert.Single(list.Rows).Event.Result);
+
+        if (cleared)
+            list.Clear();
+        else
+            list.Add([.. Calls.Take(4)]);
+        Assert.DoesNotContain(list.Rows, r => r.Event.ObjectName == "dbo.Inner");
+        list.Add([Ran(SpTraceEvent.Module, "dbo.Outer", 0, 5000, 3, request), Ran(SpTraceEvent.Rpc, "dbo.Outer", 0, 5000, 4, request)]);
+
+        Assert.DoesNotContain(list.Rows, r => r.Event.ObjectName == "dbo.Inner");
+        Assert.Equal(("Error", 50001), list.Rows.Where(r => r.Event.ObjectName == "dbo.Outer").Select(r => (r.Event.Result!, r.Event.ErrorNumber!.Value)).Single());
+    }
+
+    [Fact]
+    public void ARequestThatKeepsRaisingErrors_CostsNoMoreAsItGoesOn()
+    {
+        var request = Guid.NewGuid().ToString();
+        var list = new SpTraceCallList(maxRows: 1000);
+        var sequence = 0;
+        var at = 0.0;
+        TimeSpan Poll()
+        {
+            var events = new List<SpTraceEvent>();
+            for (var i = 0; i < 500; i++, at += 10)
+            {
+                events.Add(Raised(at + 2, ++sequence, request, caught: true));
+                events.Add(Raised(at + 2, ++sequence, request));
+                events.Add(Ran(SpTraceEvent.Module, "dbo.Inner", at, 5, ++sequence, request));
+            }
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            list.Add(events);
+            return System.Diagnostics.Stopwatch.GetElapsedTime(started);
+        }
+
+        for (var i = 0; i < 40; i++)
+            Poll();
+
+        // Bounded by the rows kept, not by the 20,000 calls and 40,000 errors that came.
+        Assert.InRange(list.EventsKept, 1000, 3000);
+        Assert.InRange(Poll().TotalMilliseconds, 0, 1000);
+        Assert.All(list.Rows, r => Assert.Equal("Error", r.Event.Result));
+    }
+
+    [Fact]
+    public void ErrorsNoCallHasRaisedYet_AreKeptWithinALimit()
+    {
+        var request = Guid.NewGuid().ToString();
+        var list = new SpTraceCallList(maxRows: 1000);
+        for (var i = 0; i < 1000; i++)
+            list.Add([Raised(i, i + 1, request)]);
+        Assert.InRange(list.EventsKept, 1, 101);
+
+        list.Add([Ran(SpTraceEvent.Rpc, "dbo.Outer", 0, 5000, 2000, request)]);
+
+        Assert.Equal(50001, Assert.Single(list.Rows).Event.ErrorNumber);
+    }
 }

@@ -8,7 +8,8 @@ namespace SqlVitals.Engine.Tracing;
 /// the procedure's name, its values, and the error it raised.</param>
 /// <param name="Nesting">What called it, and how deep.</param>
 /// <param name="Sources">The events it was made of, as they were captured.</param>
-public sealed record TraceCall(SpTraceEvent Event, CallNesting Nesting, IReadOnlyList<SpTraceEvent> Sources);
+/// <param name="Errors">The error_reported events raised in it that nothing caught; not those of the calls it made.</param>
+public sealed record TraceCall(SpTraceEvent Event, CallNesting Nesting, IReadOnlyList<SpTraceEvent> Sources, IReadOnlyList<SpTraceEvent> Errors);
 
 /// <summary>
 /// Makes the captured events into calls, one row each (#238, #308): what called each one, how deep it
@@ -77,7 +78,8 @@ public static class TraceCalls
     private static void Resolve(Request request, List<(int Index, TraceCall Call)> found)
     {
         var calls = request.Calls;
-        calls.Sort(calls.TrueForAll(c => c.Sequence is not null) ? BySequence : ByTime);
+        var inSequence = calls.TrueForAll(c => c.Sequence is not null);
+        calls.Sort(inSequence ? BySequence : ByTime);
 
         var unparented = new List<Call>();
         foreach (var call in calls)
@@ -95,7 +97,7 @@ public static class TraceCalls
         foreach (var client in calls.Where(c => c.IsClient))
             TakeOwn(client);
         foreach (var (error, sequence) in request.Errors)
-            Fail(calls, error, sequence);
+            Fail(calls, error, sequence, inSequence);
 
         foreach (var call in calls.Where(c => c.SameCallAs is null && !IsLeftOut(c)))
             found.Add((Math.Min(call.Index, call.Own?.Index ?? call.Index), Row(call, new(CalledBy(call), Level(call)))));
@@ -126,14 +128,39 @@ public static class TraceCalls
 
     // An error is that of the call it was raised in, the first to end after it, and of those that
     // called that one: rpc_completed says OK after RAISERROR and after a statement that failed.
-    private static void Fail(List<Call> calls, SpTraceEvent error, long? sequence)
+    private static void Fail(List<Call> calls, SpTraceEvent error, long? sequence, bool inSequence)
     {
         if (error.IsCaught)
             return;
-        var raisedIn = calls.Find(c => (sequence is null || c.Sequence is null ? c.Event.EventTime >= error.EventTime : c.Sequence > sequence)
-                                       && c.Event.StartTime - Slack <= error.EventTime);
-        for (var call = raisedIn; call is not null; call = call.Parent)
-            call.Error ??= error;
+        var raisedIn = calls.FindIndex(inSequence && sequence is { } seq ? FirstAfter(calls, seq) : 0,
+                                       c => (sequence is null || c.Sequence is null ? c.Event.EventTime >= error.EventTime : c.Sequence > sequence)
+                                            && c.Event.StartTime - Slack <= error.EventTime) is var at and >= 0 ? calls[at] : null;
+        if (raisedIn is null)
+            return;
+        raisedIn.Errors.Add(error);
+        raisedIn.Error ??= error;
+
+        // Two calls within a millisecond, one after the other, read as one in the other (Inside). That
+        // the second failed would be a guess, so only a caller that surely began before this one ended
+        // is told of it, and the client's event, which is never a guess.
+        for (var call = raisedIn.Parent; call is not null; call = call.Parent)
+            if (call.IsClient || call.Event.StartTime + Slack <= raisedIn.Event.EventTime)
+                call.Error ??= error;
+    }
+
+    // Where in the calls, in sequence, those after this one begin.
+    private static int FirstAfter(List<Call> calls, long sequence)
+    {
+        int low = 0, high = calls.Count;
+        while (low < high)
+        {
+            var middle = (low + high) / 2;
+            if (calls[middle].Sequence > sequence)
+                high = middle;
+            else
+                low = middle + 1;
+        }
+        return low;
     }
 
     // Captured because its text holds EXEC, but it ran no procedure: a comment, a name, EXEC('…'). Told
@@ -156,14 +183,18 @@ public static class TraceCalls
                 Error       = error?.Error,
                 IsQuery     = call.IsQuery && ev.Text is not { IsOneCall: true },
             },
-            nesting, call.Own is { } own ? [ev, own.Event] : [ev]);
+            nesting,
+            call.Own is { } own ? [ev, own.Event] : [ev],
+            call.Own is { Errors.Count: > 0 } inner ? [.. inner.Errors, .. call.Errors] : call.Errors);
     }
 
-    // The values its caller's text gives it, where that says more than its own does: a batch's
-    // DECLARE @i int = 5; EXEC dbo.A @i; EXEC dbo.B @i has them, module_end only the EXEC.
+    // The values its caller's text gives it, where its own has only a variable's name: a batch's
+    // DECLARE @i int = 5; EXEC dbo.A @i; EXEC dbo.B @i has them, module_end only the EXEC. Only where
+    // every EXEC in it ran, once: which of an IF's or a loop's this one was isn't known.
     private static CallText? Values(Call call)
     {
-        if (call.Parent is { IsQuery: true, Event.Text: { } outer } parent && outer.Calls.Count == parent.Children.Count
+        if ((call.Event.Text is not { } own || own.Parameters.Any(p => !p.IsValue))
+            && call.Parent is { IsQuery: true, Event.Text: { RunsEveryCall: true } outer } parent && outer.Calls.Count == parent.Children.Count
             && parent.Children.IndexOf(call) is var at and >= 0 && SameProcedure(outer.Calls[at].Procedure, call.Event.ObjectName))
             return new CallText(null, [], [outer.Calls[at]], IsOneCall: true);
         return call.Event.Text;
@@ -272,7 +303,10 @@ public static class TraceCalls
         /// <summary>The client's event a module_end repeats.</summary>
         public Call? SameCallAs { get; set; }
 
-        /// <summary>The first error raised in it that nothing caught.</summary>
+        /// <summary>The first error raised in it, or in a call it made, that nothing caught.</summary>
         public SpTraceEvent? Error { get; set; }
+
+        /// <summary>The errors raised in it, not in a call it made.</summary>
+        public List<SpTraceEvent> Errors { get; } = [];
     }
 }

@@ -33,6 +33,7 @@ public partial class SpTracePage : Page, IPageContext, IDetailsSource
     // The call the drawer shows: a poll that keeps it selected doesn't build the drawer again,
     // which would scroll its statement back and close the plan opened.
     private SpTraceCall? _shown;
+    private (string? Title, string? Statement) _shownText;
 
     private void ShowCall(object row, bool open)
     {
@@ -41,7 +42,14 @@ public partial class SpTracePage : Page, IPageContext, IDetailsSource
         if (ReferenceEquals(shown, _shown) && !open)
             return;
         Follow(shown);
+        Build(shown);
+        DetailsChanged?.Invoke(open);
+    }
+
+    private void Build(SpTraceCall shown)
+    {
         var call = shown.Event;
+        _shownText = (call.ProcedureText, call.Statement);
         List<DrawerPlan> plans = [];
         if (call is { IsQuery: false, ObjectName: { Length: > 0 } objectName })
             plans.Add(new("Cached plan of the procedure", () => ViewModel.PlanOfAsync(objectName), $"Execution plan · {objectName}"));
@@ -49,11 +57,11 @@ public partial class SpTracePage : Page, IPageContext, IDetailsSource
         _detailsView.Show(RowDetails.Rows(call, shown.Nesting), string.IsNullOrEmpty(call.ProcedureText) ? "Statement" : $"Statement — {call.ProcedureText}",
                           call.Statement, plans, isQuery: true);
         Details = new(string.IsNullOrEmpty(call.ProcedureText) ? "Call" : call.ProcedureText, _detailsView, SelectHint);
-        DetailsChanged?.Invoke(open);
     }
 
     // The call shown, followed: its caller can come in on a later poll (#238), and the drawer's
-    // rows say it then, leaving its statement and plan as they are.
+    // rows say it then, leaving its statement and plan as they are, unless those changed: the
+    // client's event has the call as the client sent it (#308), its values included.
     private void Follow(SpTraceCall? call)
     {
         _shown?.PropertyChanged -= OnShownChanged;
@@ -63,7 +71,14 @@ public partial class SpTracePage : Page, IPageContext, IDetailsSource
 
     private void OnShownChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (_shown is { } call)
+        if (_shown is not { } call)
+            return;
+        if (_shownText != (call.Event.ProcedureText, call.Event.Statement))
+        {
+            Build(call);
+            DetailsChanged?.Invoke(false);
+        }
+        else
             _detailsView?.ShowRows(RowDetails.Rows(call.Event, call.Nesting));
     }
 
