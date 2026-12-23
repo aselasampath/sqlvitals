@@ -19,7 +19,8 @@ IF @edition = 5
            CAST(NULL AS INT) AS SysJobSchedules,
            CAST(NULL AS INT) AS SysSchedules,
            CAST(NULL AS INT) AS SysCategories,
-           CAST(NULL AS INT) AS SysSessions;
+           CAST(NULL AS INT) AS SysSessions,
+           CAST(NULL AS INT) AS SuspectPages;
 ELSE
     SELECT @edition                                                              AS Edition,
            SUSER_SNAME()                                                         AS LoginName,
@@ -37,4 +38,5 @@ ELSE
            ISNULL(HAS_PERMS_BY_NAME('msdb.dbo.sysjobschedules', 'OBJECT', 'SELECT'), 0)   AS SysJobSchedules,
            ISNULL(HAS_PERMS_BY_NAME('msdb.dbo.sysschedules', 'OBJECT', 'SELECT'), 0)      AS SysSchedules,
            ISNULL(HAS_PERMS_BY_NAME('msdb.dbo.syscategories', 'OBJECT', 'SELECT'), 0)     AS SysCategories,
-           ISNULL(HAS_PERMS_BY_NAME('msdb.dbo.syssessions', 'OBJECT', 'SELECT'), 0)       AS SysSessions;
+           ISNULL(HAS_PERMS_BY_NAME('msdb.dbo.syssessions', 'OBJECT', 'SELECT'), 0)       AS SysSessions,
+           ISNULL(HAS_PERMS_BY_NAME('msdb.dbo.suspect_pages', 'OBJECT', 'SELECT'), 0)     AS SuspectPages;

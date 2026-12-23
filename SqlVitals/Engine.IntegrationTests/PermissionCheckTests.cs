@@ -44,7 +44,7 @@ public class PermissionCheckTests(SqlServerFixture server)
             Assert.Contains(PermissionArea.Definitions, before.Missing.Select(r => r.Area));
 
             // What it says of each msdb table is what reading it as the login does.
-            foreach (var table in PermissionCheck.BackupTables.Concat(PermissionCheck.JobTables))
+            foreach (var table in PermissionCheck.BackupTables.Concat(PermissionCheck.JobTables).Concat(PermissionCheck.SuspectPageTables))
             {
                 var reads = await CanReadAsync(bare.ConnectionString, $"SELECT TOP (0) * FROM msdb.dbo.{table};");
                 Assert.True(reads == before.Probe.MsdbReadable.Contains(table),

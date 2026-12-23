@@ -28,6 +28,7 @@ public sealed record ServerChecksRequest(BackupRpo Rpo, long? JobsAfterInstanceI
 /// <param name="FailedJobs">The Agent jobs that failed since <see cref="ServerChecksRequest.JobsAfterInstanceId"/>.</param>
 /// <param name="LastJobInstanceId">The newest msdb job history row now, for the next read; null when the jobs couldn't be read.</param>
 /// <param name="JobsServer">The @@SERVERNAME the job history was read on.</param>
+/// <param name="SuspectPages">The pages still marked damaged in msdb (#289), the database with the most first.</param>
 public sealed record ServerCheckFigures(
     IReadOnlyList<VolumeSpace>? Volumes,
     string?                     VolumesNoData,
@@ -36,11 +37,13 @@ public sealed record ServerCheckFigures(
     IReadOnlyList<string>?      FailedJobs,
     string?                     JobsNoData,
     long?                       LastJobInstanceId = null,
-    string?                     JobsServer        = null);
+    string?                     JobsServer        = null,
+    IReadOnlyList<SuspectPage>? SuspectPages       = null,
+    string?                     SuspectPagesNoData = null);
 
 /// <summary>
-/// The checks that change slowly (#174): free disk space, backups past their RPO and failed Agent
-/// jobs. Unlike the other six, which are graded on every sample, these are read every
+/// The checks that change slowly (#174): free disk space, backups past their RPO, failed Agent
+/// jobs and damaged pages (#289). Unlike the others, which are graded on every sample, these are read every
 /// <see cref="Interval"/> (the history's detail interval, 5 minutes by default), and the last read
 /// is graded with each sample. A read older than <see cref="StaleAfter"/> (two intervals and a
 /// minute: one missed read is fine, two aren't) is too old to trust, and its checks are
@@ -53,7 +56,7 @@ public sealed class ServerChecks
 {
     /// <summary>The checks read here, in <see cref="HealthIndicator"/> order.</summary>
     public static IReadOnlyList<HealthIndicator> Indicators { get; } =
-        [HealthIndicator.DiskFree, HealthIndicator.BackupsPastRpo, HealthIndicator.FailedJobs];
+        [HealthIndicator.DiskFree, HealthIndicator.BackupsPastRpo, HealthIndicator.FailedJobs, HealthIndicator.DamagedPages];
 
     public static readonly TimeSpan DefaultInterval = TimeSpan.FromMinutes(History.HistorySettings.DefaultIntervalMinutes);
 
@@ -164,7 +167,7 @@ public sealed class ServerChecks
     }
 
     /// <summary>
-    /// The three checks graded on <paramref name="thresholds"/>, in <see cref="Indicators"/> order:
+    /// The slow checks graded on <paramref name="thresholds"/>, in <see cref="Indicators"/> order:
     /// the last read's figures while it can be trusted, otherwise <see cref="HealthLevel.Unknown"/>
     /// with why in the reading's note.
     /// </summary>
@@ -191,6 +194,11 @@ public sealed class ServerChecks
                 : NoData(HealthIndicator.DiskFree, thresholds, figures.VolumesNoData),
             Count(HealthIndicator.BackupsPastRpo, figures.PastRpo, figures.BackupsNoData, thresholds),
             Count(HealthIndicator.FailedJobs, failed, figures.JobsNoData, thresholds),
+            // The figure is the pages; the names are their databases.
+            figures.SuspectPages is { } pages
+                ? HealthRules.Read(HealthIndicator.DamagedPages, pages.Count, measured: true,
+                                   new HealthFacts(Names: pages.Select(p => p.Database).Distinct().ToList()), thresholds)
+                : NoData(HealthIndicator.DamagedPages, thresholds, figures.SuspectPagesNoData),
         ];
     }
 

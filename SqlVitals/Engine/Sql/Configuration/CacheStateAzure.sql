@@ -14,4 +14,13 @@ SELECT @@VERSION                                                          AS Ver
         FROM sys.databases
         WHERE source_database_id IS NULL)                                 AS DatabaseOptions,
        CAST(NULL AS INT)                                                  AS TempDbFiles,
-       CAST(NULL AS INT)                                                  AS TempDbFileSizes
+       CAST(NULL AS INT)                                                  AS TempDbFileSizes,
+       -- The connected database's constraints (#293): switched off, or back on without checking the rows.
+       (SELECT ISNULL(CHECKSUM_AGG(CHECKSUM(object_id, name, is_disabled, is_not_trusted, is_not_for_replication, modify_date)), 0)
+        FROM sys.foreign_keys)                                            AS ForeignKeys,
+       (SELECT ISNULL(CHECKSUM_AGG(CHECKSUM(object_id, name, is_disabled, is_not_trusted, is_not_for_replication, modify_date)), 0)
+        FROM sys.check_constraints)                                       AS CheckConstraints,
+       ISNULL(HAS_PERMS_BY_NAME(QUOTENAME(DB_NAME()), 'DATABASE', 'VIEW DEFINITION'), 0) AS SeesAllTables,
+       CAST(NULL AS INT)                                                  AS SeesSuspectPages,
+       CAST(NULL AS INT)                                                  AS LastChecks,
+       CAST(NULL AS INT)                                                  AS FileGrowth

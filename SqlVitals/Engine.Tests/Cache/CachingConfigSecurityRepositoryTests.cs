@@ -100,6 +100,12 @@ public sealed class CachingConfigSecurityRepositoryTests : IDisposable
     [InlineData("DatabaseOptions")]  // auto-shrink, page verify or compatibility level changed
     [InlineData("TempDbFiles")]      // a TempDB data file added
     [InlineData("TempDbFileSizes")]  // a TempDB file grown
+    [InlineData("ForeignKeys")]      // a foreign key disabled, or checked again (#293)
+    [InlineData("CheckConstraints")]
+    [InlineData("SeesAllTables")]    // VIEW DEFINITION granted in the database
+    [InlineData("SeesSuspectPages")] // SELECT on msdb.dbo.suspect_pages granted (#289)
+    [InlineData("LastChecks")]       // a DBCC CHECKDB finished, or a day passed
+    [InlineData("FileGrowth")]       // a file's growth set to a fixed size (#294)
     public async Task AChangeTheChecksWouldSee_WhileTheServerRuns_ReadsThemAgain(string column)
     {
         await Config().GetConfigurationChecksAsync();
@@ -338,9 +344,9 @@ public sealed class CachingConfigSecurityRepositoryTests : IDisposable
         row["TempDbFiles"] = null;
         row.Remove("TempDbFileSizes");
 
-        Assert.Equal("Microsoft SQL Server 2022 (RTM-CU15)|2026-11-01T08:00:00.0000000|Sales|1|0|-1234|12|98765|-|?",
+        Assert.Equal("Microsoft SQL Server 2022 (RTM-CU15)|2026-11-01T08:00:00.0000000|Sales|1|0|-1234|12|98765|-|?|-55|66|1|1|777|-888",
                      ConfigurationRepository.Validator(row));
-        Assert.Equal("Microsoft SQL Server 2022 (RTM-CU15)|2026-11-01T08:00:00.0000000|Sales|1|0|-1234|12|98765|-|?||16|2|8|65536",
+        Assert.Equal("Microsoft SQL Server 2022 (RTM-CU15)|2026-11-01T08:00:00.0000000|Sales|1|0|-1234|12|98765|-|?|-55|66|1|1|777|-888||16|2|8|65536",
                      ConfigurationRepository.Validator(row, FakeConfiguration.NewHardware()));
         // The dictionary's order doesn't matter.
         Assert.Equal(ConfigurationRepository.Validator(row), ConfigurationRepository.Validator(row.Reverse().ToDictionary()));
@@ -402,15 +408,21 @@ public sealed class CachingConfigSecurityRepositoryTests : IDisposable
             ["DatabaseOptions"] = 98765,
             ["TempDbFiles"]     = 8,
             ["TempDbFileSizes"] = 4321,
+            ["ForeignKeys"]      = -55,
+            ["CheckConstraints"] = 66,
+            ["SeesAllTables"]    = 1,
+            ["SeesSuspectPages"] = 1,
+            ["LastChecks"]       = 777,
+            ["FileGrowth"]       = -888,
         };
 
-        public Task<ConfigCheckList> GetConfigurationChecksAsync(CancellationToken cancellationToken = default)
+        public Task<ConfigCheckList> GetConfigurationChecksAsync(SqlVitals.Engine.ConfigChecks.ConfigCheckLimits? limits, CancellationToken cancellationToken = default)
         {
             CheckReads++;
             return Task.FromResult(Checks);
         }
 
-        public Task<string> GetConfigurationValidatorAsync(CancellationToken cancellationToken = default)
+        public Task<string> GetConfigurationValidatorAsync(SqlVitals.Engine.ConfigChecks.ConfigCheckLimits? limits, CancellationToken cancellationToken = default)
         {
             ValidatorReads++;
             if (ValidatorFails is { } failure)

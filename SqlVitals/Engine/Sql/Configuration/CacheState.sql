@@ -22,4 +22,23 @@ SELECT @@VERSION                                                          AS Ver
        (SELECT COUNT(*) FROM tempdb.sys.database_files WHERE type = 0)    AS TempDbFiles,
        (SELECT CHECKSUM_AGG(CHECKSUM(file_id, name, physical_name, size, is_percent_growth, growth))
         FROM tempdb.sys.database_files
-        WHERE type = 0)                                                   AS TempDbFileSizes
+        WHERE type = 0)                                                   AS TempDbFileSizes,
+       -- The connected database's constraints (#293): switched off, or back on without checking the rows.
+       (SELECT ISNULL(CHECKSUM_AGG(CHECKSUM(object_id, name, is_disabled, is_not_trusted, is_not_for_replication, modify_date)), 0)
+        FROM sys.foreign_keys)                                            AS ForeignKeys,
+       (SELECT ISNULL(CHECKSUM_AGG(CHECKSUM(object_id, name, is_disabled, is_not_trusted, is_not_for_replication, modify_date)), 0)
+        FROM sys.check_constraints)                                       AS CheckConstraints,
+       ISNULL(HAS_PERMS_BY_NAME(QUOTENAME(DB_NAME()), 'DATABASE', 'VIEW DEFINITION'), 0) AS SeesAllTables,
+       ISNULL(HAS_PERMS_BY_NAME('msdb.dbo.suspect_pages', 'OBJECT', 'SELECT'), 0) AS SeesSuspectPages,
+       -- Each database's last clean CHECKDB and its age in days (#289), which the checks show.
+       (SELECT ISNULL(CHECKSUM_AGG(CHECKSUM(d.database_id, d.state, d.is_read_only, d.replica_id,
+                                            CONVERT(NVARCHAR(30), checked.LastGood, 126),
+                                            DATEDIFF(HOUR, checked.LastGood, GETDATE()) / 24)), 0)
+        FROM sys.databases d
+        CROSS APPLY (SELECT CAST(DATABASEPROPERTYEX(d.name, 'LastGoodCheckDbTime') AS DATETIME) AS LastGood) checked
+        WHERE d.source_database_id IS NULL AND d.database_id <> 2)        AS LastChecks,
+       -- How every file grows (#294), and the size of those the checks judge by it: percentage growth and logs (#295).
+       (SELECT ISNULL(CHECKSUM_AGG(CHECKSUM(database_id, file_id, type, name, is_percent_growth, growth,
+                                            CASE WHEN is_percent_growth = 1 OR type = 1 THEN size END)), 0)
+        FROM sys.master_files
+        WHERE database_id <> 2 AND type IN (0, 1))                        AS FileGrowth

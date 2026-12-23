@@ -17,6 +17,7 @@ public enum ConfigCheckStatus
 /// <summary>What is checked, in the order the page lists them.</summary>
 public enum ConfigCheckKind
 {
+    DamagedPages,
     MaxDop,
     CostThreshold,
     MaxServerMemory,
@@ -24,7 +25,13 @@ public enum ConfigCheckKind
     TempDbFileSizes,
     AutoShrink,
     PageVerify,
+    LastCheckDb,
+    Autogrowth,
+    LogFragments,
+    Constraints,
     CompatibilityLevel,
+    SqlServerBuild,
+    Support,
 }
 
 /// <summary>
@@ -33,6 +40,7 @@ public enum ConfigCheckKind
 /// </summary>
 /// <param name="Scope">"Server", a database's name, or "All 12 databases" for the ones that pass.</param>
 /// <param name="FixScript">T-SQL that would bring it to the recommended value, for a warning. Never run by SqlVitals.</param>
+/// <param name="LinkUrl">A Microsoft page about it, opened only when clicked: a version's builds, its support dates (#290).</param>
 public sealed record ConfigCheck(
     ConfigCheckKind   Kind,
     string            Scope,
@@ -40,7 +48,8 @@ public sealed record ConfigCheck(
     string            Current,
     string            Recommended,
     string            Explanation,
-    string?           FixScript = null)
+    string?           FixScript = null,
+    string?           LinkUrl   = null)
 {
     public const string ServerScope = "Server";
 
@@ -48,6 +57,13 @@ public sealed record ConfigCheck(
 
     public static string NameOf(ConfigCheckKind kind) => kind switch
     {
+        ConfigCheckKind.DamagedPages       => "Damaged pages",
+        ConfigCheckKind.LastCheckDb        => "Last good CHECKDB",
+        ConfigCheckKind.Autogrowth         => "Autogrowth",
+        ConfigCheckKind.LogFragments       => "Log fragments (VLFs)",
+        ConfigCheckKind.Constraints        => "Untrusted constraints",
+        ConfigCheckKind.SqlServerBuild     => "SQL Server build",
+        ConfigCheckKind.Support            => "Support",
         ConfigCheckKind.MaxDop             => "MAXDOP",
         ConfigCheckKind.CostThreshold      => "Cost threshold for parallelism",
         ConfigCheckKind.MaxServerMemory    => "Max server memory",
@@ -60,7 +76,9 @@ public sealed record ConfigCheck(
     };
 
     /// <summary>Whether it's a database's setting rather than the server's.</summary>
-    public bool IsDatabaseCheck => Kind is ConfigCheckKind.AutoShrink or ConfigCheckKind.PageVerify or ConfigCheckKind.CompatibilityLevel;
+    public bool IsDatabaseCheck => Kind is ConfigCheckKind.AutoShrink or ConfigCheckKind.PageVerify or ConfigCheckKind.CompatibilityLevel
+        or ConfigCheckKind.DamagedPages or ConfigCheckKind.LastCheckDb or ConfigCheckKind.Autogrowth
+        or ConfigCheckKind.LogFragments or ConfigCheckKind.Constraints;
 
     public bool IsWarning => Status == ConfigCheckStatus.Warn;
 

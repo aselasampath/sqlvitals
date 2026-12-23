@@ -35,7 +35,7 @@ public static class PageRegistrations
             .AddPage("AgentJobs",        (s, a) => new AgentJobsPage(new AgentJobsViewModel(a.Repo, Time(s)), Settings(s)), p => p.ViewModel)
             .AddPage("Backups",          (s, a) => new BackupsPage(new BackupsViewModel(a.Repo, Settings(s), Time(s)), Settings(s)), p => p.ViewModel)
             .AddPage("FileIo",           (s, a) => new FileIoPage(new FileIoViewModel(a.Repo, Settings(s)), Settings(s)), p => p.ViewModel)
-            .AddPage("ConfigChecks",     (s, a) => new ConfigChecksPage(new ConfigChecksViewModel(a.Repo, Dialogs(s), a.ConnectionName, Time(s)), Settings(s)), p => p.ViewModel)
+            .AddPage("ConfigChecks",     (s, a) => new ConfigChecksPage(new ConfigChecksViewModel(a.Repo, Dialogs(s), a.ConnectionName, Time(s), Settings(s)), Settings(s)), p => p.ViewModel)
             .AddPage("SecurityAudit",    (s, a) => new SecurityAuditPage(new SecurityAuditViewModel(a.Repo, Dialogs(s), a.ConnectionName, Time(s)), Settings(s)), p => p.ViewModel)
             .AddPage("TempDb",           (s, a) => new TempDbPage(new TempDbViewModel(a.Repo), Settings(s)), p => p.ViewModel)
             .AddPage("Memory",           (s, a) => new MemoryPage(new MemoryViewModel(a.Repo), Settings(s)), p => p.ViewModel)

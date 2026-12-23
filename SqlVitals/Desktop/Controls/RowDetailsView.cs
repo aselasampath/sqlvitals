@@ -17,6 +17,9 @@ namespace SqlVitals.Desktop.Controls;
 /// <param name="WindowTitle">The plan window's title.</param>
 public sealed record DrawerPlan(string Heading, Func<Task<string?>> Load, string WindowTitle);
 
+/// <summary>A web page about a row (#290), opened in the browser when its button is clicked, never before.</summary>
+public sealed record DrawerLink(string Text, string Url);
+
 /// <summary>
 /// What the details drawer shows for a page whose selected row goes in a <see cref="RowDetailsView"/>
 /// (#150): the row, or the hint while none is selected. A page that is an <see cref="IDetailsSource"/>
@@ -36,10 +39,12 @@ internal sealed class RowDrawer(string title, string hint)
 
     /// <summary>Shows a row: its figures, and a text (a script, a message) with Copy when it has one.</summary>
     /// <param name="noText">Shown when there is no text; null hides the text and its heading.</param>
-    public void Show(string rowTitle, IEnumerable<DetailRow> rows, bool open, string textHeading = "", string? text = null, string? noText = null)
+    public void Show(string rowTitle, IEnumerable<DetailRow> rows, bool open, string textHeading = "", string? text = null, string? noText = null,
+                     DrawerLink? link = null)
     {
         View ??= new RowDetailsView();
         View.Show(rows, textHeading, text, [], noText);
+        View.ShowLink(link);
         Content = new(rowTitle, View, hint);
         Changed?.Invoke(open);
     }
@@ -69,11 +74,17 @@ public sealed class RowDetailsView : StackPanel
     private readonly Button     _window;
     private readonly StackPanel _plans       = new();
     private readonly List<PlanPart> _parts   = [];
+    private readonly Button     _link;
     private string? _queryText;
+    private DrawerLink? _linkTo;
 
     public RowDetailsView()
     {
         Children.Add(_rows);
+        _link = DrawerParts.Button("Open", OpenLink, "Opens in your browser");
+        _link.HorizontalAlignment = HorizontalAlignment.Left;
+        _link.Visibility = Visibility.Collapsed;
+        Children.Add(_link);
         Children.Add(_textHeading);
         Children.Add(_text);
         // The drawer is narrow and wraps: a long batch reads better in a window that scrolls both ways (#232).
@@ -130,6 +141,32 @@ public sealed class RowDetailsView : StackPanel
             var part = new PlanPart(this, plan);
             _parts.Add(part);
             _plans.Children.Add(part.Panel);
+        }
+    }
+
+    /// <summary>A Microsoft page about the row, with its address in the tooltip; null hides the button.</summary>
+    public void ShowLink(DrawerLink? link)
+    {
+        _linkTo          = link;
+        _link.Visibility = link is null ? Visibility.Collapsed : Visibility.Visible;
+        _link.Content    = link is null ? string.Empty : $"{link.Text} ↗";
+        _link.ToolTip    = link is null ? null : $"Opens {link.Url} in your browser";
+    }
+
+    /// <summary>The link offered, for tests.</summary>
+    internal DrawerLink? Link => _link.Visibility == Visibility.Visible ? _linkTo : null;
+
+    private void OpenLink()
+    {
+        if (_linkTo is not { } link || !link.Url.StartsWith("https://", StringComparison.Ordinal))
+            return;
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link.Url) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            AppLog.Error("Opening a link failed", ex);
         }
     }
 

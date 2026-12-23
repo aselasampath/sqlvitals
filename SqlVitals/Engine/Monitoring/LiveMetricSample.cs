@@ -393,6 +393,9 @@ public static class HealthRules
             HealthIndicator.FailedJobs          => v == 1 && OnlyName(facts) is { } job
                                                        ? $"Agent job {job} failed"
                                                        : string.Format(culture, "{0:N0} Agent jobs failed", v),
+            HealthIndicator.DamagedPages        => (v == 1 ? "1 damaged page" : string.Format(culture, "{0:N0} damaged pages", v)) +
+                                                   (OnlyName(facts) is { } damaged ? $" in {damaged}"
+                                                    : facts.Names is { Count: > 1 } several ? $" in {several.Count} databases" : string.Empty),
             _                                   => reading.Indicator.ToString(),
         };
     }
@@ -413,6 +416,7 @@ public static class HealthRules
         HealthIndicator.DiskFree            => $"Disk {facts.Volume} {value:0}% free ({Gigabytes(facts.FreeGb)})",
         HealthIndicator.BackupsPastRpo      => $"{value:0} past backup RPO" + NameList(facts),
         HealthIndicator.FailedJobs          => $"{value:0} Agent job(s) failed" + NameList(facts),
+        HealthIndicator.DamagedPages        => $"{value:0} damaged page(s)" + NameList(facts),
         _                                   => indicator.ToString(),
     };
 
