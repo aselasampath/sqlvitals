@@ -1,5 +1,6 @@
 # Runs the repositories' SQL against real SQL Servers (#46): SqlVitals.Engine.IntegrationTests,
-# once per supported version, each against that version's Linux container. Every repository
+# against the supported versions' Linux containers, one job per version. A pull request runs the
+# oldest and the newest; main, the weekly run and a manual run cover all four. Every repository
 # method runs at least once (RepositoryCoverageTests checks that), so a DMV query that fails on
 # one version, or returns a column of another type than the code reads, fails here.
 name: SQL Server integration tests
@@ -7,7 +8,8 @@ name: SQL Server integration tests
 # Only a change the SQL can feel runs it (#230): the engine (and its lock file), these tests, the
 # package feed (nuget.config), the build rules (a new warning fails the build) or this file. Keep
 # the two paths lists the same. No version tags: a tag points at a commit main has just tested.
-# workflow_dispatch runs it on demand, e.g. before tagging a release. The weekly run catches what
+# workflow_dispatch runs it on demand: all versions, e.g. before tagging a release, or just one while
+# trying something on a branch. The weekly run catches what
 # changes without a commit: a new CU in the :<version>-latest images, or a new 10.0.x SDK whose
 # analyzers add a warning.
 # No required status check waits on this workflow, so a skipped run doesn't block a merge.
@@ -34,6 +36,12 @@ on:
       - '.editorconfig'
       - '.github/workflows/sql-integration.yml'
   workflow_dispatch:
+    inputs:
+      sql:
+        description: SQL Server version to run
+        type: choice
+        options: [all, '2017', '2019', '2022', '2025']
+        default: all
 
 permissions:
   contents: read
@@ -52,7 +60,13 @@ jobs:
     strategy:
       fail-fast: false   # one version's failure shouldn't hide another's
       matrix:
-        sql: ['2017', '2019', '2022', '2025']
+        # Pull request: the oldest and the newest, where most version differences show up. A manual
+        # run that names a version: that one. Everything else, the push to main included: all four.
+        sql: >-
+          ${{ fromJSON(
+            github.event_name == 'pull_request' && '["2017", "2025"]'
+            || inputs.sql && inputs.sql != 'all' && format('["{0}"]', inputs.sql)
+            || '["2017", "2019", "2022", "2025"]') }}
 
     # Developer edition with Agent, so the Agent Jobs queries have jobs to read. The container
     # lives only as long as the job, so its sa password is no secret.
