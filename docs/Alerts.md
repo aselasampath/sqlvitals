@@ -68,6 +68,7 @@ From 0.61.0 every alert has an **evidence route**: the page that shows why, alre
 | Disk free (from 0.76.0) | 💽 File I/O | (the whole page: its **Volumes** grid has each volume's free space) | none kept |
 | Backups past RPO (from 0.76.0) | 💾 Backups | (the whole page: the databases past the RPO come first) | none kept |
 | Failed Agent jobs (from 0.76.0) | 🕒 Agent Jobs | (the whole page: failed jobs at the top, after any running long) | none kept |
+| Damaged pages (from 0.97.0) | ✅ Config Checks | (the whole page: **Damaged pages** comes first, its details list each page's file, number, error, count and last time) | none kept |
 
 **Where to start from:**
 

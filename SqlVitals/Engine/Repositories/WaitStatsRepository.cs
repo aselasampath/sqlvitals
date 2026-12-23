@@ -288,8 +288,8 @@ public class WaitStatsRepository(SqlTarget target, ServerCapabilitiesCache capab
         => _fileIo.ReadFileIoAsync(cancellationToken: cancellationToken);
 
     // ── Configuration checks (delegated to ConfigurationRepository) ───
-    public Task<ConfigChecks.ConfigCheckList> GetConfigurationChecksAsync(CancellationToken cancellationToken = default)
-        => _configuration.GetConfigurationChecksAsync(cancellationToken: cancellationToken);
+    public Task<ConfigChecks.ConfigCheckList> GetConfigurationChecksAsync(ConfigChecks.ConfigCheckLimits? limits = null, CancellationToken cancellationToken = default)
+        => _configuration.GetConfigurationChecksAsync(limits, cancellationToken);
 
     // ── Security audit (delegated to SecurityAuditRepository) ─────────
     public Task<Security.SecurityFindingList> GetSecurityAuditAsync(CancellationToken cancellationToken = default)

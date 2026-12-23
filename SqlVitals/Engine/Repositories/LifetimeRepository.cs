@@ -256,8 +256,8 @@ public sealed class LifetimeRepository(IWaitStatsRepository inner, Func<Cancella
         => Run(c => inner.ReadFileIoAsync(cancellationToken: c), cancellationToken);
 
     // ── Configuration checks ──────────────────────────────────────────────
-    public Task<ConfigChecks.ConfigCheckList> GetConfigurationChecksAsync(CancellationToken cancellationToken = default)
-        => Run(c => inner.GetConfigurationChecksAsync(cancellationToken: c), cancellationToken);
+    public Task<ConfigChecks.ConfigCheckList> GetConfigurationChecksAsync(ConfigChecks.ConfigCheckLimits? limits = null, CancellationToken cancellationToken = default)
+        => Run(c => inner.GetConfigurationChecksAsync(limits, c), cancellationToken);
 
     // ── Security audit ────────────────────────────────────────────────────
     public Task<Security.SecurityFindingList> GetSecurityAuditAsync(CancellationToken cancellationToken = default)

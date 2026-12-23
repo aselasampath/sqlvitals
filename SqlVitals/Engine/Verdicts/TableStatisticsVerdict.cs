@@ -5,18 +5,42 @@ namespace SqlVitals.Engine.Verdicts;
 
 /// <summary>
 /// Table Statistics' verdict (#242): the largest table and how much of it its indexes take, tables
-/// under a schema change, and what the login couldn't read.
+/// under a schema change, and what the login couldn't read. An identity column running out of numbers
+/// (#291) comes before them all: inserts fail when it does.
 /// </summary>
 public static class TableStatisticsVerdict
 {
     /// <summary>Selects the largest table.</summary>
     public const string ShowLargest = "show-largest";
 
+    /// <summary>Selects the table whose identity column is nearest to running out.</summary>
+    public const string ShowFullest = "show-fullest-identity";
+
     /// <summary>The table the verdict names: the first of a list that's largest first, if its size is known.</summary>
     public static TableSize? Largest(IEnumerable<TableSize> tables) =>
         tables.Where(t => t.TotalPages is not null).MaxBy(t => t.TotalPages);
 
     public static PageVerdict From(string database, IReadOnlyList<TableSize> tables, IReadOnlyList<TableReadFailure> failures)
+    {
+        var space = OfSpace(database, tables, failures);
+        return IdentityRange.Fullest(tables) is { } fullest ? OfIdentity(database, tables, fullest.Table, fullest.Use, space) : space;
+    }
+
+    // The column nearest to running out, how many more are near it, then what the page says of the space.
+    private static PageVerdict OfIdentity(string database, IReadOnlyList<TableSize> tables, TableSize table, IdentityUse use, PageVerdict space)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        var column  = table.Identity!;
+        var others  = tables.Count(t => IdentityRange.Use(t.Identity) is { Level: not IdentityLevel.Fine }) - 1;
+        var more    = others == 0 ? "" : string.Format(culture, " {0} at {1:0} % or more too: sort by Identity used to see {2}.",
+                                                       Sizes.Plural(others, "other table is", "other tables are"), IdentityRange.WarningPct, others == 1 ? "it" : "them");
+        return new PageVerdict(use.Level == IdentityLevel.Critical ? VerdictLevel.Critical : VerdictLevel.Warning,
+            $"{table.FullName} in {database} has used {IdentityRange.UsedText(use)} of its identity numbers",
+            $"{IdentityRange.Describe(column)} {IdentityRange.Advice(column, use)}{more}\n{space.Headline}. {space.Why}",
+            [new(ShowFullest, "Show it"), .. space.Actions.Select(a => a.Key == ShowLargest ? a with { Text = "Show the largest" } : a)]);
+    }
+
+    private static PageVerdict OfSpace(string database, IReadOnlyList<TableSize> tables, IReadOnlyList<TableReadFailure> failures)
     {
         var culture = CultureInfo.CurrentCulture;
         var notRead = string.Concat(failures.Where(f => f.What != TableReadFailure.Sizes).Select(f => " " + Describe(f)));

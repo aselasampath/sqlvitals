@@ -96,7 +96,7 @@ public sealed class LiveMetricsDashboardViewModelTests : IDisposable
         Assert.True(model.CanPause);
         Assert.Equal(_monitoring!.Get(_hot.Id)!.Samples.Count, model.Points(Metric.Cpu).Count);
         Assert.Equal(99, model.Points(Metric.Cpu)[^1].Value);
-        Assert.Equal(("84", (HealthLevel?)HealthLevel.Critical), (model.HealthScoreText, model.HealthLevel));
+        Assert.Equal(("86", (HealthLevel?)HealthLevel.Critical), (model.HealthScoreText, model.HealthLevel));
         Assert.Equal(("■  Stop monitoring", "Stop monitoring"), (model.MonitorText, model.MonitorName));
         Assert.False(model.ShowsMonitoringOff);
         Assert.NotEqual("--", model.NextSampleIn);

@@ -255,7 +255,7 @@ public sealed class Wave5PagesTests : IDisposable
         Rendered(theme, page, page.ViewModel.OnNavigatedToAsync, "live-metrics-vm", () =>
         {
             Assert.Equal(2, page.ChartGrid.Children.Count);   // waits and the process map
-            Assert.Equal("84", page.RunHealthScore.Text);
+            Assert.Equal("86", page.RunHealthScore.Text);
             Assert.Equal(ColourOf(Helpers.HealthBrushes.Red), ColourOf(page.RunHealthScore.Foreground));
             Assert.Equal("■  Stop monitoring", page.BtnMonitor.Content);
             Assert.Equal(Visibility.Collapsed, page.MonitoringOffBanner.Visibility);

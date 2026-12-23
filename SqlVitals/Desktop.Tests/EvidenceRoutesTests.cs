@@ -71,6 +71,7 @@ public sealed class EvidenceRoutesTests
     [InlineData(HealthIndicator.MemoryGrantsPending, "Memory grants",   "Memory",          FocusKind.PendingGrants, "LiveMetrics")]
     [InlineData(HealthIndicator.LogSpace,            "Log space",       "DbStorage",       FocusKind.Database,      null)]
     [InlineData(HealthIndicator.TempDbSpace,         "TempDB",          "TempDb",          FocusKind.None,          null)]
+    [InlineData(HealthIndicator.DamagedPages,        "Damaged pages",   "ConfigChecks",    FocusKind.None,          null)]
     [InlineData(HealthIndicator.AzureIo,             "Azure resources", "LiveMetrics",     FocusKind.None,          null)]
     public void TheRoutes_AreTheStorys(HealthIndicator indicator, string text, string page, FocusKind filter, string? history)
     {

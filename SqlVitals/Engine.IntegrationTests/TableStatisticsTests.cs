@@ -176,6 +176,92 @@ public class TableStatisticsTests(SqlServerFixture server)
         await transaction.RollbackAsync();
     }
 
+    // ── Identity columns (#291) ──────────────────────────────────────────
+
+    [SqlServerFact]
+    public async Task IdentityColumns_HaveTheirRangeUsed_WhateverTheirType()
+    {
+        await server.RunAsync("CREATE TYPE sizes.OrderNumber FROM bigint NOT NULL;");
+        await server.RunAsync("""
+            CREATE TABLE sizes.IdTiny (Id tinyint IDENTITY(1, 1) NOT NULL PRIMARY KEY, V int NULL);
+            INSERT sizes.IdTiny (V) SELECT TOP (245) 1 FROM sys.all_columns;
+            CREATE TABLE sizes.IdDown (Id smallint IDENTITY(-1, -2) NOT NULL, V int NULL);
+            INSERT sizes.IdDown (V) VALUES (1), (2);
+            CREATE TABLE sizes.IdWide (Id decimal(38, 0) IDENTITY(1, 1) NOT NULL, V int NULL);
+            -- With no row inserted yet, the first one takes the reseeded value itself.
+            DBCC CHECKIDENT (N'sizes.IdWide', RESEED, 99999999999999999999999999999999999999) WITH NO_INFOMSGS;
+            INSERT sizes.IdWide (V) VALUES (1);
+            CREATE TABLE sizes.IdUnused (Id numeric(9, 0) IDENTITY(5, 5) NOT NULL, V int NULL);
+            CREATE TABLE sizes.IdAlias (Id sizes.OrderNumber IDENTITY(1, 1), V int NULL);
+            INSERT sizes.IdAlias (V) VALUES (1);
+            """);
+        try
+        {
+            foreach (var database in new[] { null, SqlServerFixture.Database })
+            {
+                var list = await _repo.GetTableSizesAsync(database);
+                Assert.Empty(list.Failures);
+                IdentityColumn Of(string table) => Named(list, "sizes", table).Identity!;
+
+                Assert.Equal(new IdentityColumn("Id", "tinyint", 3, "1", "1", "245"), Of("IdTiny"));
+                Assert.Equal(IdentityLevel.Critical, IdentityRange.Use(Of("IdTiny"))!.Level);
+                Assert.Equal(("-1", "-2", "-3"), (Of("IdDown").Seed, Of("IdDown").Increment, Of("IdDown").LastValue));
+                Assert.Equal("99999999999999999999999999999999999999", Of("IdWide").LastValue);
+                Assert.Equal(100, IdentityRange.Use(Of("IdWide"))!.UsedPct);
+                Assert.True(IdentityRange.Use(Of("IdUnused"))!.IsUnused);
+                Assert.Equal("numeric(9,0)", Of("IdUnused").TypeText);
+                Assert.Equal("bigint", Of("IdAlias").TypeText);
+                Assert.Null(Named(list, "sizes", "HeapTable").Identity);
+            }
+
+            // The type's limit is where the server stops too.
+            await server.RunAsync("INSERT sizes.IdTiny (V) SELECT TOP (10) 1 FROM sys.all_columns;");
+            Assert.Equal(0, IdentityRange.Use(Named(await _repo.GetTableSizesAsync(null), "sizes", "IdTiny").Identity)!.Left);
+            var full = await Assert.ThrowsAsync<SqlException>(() => server.RunAsync("INSERT sizes.IdTiny (V) VALUES (1);"));
+            Assert.Equal(8115, full.Number);
+        }
+        finally
+        {
+            await server.RunAsync("DROP TABLE IF EXISTS sizes.IdTiny, sizes.IdDown, sizes.IdWide, sizes.IdUnused, sizes.IdAlias; DROP TYPE IF EXISTS sizes.OrderNumber;");
+        }
+    }
+
+    [SqlServerTheory]
+    [InlineData("ALTER TABLE sizes.IdLocked ADD Extra int NULL")]
+    [InlineData("TRUNCATE TABLE sizes.IdLocked")]
+    [InlineData("ALTER INDEX ALL ON sizes.IdLocked REBUILD")]
+    public async Task AnIdentityColumnOfALockedTable_IsListedWithoutItsValues_AndTheOthersRead(string change)
+    {
+        await server.RunAsync("""
+            CREATE TABLE sizes.IdLocked (Id int IDENTITY(1, 1) NOT NULL PRIMARY KEY, V int NULL);
+            CREATE TABLE sizes.IdFree (Id int IDENTITY(1, 1) NOT NULL PRIMARY KEY, V int NULL);
+            INSERT sizes.IdLocked (V) VALUES (1);
+            INSERT sizes.IdFree (V) VALUES (1), (2);
+            """);
+        try
+        {
+            await using var holder = new SqlConnection(server.Target.ConnectionString);
+            await holder.OpenAsync();
+            await using var transaction = (SqlTransaction)await holder.BeginTransactionAsync();
+            await using (var hold = new SqlCommand(change, holder, transaction))
+                await hold.ExecuteNonQueryAsync();
+
+            var clock = Stopwatch.StartNew();
+            var list = await _repo.GetTableSizesAsync(null);
+
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1.5), $"took {clock.Elapsed}");
+            Assert.Empty(list.Failures);
+            Assert.True(Named(list, "sizes", "IdLocked").IsLocked);
+            Assert.Equal(new IdentityColumn("Id", "int", 10, null, null, null), Named(list, "sizes", "IdLocked").Identity);
+            Assert.Equal("2", Named(list, "sizes", "IdFree").Identity!.LastValue);
+            await transaction.RollbackAsync();
+        }
+        finally
+        {
+            await server.RunAsync("DROP TABLE IF EXISTS sizes.IdLocked, sizes.IdFree;");
+        }
+    }
+
     [SqlServerFact]
     public async Task ALoginWithoutThePermissions_SeesWhatItCan_AndIsToldWhatsMissing()
     {

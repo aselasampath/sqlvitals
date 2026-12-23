@@ -47,7 +47,7 @@ public sealed record TableCacheState(int DatabaseId, DateTime CreatedAt, int Use
             : list with
             {
                 Tables = TableSpace.Sorted(list.Tables.Select(t =>
-                    LockedTables.Contains(t.ObjectId) ? t with { IsLocked = true, RowsInTable = null, DataPages = null, IndexPages = null } : t)),
+                    LockedTables.Contains(t.ObjectId) ? t with { IsLocked = true, RowsInTable = null, DataPages = null, IndexPages = null, Identity = TableSpace.Unread(t.Identity) } : t)),
             };
 
     private static string Iso(DateTime? at) => at?.ToString("O", CultureInfo.InvariantCulture) ?? "-";
