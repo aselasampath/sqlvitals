@@ -679,7 +679,7 @@ public sealed class TemplateRolloutTests : IDisposable
 
         Hosted(page, async () =>
         {
-            Press(page.Shell.VerdictView, 0);   // Start Trace
+            Press(page.Shell.VerdictView, 0);   // Start
             await Task.Delay(50);
             page.ViewModel.PrepareForShutdown();   // no timed poll during the test: one read, below
             await page.ViewModel.RefreshAsync();
@@ -694,11 +694,12 @@ public sealed class TemplateRolloutTests : IDisposable
                 page.CallsGrid.Columns.Single(c => Equals(c.Header, header)).OnCopyingCellClipboardContent(page.CallsGrid.SelectedItem);
             Assert.Equal("(client)", Copied("Called by"));
             Assert.Equal(1, Copied("Level"));
+            Assert.Equal("SalesDb", Copied("Database"));
+            Assert.False(page.CaptureRow.IsEnabled);   // running: what it captures is locked
             Assert.Equal("@CustomerId=1042", Copied("Parameters / SQL"));
 
             // The labels as drawn: an underscore not doubled would be taken for an access key.
             Assert.Equal("Hide sp_reset_connection", Shown(page.ChkHideResets));
-            Assert.Equal("Hide sp_executesql", Shown(page.ChkHideExecuteSql));
             Assert.Equal("Top-level only", Shown(page.ChkTopLevelOnly));
         });
 
@@ -710,7 +711,7 @@ public sealed class TemplateRolloutTests : IDisposable
         Assert.Equal(["Cached plan of the procedure"], view.PlanHeadings);
         Assert.Contains("Called by: (client)", view.RowTexts);   // an RPC: the client's (#238)
         Assert.Contains("Level: 1", view.RowTexts);
-        Assert.Equal(17, page.CallsGrid.Columns.Count);   // with Parameters / SQL, Physical and Result (#308)
+        Assert.Equal(18, page.CallsGrid.Columns.Count);   // with Parameters / SQL, Physical, Result and Database (#308)
         Assert.Contains("@CustomerId: 1042", view.RowTexts);
     });
 

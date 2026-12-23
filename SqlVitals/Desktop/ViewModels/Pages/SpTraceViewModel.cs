@@ -13,11 +13,11 @@ using SqlVitals.Engine.Verdicts;
 namespace SqlVitals.Desktop.ViewModels.Pages;
 
 /// <summary>
-/// Live SP Trace (#149, #188, #237, #238): stored-procedure calls streamed from an Extended Events session
-/// (<see cref="ISpTraceRepository"/>). A login that couldn't start, read and drop one can't start a
+/// Profiler, SP Trace until #308 (#149, #188, #237, #238): calls streamed from an Extended Events session
+/// (<see cref="ISpTraceRepository"/>), of the kinds ticked before Start. A login that couldn't start, read and drop one can't start a
 /// trace: the verdict names what it is missing and has the GRANT for it. Opening the page or Refresh
-/// reads only that, and never starts a trace: a trace runs a session on the server, so only Start Trace does, and leaving the page drops it. While it runs,
-/// the timer polls it. The verdict says what the capture is doing. Each call says what called it
+/// reads only that, and never starts a trace: a trace runs a session on the server, so only Start
+/// does, and leaving the page drops it. While it runs, the timer polls it. The verdict says what the capture is doing. Each call says what called it
 /// and with which values, one row a call whichever events told of it (#308, <see cref="TraceCalls"/>).
 /// </summary>
 public sealed partial class SpTraceViewModel : PageViewModel
@@ -69,13 +69,61 @@ public sealed partial class SpTraceViewModel : PageViewModel
 
     // ── Start and Stop ────────────────────────────────────────────────────
 
-    /// <summary>A trace runs, or is starting: the button reads Stop Trace.</summary>
+    /// <summary>A trace runs, or is starting: the button reads Stop, and what to capture is locked.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanChangeCapture))]
     [NotifyPropertyChangedFor(nameof(TraceButtonText))]
     [NotifyCanExecuteChangedFor(nameof(ToggleTraceCommand))]
     private bool _isTracing;
 
-    public string TraceButtonText => IsTracing ? "■ Stop Trace" : "● Start Trace";
+    public string TraceButtonText => IsTracing ? "■ Stop" : "● Start";
+
+    // ── What to capture: read as the trace starts, applied on the server (#308) ──
+
+    /// <summary>What to capture can be changed: not while a trace runs.</summary>
+    public bool CanChangeCapture => !IsTracing;
+
+    /// <summary>Procedure calls: called directly, or by an EXEC sent as text.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ToggleTraceCommand))]
+    private bool _captureProcedures = true;
+
+    /// <summary>SQL sent as text, and parameterised queries.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ToggleTraceCommand))]
+    private bool _captureQueries;
+
+    /// <summary>Each statement a procedure runs.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ToggleTraceCommand))]
+    private bool _captureStatements;
+
+    /// <summary>Every database's calls, not only the connection's.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CaptureThisDatabase))]
+    private bool _captureAllDatabases;
+
+    public bool CaptureThisDatabase
+    {
+        get => !CaptureAllDatabases;
+        set => CaptureAllDatabases = !value;
+    }
+
+    /// <summary>All is offered: not on Azure SQL Database, whose sessions belong to one database.</summary>
+    [ObservableProperty]
+    private bool _offersAllDatabases = true;
+
+    // What is ticked, for the next Start; and what the running trace was started with.
+    private SpTraceOptions Ticked => SpTraceOptions.Default with
+    {
+        MinDurationMs       = MinDurationMs,
+        CurrentDatabaseOnly = !CaptureAllDatabases,
+        Procedures          = CaptureProcedures,
+        Queries             = CaptureQueries,
+        Statements          = CaptureStatements,
+    };
+
+    private SpTraceOptions? _started;
 
     /// <summary>Only calls at least this slow are captured, in ms; read as the trace starts.</summary>
     [ObservableProperty]
@@ -91,15 +139,17 @@ public sealed partial class SpTraceViewModel : PageViewModel
     [RelayCommand(CanExecute = nameof(CanToggleTrace))]
     private Task ToggleTrace() => IsTracing ? StopAsync() : StartAsync();
 
-    // Stop always can; Start, unless the login is known to be missing a permission.
-    private bool CanToggleTrace => IsTracing || _permissions is not { CanCapture: false };
+    // Stop always can; Start, with something ticked, unless the login is known to be missing a permission.
+    private bool CanToggleTrace => IsTracing || Ticked.CapturesAnything && _permissions is not { CanCapture: false };
 
     private async Task StartAsync()
     {
         IsTracing = true;
+        _calls.Capture = Ticked;
+        _started = _calls.Capture;
         try
         {
-            _status = await _trace.StartTraceAsync(SpTraceOptions.Default with { MinDurationMs = MinDurationMs });
+            _status = await _trace.StartTraceAsync(_started);
             if (_left)
             {
                 // Left while it started: nothing is on screen to stop it.
@@ -123,7 +173,7 @@ public sealed partial class SpTraceViewModel : PageViewModel
         }
         catch (Exception ex)
         {
-            _dialogs.Warn($"Could not start the trace: {ex.Message}", "SP Trace");
+            _dialogs.Warn($"Could not start the trace: {ex.Message}", "Profiler");
             await StopAsync();
         }
     }
@@ -141,7 +191,7 @@ public sealed partial class SpTraceViewModel : PageViewModel
         {
             _status = _status with { IsRunning = false };
             UpdateVerdict();
-            _dialogs.Warn($"The trace stopped, but the event session may not have been dropped: {ex.Message}", "SP Trace");
+            _dialogs.Warn($"The trace stopped, but the event session may not have been dropped: {ex.Message}", "Profiler");
         }
     }
 
@@ -179,7 +229,7 @@ public sealed partial class SpTraceViewModel : PageViewModel
         }
         catch (Exception ex)
         {
-            AppLog.Error("SP Trace: dropping the session on leaving failed", ex);
+            AppLog.Error("Profiler: dropping the session on leaving failed", ex);
         }
     }
 
@@ -245,6 +295,9 @@ public sealed partial class SpTraceViewModel : PageViewModel
     private void ShowPermissions(TracePermissionReport permissions)
     {
         _permissions = permissions;
+        OffersAllDatabases = permissions.AllDatabases;
+        if (!permissions.AllDatabases)
+            CaptureAllDatabases = false;
         ToggleTraceCommand.NotifyCanExecuteChanged();
         UpdateVerdict();
     }
@@ -334,10 +387,6 @@ public sealed partial class SpTraceViewModel : PageViewModel
     [ObservableProperty]
     private bool _hideResets = true;
 
-    /// <summary>Parameterised ad hoc batches; their statement text is often the real query.</summary>
-    [ObservableProperty]
-    private bool _hideExecuteSql;
-
     /// <summary>
     /// SqlVitals's own calls while the trace runs (#237): the ring buffer read, page refreshes, the
     /// collector service. Hidden by default; told by their application name, so not those of a
@@ -362,13 +411,15 @@ public sealed partial class SpTraceViewModel : PageViewModel
     {
         base.OnPropertyChanged(e);
         if (e.PropertyName is nameof(Search) or nameof(SpidText) or nameof(MinDurationFilterText) or nameof(MinCpuText)
-                           or nameof(MinReadsText) or nameof(HideResets) or nameof(HideExecuteSql) or nameof(HideSqlVitals)
+                           or nameof(MinReadsText) or nameof(HideResets) or nameof(HideSqlVitals)
                            or nameof(TopLevelOnly))
         {
             ApplyFilter();
             if (e.PropertyName == nameof(HideSqlVitals))
                 UpdateVerdict();
         }
+        else if (e.PropertyName is nameof(CaptureProcedures) or nameof(CaptureQueries) or nameof(CaptureStatements) or nameof(CaptureAllDatabases))
+            UpdateVerdict();   // says what is ticked
     }
 
     private void OnFilterBoxChanged(object? sender, PropertyChangedEventArgs e)
@@ -387,7 +438,6 @@ public sealed partial class SpTraceViewModel : PageViewModel
         MinCpuText            = "";
         MinReadsText          = "";
         HideResets            = true;   // back to the default, not "show everything"
-        HideExecuteSql        = false;
         HideSqlVitals         = true;
         TopLevelOnly          = false;
         foreach (var box in FilterBoxes)
@@ -444,8 +494,6 @@ public sealed partial class SpTraceViewModel : PageViewModel
         if (minReads is not null)            query = query.Where(c => c.Event.LogicalReads >= minReads);
         if (HideResets)
             query = query.Where(c => c.Event.ObjectName?.EndsWith("sp_reset_connection", StringComparison.OrdinalIgnoreCase) != true);
-        if (HideExecuteSql)
-            query = query.Where(c => c.Event.ObjectName?.EndsWith("sp_executesql", StringComparison.OrdinalIgnoreCase) != true);
         if (HideSqlVitals)
             query = query.Where(c => !IsSqlVitals(c.Event.ClientAppName));
         if (TopLevelOnly)
@@ -466,13 +514,22 @@ public sealed partial class SpTraceViewModel : PageViewModel
 
     // ── The details drawer's plan ─────────────────────────────────────────
 
+    /// <summary>
+    /// The plan can be asked for: a procedure in the connection's database, where it is looked up by
+    /// name. Another database's could be a different procedure of the same name.
+    /// </summary>
+    public bool HasPlan(SpTraceEvent call) =>
+        call is { IsQuery: false, ObjectName.Length: > 0 }
+        && (!call.IsStatement || call.ObjectName.Contains('.', StringComparison.Ordinal))   // its event doesn't have the schema
+        && (call.DatabaseName is null || _permissions is not { Database.Length: > 0 } known || Same(call.DatabaseName, known.Database));
+
     /// <summary>The cached plan of the procedure a call ran.</summary>
     public Task<string?> PlanOfAsync(string objectName, CancellationToken cancel = default) =>
         _plans.GetObjectQueryPlanAsync(objectName, cancel);
 
     // ── The verdict ───────────────────────────────────────────────────────
 
-    private void UpdateVerdict() => Verdict = SpTraceVerdict.From(_status, VerdictCalls, MinDurationMs, _permissions);
+    private void UpdateVerdict() => Verdict = SpTraceVerdict.From(_status, VerdictCalls, _status.IsRunning && _started is not null ? _started : Ticked, _permissions);
 
     // The calls the verdict speaks of, and Show the slowest picks from: all of them, but SqlVitals's
     // own while they're hidden (#237), or its ring-buffer read would often be the slowest.
@@ -510,7 +567,7 @@ public sealed partial class SpTraceViewModel : PageViewModel
         if (!Calls.Contains(slowest))
             ClearFilters();
         if (!Calls.Contains(slowest))
-            HoldingFilters(() => (HideResets, HideExecuteSql, HideSqlVitals) = (false, false, false));   // the defaults hide it too
+            HoldingFilters(() => (HideResets, HideSqlVitals) = (false, false));   // the defaults hide it too
         SelectedCall = slowest;
         ShowRow?.Invoke(slowest);
         return Task.CompletedTask;

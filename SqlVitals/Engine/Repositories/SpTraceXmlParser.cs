@@ -109,7 +109,8 @@ public static partial class SpTraceXmlParser
             EventTime:      ReadTimestamp(el),
             EventName:      eventName,
             ObjectName:     objectName,
-            ObjectType:     Get(texts, "object_type") ?? Get(fields, "object_type"),
+            // A statement's is told by its number, 8272: its name isn't the letter module_end writes.
+            ObjectType:     (eventName == SpTraceEvent.StatementCompleted ? null : Get(texts, "object_type")) ?? Get(fields, "object_type"),
             DatabaseName:   Get(fields, "database_name"),
             DurationMs:     MicrosecondsToMilliseconds(durationUs),
             CpuTimeMs:      ReadLong(fields, "cpu_time") is { } cpuUs ? MicrosecondsToMilliseconds(cpuUs) : null,

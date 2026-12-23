@@ -32,7 +32,9 @@ public sealed record TraceNeed(string Permission, string For);
 /// <summary>Whether the login can capture calls, and what would let it.</summary>
 /// <param name="GrantScript">Grants what's missing and nothing else, for a DBA to run; null when nothing is.</param>
 /// <param name="Warning">What the script allows beyond a capture; null with no script.</param>
-public sealed record TracePermissionReport(IReadOnlyList<TraceNeed> Missing, string? GrantScript, string? Warning)
+/// <param name="Database">The connection's database; empty when not known.</param>
+/// <param name="AllDatabases">A capture can take in every database: not on Azure SQL Database, whose sessions belong to one.</param>
+public sealed record TracePermissionReport(IReadOnlyList<TraceNeed> Missing, string? GrantScript, string? Warning, string Database = "", bool AllDatabases = true)
 {
     public static TracePermissionReport Granted { get; } = new([], null, null);
 
@@ -82,7 +84,8 @@ public static class TracePermissions
         if (probe.ViewState != true && probe.ViewPerformanceState != true)
             missing.Add(new(offerNarrow && probe.ViewPerformanceState is not null ? $"VIEW {state} PERFORMANCE STATE" : $"VIEW {state} STATE", "read it"));
 
-        return missing.Count == 0 ? TracePermissionReport.Granted : new(missing, Script(probe, azureDb, missing), Warning(azureDb, missing));
+        return missing.Count == 0 ? new([], null, null, probe.Database, !azureDb)
+            : new(missing, Script(probe, azureDb, missing), Warning(azureDb, missing), probe.Database, !azureDb);
 
         void Need(bool? held, string permission, string what)
         {

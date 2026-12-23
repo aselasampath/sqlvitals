@@ -64,7 +64,7 @@ By default, **minimizing** or **closing** the window hides it to the notificatio
 
 The icon may be under the **^** arrow. Drag it next to the clock to keep it in sight.
 
-**Exit** (or Windows signing you out or shutting down) quits for real, exactly as closing the window did before 0.35: active alerts end as *Monitoring stopped*, and a running [SP Trace](SP-Trace.md) session is dropped from the server.
+**Exit** (or Windows signing you out or shutting down) quits for real, exactly as closing the window did before 0.35: active alerts end as *Monitoring stopped*, and a running [Profiler](Profiler.md) session is dropped from the server.
 
 ### Prefer the old behaviour?
 
@@ -77,7 +77,7 @@ Starting SqlVitals while it's already running brings the running copy to the fro
 ## Good to know
 
 - **No extra load on the server.** Notifications come from the samples SqlVitals already collects.
-- **An open page keeps working while hidden.** A page that refreshes by itself (the Overview, Live charts, Processes, SP Trace) carries on in the background. Switch to another page, or **Stop** SP Trace, before hiding the window if you don't want that.
+- **An open page keeps working while hidden.** A page that refreshes by itself (the Overview, Live charts, Processes, Profiler) carries on in the background. Switch to another page, or **Stop** Profiler, before hiding the window if you don't want that.
 - **Updating or uninstalling** SqlVitals needs it closed. Setup asks you to exit it from the notification area if it's still running.
 
 ---

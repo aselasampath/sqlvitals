@@ -77,7 +77,7 @@ Every screen is one click away in the sidebar, with a dot on the ones that have 
 
    That covers almost every screen. Agent Jobs and Backups also read msdb, the Security Audit needs
    `VIEW ANY DEFINITION` to list logins and users, Table Statistics reads a statistics object only where the login
-   may read its columns, and SP Trace needs permission to make an event session:
+   may read its columns, and Profiler needs permission to make an event session:
    see [Server Impact and Permissions](docs/Server-Impact-and-Permissions.md). Not sure what your login has?
    SqlVitals checks it for you in the next step.
 3. On first launch SqlVitals walks you through three steps: **Connect** to your server, **Check** which permissions
@@ -88,7 +88,7 @@ Every screen is one click away in the sidebar, with a dot on the ones that have 
 
 - **Read-only.** SqlVitals reads diagnostic views (and, on Table Statistics, `DBCC SHOW_STATISTICS`, which only
   reads) and never runs the scripts it writes: you review and run them. The
-  one exception is SP Trace, which creates a temporary Extended Events session while you trace and drops it when you
+  one exception is Profiler, which creates a temporary Extended Events session while you trace and drops it when you
   stop.
 - **Light.** Reads use `READ UNCOMMITTED` with a timeout. Nothing is monitored until you start it; then it runs one
   light query per server every 10 seconds (15 for the collector service) and a snapshot every 5 minutes. Heavy screens run only when you open them.

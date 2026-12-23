@@ -292,15 +292,15 @@ public sealed class Wave4PagesTests : IDisposable
         Rendered(theme, page, async () =>
         {
             await page.ViewModel.OnNavigatedToAsync();
-            Assert.Equal("● Start Trace", page.BtnTrace.Content);
+            Assert.Equal("● Start", page.BtnTrace.Content);
             Assert.Equal(Colour(page, "Success"), ((SolidColorBrush)page.BtnTrace.Foreground).Color);
-            TemplateRolloutTests.Click(page.BtnTrace);   // Start Trace
+            TemplateRolloutTests.Click(page.BtnTrace);   // Start
             page.ViewModel.PrepareForShutdown();   // no timed poll during the test: one read, below
             await page.ViewModel.RefreshAsync();
         }, "sp-trace-vm", () =>
         {
             TemplateRolloutTests.AssertLaidOut(page.Shell, page.CallsGrid, minDetail: 300);
-            Assert.Equal(("■ Stop Trace", true), (page.BtnTrace.Content, page.BtnTrace.IsChecked));
+            Assert.Equal(("■ Stop", true), (page.BtnTrace.Content, page.BtnTrace.IsChecked));
             Assert.Equal(Colour(page, "Warning"), ((SolidColorBrush)page.BtnTrace.Foreground).Color);
             Assert.Equal(4, page.CallsGrid.Items.Count);
             Assert.Equal("dbo.usp_ShipOrder", ((SpTraceCall)page.CallsGrid.Items[0]).Event.ObjectName);   // newest first
@@ -342,7 +342,7 @@ public sealed class Wave4PagesTests : IDisposable
             // Stop, then Clear: the button goes back, the drawer says to select a call.
             TemplateRolloutTests.Click(page.BtnTrace);
             Assert.Equal(1, stops);
-            Assert.Equal(("● Start Trace", false), (page.BtnTrace.Content, page.BtnTrace.IsChecked));
+            Assert.Equal(("● Start", false), (page.BtnTrace.Content, page.BtnTrace.IsChecked));
             Assert.Equal(Colour(page, "Success"), ((SolidColorBrush)page.BtnTrace.Foreground).Color);
             TemplateRolloutTests.Click(page.BtnClear);
             Assert.Equal(Visibility.Visible, page.TxtNoCalls.Visibility);
@@ -356,4 +356,19 @@ public sealed class Wave4PagesTests : IDisposable
         try { Directory.Delete(_dir, recursive: true); }
         catch (DirectoryNotFoundException) { }
     }
+
+    // A GroupName spans every page not in a window: another page's choice changed this one's (#308).
+    [Fact]
+    public void SpTrace_TheDatabaseChosen_IsEachPagesOwn() => UiThread.Run(() =>
+    {
+        var one = Wave4Pages.SpTrace(new FakeRepository(), Settings());
+        var two = Wave4Pages.SpTrace(new FakeRepository(), Settings());
+        UiThread.Layout(one, 1400, 860);
+        Assert.Equal((true, false, true), (one.RadThisDatabase.IsChecked, one.RadAllDatabases.IsChecked, one.ViewModel.CaptureThisDatabase));
+
+        two.RadAllDatabases.IsChecked = true;
+        UiThread.Layout(one, 1400, 860);
+        Assert.Equal((false, true), (two.RadThisDatabase.IsChecked, two.ViewModel.CaptureAllDatabases));
+        Assert.True(one.ViewModel.CaptureThisDatabase);
+    });
 }

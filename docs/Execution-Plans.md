@@ -2,7 +2,7 @@
 
 An **execution plan** is the recipe SQL Server chose to run a query: which indexes it reads, how it joins tables, where it sorts. SqlVitals draws plans **graphically, like SSMS**, so you can see where a slow query spends its effort without leaving the app.
 
-> **Where:** **View Plan** on 🔥 Resource Queries and 🛰️ SP Trace, and the **Now** / **Before** buttons on 🐢 Query Regressions · **Since:** 0.35.0 (earlier versions showed the XML only)
+> **Where:** **View Plan** on 🔥 Resource Queries and 🛰️ Profiler, and the **Now** / **Before** buttons on 🐢 Query Regressions · **Since:** 0.35.0 (earlier versions showed the XML only)
 
 ## Reading the diagram
 

@@ -71,8 +71,8 @@ public static class NavMenu
             new("PlanCacheHealth",  "\uE81E", "Plan Cache Health",
                 "Plan problems in the cache: parameterisation failures, key lookups, bad cardinality estimates, skewed parallelism, " +
                 "plan guides and implicit conversions (CONVERT_IMPLICIT), where a data type mismatch turns an index seek into a scan"),
-            new("SpTrace",          "\uE7B3", "SP Trace",
-                "Stored-procedure calls as they happen: duration, CPU, I/O and who called them"),
+            new("SpTrace",          "\uE7B3", "Profiler",
+                "Calls as they happen, live: stored procedures, T-SQL and the statements inside procedures, with their values, duration, CPU, I/O and who called them"),
         ]),
         new("Resources", "Resources", "\uEB05", "Is memory, TempDB, disk or storage the bottleneck?",
         [

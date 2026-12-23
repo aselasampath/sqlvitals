@@ -11,9 +11,9 @@ using SqlVitals.Engine.Monitoring;
 namespace SqlVitals.Desktop.Pages;
 
 /// <summary>
-/// Live SP Trace, bound to <see cref="SpTraceViewModel"/> (#149, #188): the code-behind fills the
+/// Profiler, bound to <see cref="SpTraceViewModel"/> (#149, #188): the code-behind fills the
 /// details drawer with the call selected, keeps the newest call or the slowest in view, and paints
-/// the trace button and the mode badge in their theme colours.
+/// the trace button in its theme colour.
 /// </summary>
 public partial class SpTracePage : Page, IPageContext, IDetailsSource
 {
@@ -51,7 +51,7 @@ public partial class SpTracePage : Page, IPageContext, IDetailsSource
         var call = shown.Event;
         _shownText = (call.ProcedureText, call.Statement);
         List<DrawerPlan> plans = [];
-        if (call is { IsQuery: false, ObjectName: { Length: > 0 } objectName })
+        if (call.ObjectName is { } objectName && ViewModel.HasPlan(call))
             plans.Add(new("Cached plan of the procedure", () => ViewModel.PlanOfAsync(objectName), $"Execution plan · {objectName}"));
         _detailsView ??= new RowDetailsView();
         _detailsView.Show(RowDetails.Rows(call, shown.Nesting), string.IsNullOrEmpty(call.ProcedureText) ? "Statement" : $"Statement — {call.ProcedureText}",

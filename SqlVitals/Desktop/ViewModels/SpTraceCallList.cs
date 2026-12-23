@@ -39,6 +39,9 @@ internal sealed class SpTraceCallList(int maxRows)
     private readonly Dictionary<SpTraceCall, string> _requestOf = [];
     private long _untied;
 
+    /// <summary>What the running capture takes in; set as it starts.</summary>
+    public SpTraceOptions Capture { get; set; } = SpTraceOptions.Default;
+
     /// <summary>The rows kept, oldest first.</summary>
     public IReadOnlyList<SpTraceCall> Rows => _rows;
 
@@ -84,7 +87,7 @@ internal sealed class SpTraceCallList(int maxRows)
         var rows = new List<SpTraceCall>();
         var kept = new HashSet<SpTraceCall>();
         var raised = new HashSet<SpTraceEvent>(ReferenceEqualityComparer.Instance);
-        foreach (var call in TraceCalls.Resolve(request.Events))
+        foreach (var call in TraceCalls.Resolve(request.Events, Capture))
         {
             raised.UnionWith(call.Errors);
             if (call.Sources.All(s => request.Failures.Exists(f => ReferenceEquals(f.Call, s))))

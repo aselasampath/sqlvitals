@@ -368,7 +368,7 @@ public sealed partial class ShellViewModel : ObservableObject
         _previousTraceStop = Task.WhenAll(_previousTraceStop, Task.Run(async () =>
         {
             try { await previous.StopTraceAsync(); }
-            catch (Exception ex) { AppLog.Error("SP Trace: dropping the session on the server left failed; it is dropped the next time SqlVitals connects there", ex); }
+            catch (Exception ex) { AppLog.Error("Profiler: dropping the session on the server left failed; it is dropped the next time SqlVitals connects there", ex); }
         }));
 
         await DisablePagesAzureSqlLacksAsync();
@@ -483,7 +483,7 @@ public sealed partial class ShellViewModel : ObservableObject
         ApplyPagesAzureSqlLacks();
     }
 
-    // Connected: an SP Trace session that a crash, or an exit the server didn't answer in time, left
+    // Connected: a Profiler session that a crash, or an exit the server didn't answer in time, left
     // on it goes now (#288), in the background. A server that couldn't be reached yet, or a drop that
     // failed, is tried again once a page has read from it (ShowRead), a few times; the log says why.
     private const int MaxLeftoverTries = 3;
@@ -498,14 +498,14 @@ public sealed partial class ShellViewModel : ObservableObject
         {
             var dropped = await Task.Run(() => repo.DropLeftoverTracesAsync(cancel), cancel);
             if (dropped > 0)
-                AppLog.Info($"SP Trace: dropped {dropped} event session(s) left on the server earlier.");
+                AppLog.Info($"Profiler: dropped {dropped} event session(s) left on the server earlier.");
             if (ReferenceEquals(repo, _repo))
                 _leftoverTries = 0;
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { /* switched, or closing: the next connection does it */ }
         catch (Exception ex)
         {
-            AppLog.Error("SP Trace: couldn't drop the event sessions left on the server", ex);
+            AppLog.Error("Profiler: couldn't drop the event sessions left on the server", ex);
         }
         finally
         {
@@ -758,7 +758,7 @@ public sealed partial class ShellViewModel : ObservableObject
         }
     }
 
-    // ── Closing with an SP Trace running (#288) ──────────────────────────────
+    // ── Closing with a capture running (#288) ──────────────────────────────
 
     /// <summary>
     /// How long closing waits for the server to drop the trace's event session, saying so: a cold
@@ -782,7 +782,7 @@ public sealed partial class ShellViewModel : ObservableObject
     private Task? _traceStopWait;
 
     /// <summary>
-    /// The user is closing SqlVitals: drops a live SP trace's event session, which would otherwise keep
+    /// The user is closing SqlVitals: drops a running capture's event session, which would otherwise keep
     /// collecting on the server. Already completed when there is none, or the server answered at
     /// once. Otherwise the top bar and the title say what it waits for, up to
     /// <see cref="TraceStopTime"/>. It never fails: a session that couldn't be dropped is logged, and
@@ -796,8 +796,8 @@ public sealed partial class ShellViewModel : ObservableObject
         if (!CompletesWithin(stop, TraceStopUnsaid))
         {
             var server = Item(_activeConnectionId)?.Settings.DisplayName ?? "the server";
-            TopBar.ShowMessage($"Stopping the SP Trace on {server}, then SqlVitals closes…");
-            Title = "SqlVitals: stopping the SP Trace…";
+            TopBar.ShowMessage($"Stopping the capture on {server}, then SqlVitals closes…");
+            Title = "SqlVitals: stopping the capture…";
             OnPropertyChanged(nameof(Title));
         }
 
@@ -825,11 +825,11 @@ public sealed partial class ShellViewModel : ObservableObject
     }
 
     private static void LogTraceLeft(Exception ex) =>
-        AppLog.Error("SP Trace: closing without having dropped its event session; it is dropped the next time SqlVitals connects to that server", ex);
+        AppLog.Error("Profiler: closing without having dropped its event session; it is dropped the next time SqlVitals connects to that server", ex);
 
     /// <summary>
     /// SqlVitals is quitting: monitoring stops polling, each chat channel gets one "stopped
-    /// watching" message saying why (#123, #170), and a live SP trace session left running on the
+    /// watching" message saying why (#123, #170), and a running capture session left running on the
     /// server is dropped, unless <see cref="StopTraceForExitAsync"/> has seen to it: Windows ending the
     /// session doesn't wait for that, so it gets <see cref="TraceStopTimeAtSignOut"/> here.
     /// </summary>
@@ -855,7 +855,7 @@ public sealed partial class ShellViewModel : ObservableObject
         _connectionWork.Cancel();
         _connectionWork.Dispose();
 
-        // Last line of defence for the live SP trace: exiting while its page is open doesn't leave the
+        // Last line of defence for the running capture: exiting while its page is open doesn't leave the
         // page, so nothing else drops its session. The window has waited already, unless Windows is
         // ending the session.
         if (_traceStopWait is { IsCompleted: true })

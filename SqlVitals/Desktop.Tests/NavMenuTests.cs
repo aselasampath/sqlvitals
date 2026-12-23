@@ -29,7 +29,7 @@ public sealed class NavMenuTests : IDisposable
             "Overview: Overview, Live charts",
             "Activity now: Processes, Deadlocks, App Connections",
             "Waits: Waits",
-            "Queries: Resource Queries, Query Store, Query Regressions, Plan Cache Health, SP Trace",
+            "Queries: Resource Queries, Query Store, Query Regressions, Plan Cache Health, Profiler",
             "Resources: Memory, TempDB, File I/O, DB Storage, Perfmon",
             "Maintenance: Index Health, Stale Stats, Table Statistics, Backups, Agent Jobs",
             "Configuration: Config Checks, Security Audit",

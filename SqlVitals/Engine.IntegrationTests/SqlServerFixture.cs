@@ -267,6 +267,9 @@ public sealed partial class SqlServerFixture : IAsyncLifetime
         await cmd.ExecuteNonQueryAsync();
     }
 
+    /// <summary>A query sent as text, which runs no procedure.</summary>
+    public const string AdHoc = "SELECT COUNT(*) FROM dbo.Customers WHERE Name LIKE 'zz%'";
+
     /// <summary>The batch <see cref="RunCallsAsync"/> ends with.</summary>
     public const string LastCall = "EXEC trace.[Inner] 1; EXEC trace.[Inner] 2";
 
@@ -304,6 +307,7 @@ public sealed partial class SqlServerFixture : IAsyncLifetime
         await Assert.ThrowsAsync<SqlException>(() => Run("trace.Slow", CommandType.StoredProcedure, 1));
         await Text("SELECT Name FROM dbo.Customers WHERE Code = @p0", new SqlParameter("@p0", "C00017"));
         await Text("SELECT 1 -- EXEC trace.[Inner]");
+        await Text(AdHoc);
         await Text(LastCall);
     }
 

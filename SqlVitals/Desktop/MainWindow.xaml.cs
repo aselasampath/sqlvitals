@@ -334,7 +334,7 @@ public partial class MainWindow : Window, IPageHost
             return;
         }
 
-        // An SP Trace is still running (#288): the window stays, saying so, until its session is
+        // A capture is still running (#288): the window stays, saying so, until its session is
         // dropped or the wait is over, then closes for good. Windows ending the session isn't held up.
         if (((App)Application.Current).SessionEndingReason is null)
         {

@@ -9,6 +9,10 @@ ADD EVENT sqlserver.module_end (
 ADD EVENT sqlserver.sql_batch_completed (
     ACTION (/*ACTIONS*/)
     WHERE (/*BATCH_PREDICATE*/)),
+ADD EVENT sqlserver.sp_statement_completed (
+    SET collect_object_name = 1
+    ACTION (/*ACTIONS*/)
+    WHERE (/*STATEMENT_PREDICATE*/)),
 ADD EVENT sqlserver.error_reported (
     ACTION (/*ACTIONS*/)
     WHERE (/*ERROR_PREDICATE*/))

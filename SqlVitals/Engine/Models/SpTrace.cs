@@ -5,14 +5,36 @@ namespace SqlVitals.Engine.Models;
 
 // ── Live stored-procedure trace ───────────────────────────────────────
 
-/// <summary>User-tunable knobs applied when a trace is started.</summary>
+/// <summary>What a capture takes in, read as it starts.</summary>
+/// <param name="Procedures">Procedure calls: called directly, or by an EXEC sent as text.</param>
+/// <param name="Queries">T-SQL: SQL sent as text, and parameterised queries (sp_executesql).</param>
+/// <param name="Statements">Each statement a procedure runs, with its own cost.</param>
+/// <param name="CurrentDatabaseOnly">Only the connection's database; Azure SQL Database has no other.</param>
 public record SpTraceOptions(
     int  MinDurationMs      = 0,
     int  MaxRingBufferKb    = 4096,
     int  MaxEventsLimit     = 1000,
-    bool CurrentDatabaseOnly = true)
+    bool CurrentDatabaseOnly = true,
+    bool Procedures         = true,
+    bool Queries            = false,
+    bool Statements         = false)
 {
     public static SpTraceOptions Default { get; } = new();
+
+    public bool CapturesAnything => Procedures || Queries || Statements;
+
+    /// <summary>"Stored procedures and T-SQL, in every database"; null when nothing is ticked.</summary>
+    public string? Describe()
+    {
+        var kinds = new List<string>();
+        if (Procedures) kinds.Add("stored procedures");
+        if (Queries)    kinds.Add("T-SQL");
+        if (Statements) kinds.Add("statements inside procedures");
+        if (kinds.Count == 0)
+            return null;
+        var text = kinds.Count == 1 ? kinds[0] : string.Join(", ", kinds.Take(kinds.Count - 1)) + " and " + kinds[^1];
+        return char.ToUpperInvariant(text[0]) + text[1..] + (CurrentDatabaseOnly ? "" : ", in every database");
+    }
 }
 
 /// <summary>
@@ -22,8 +44,8 @@ public record SpTraceOptions(
 /// </summary>
 public record SpTraceEvent(
     DateTime EventTime,        // converted to local time for display
-    string   EventName,        // rpc_completed | sql_batch_completed | module_end | error_reported
-    string?  ObjectName,       // schema-qualified procedure name where resolvable
+    string   EventName,        // rpc_completed | sql_batch_completed | module_end | sp_statement_completed | error_reported
+    string?  ObjectName,       // schema-qualified procedure name where resolvable; the one a statement is in
     string?  ObjectType,       // module_end only: "P" for a stored procedure, "TR", "FN", …
     string?  DatabaseName,
     long     DurationMs,       // XE reports microseconds — converted here
@@ -39,7 +61,8 @@ public record SpTraceEvent(
     string?  Statement,
     string?  ActivityId)       // dedup key, present when TRACK_CAUSALITY = ON
 {
-    public const string Rpc = "rpc_completed", Batch = "sql_batch_completed", Module = "module_end", ErrorReported = "error_reported";
+    public const string Rpc = "rpc_completed", Batch = "sql_batch_completed", Module = "module_end", ErrorReported = "error_reported",
+                        StatementCompleted = "sp_statement_completed";
 
     // The text, and the statement it was read from: a copy given another statement reads its own.
     // Always equal, so reading an event's text doesn't make it another event.
@@ -86,8 +109,11 @@ public record SpTraceEvent(
     /// <summary>It raised an error nothing caught, or was cancelled.</summary>
     public bool Failed => Result is not null && !Result.Equals("OK", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The Procedure column: its name, or (T-SQL).</summary>
-    public string? ProcedureText => IsQuery ? CallNesting.Query : ObjectName;
+    /// <summary>A statement a procedure ran; <see cref="ObjectName"/> is that procedure.</summary>
+    public bool IsStatement => EventName.Equals(StatementCompleted, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The Procedure column: its name, (T-SQL) or (statement).</summary>
+    public string? ProcedureText => IsQuery ? CallNesting.Query : IsStatement ? CallNesting.Statement : ObjectName;
 
     /// <summary>The Parameters / SQL column: the values, or the query and its values; as captured when it can't be parsed.</summary>
     public string ParametersText => Text?.Line ?? SqlPreview.Line(Statement);
@@ -112,13 +138,14 @@ public record SpTraceEvent(
 
     /// <summary>
     /// True when this event represents a stored procedure. <c>rpc_completed</c> always is;
-    /// <c>module_end</c> also fires for functions and triggers, which this feature excludes.
+    /// <c>module_end</c> and <c>sp_statement_completed</c> also fire for functions and triggers, which
+    /// this feature excludes.
     /// An event with no captured object_type is kept rather than guessed away. SQL Server 2017-2025
     /// write it as an ansi_string padded to two characters, "P " (#238: untrimmed, every module_end
     /// was dropped where the server took no object_type predicate).
     /// </summary>
     public bool IsStoredProcedure =>
-        !EventName.Equals("module_end", StringComparison.OrdinalIgnoreCase)
+        !(EventName.Equals(Module, StringComparison.OrdinalIgnoreCase) || IsStatement)
         || ObjectType is null
         || ObjectType.Trim() is "P" or "PC" or "RF" or "8272";
 }
@@ -140,7 +167,10 @@ public readonly record struct CallNesting(string? CalledBy, int? Level)
     /// <summary>Called by for a procedure that SQL sent as text ran, and that row's own name (#308).</summary>
     public const string Query = "(T-SQL)";
 
-    /// <summary>A call another procedure made: its time is in its caller's too.</summary>
+    /// <summary>The name of the row of a statement a procedure ran (#308).</summary>
+    public const string Statement = "(statement)";
+
+    /// <summary>A call another procedure made, or a statement in one: its time is in its caller's too.</summary>
     public bool IsNested => Level > 1;
 }
 

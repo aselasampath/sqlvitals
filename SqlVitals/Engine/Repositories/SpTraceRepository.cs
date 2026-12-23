@@ -216,11 +216,11 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
             var fresh = new List<SpTraceEvent>();
             foreach (var ev in snapshot.Events)
             {
-                // When the server would not take the object_type predicate, module_end is
-                // also carrying functions and triggers. Drop them here.
+                // When the server would not take the object_type predicate, module_end and
+                // sp_statement_completed also carry functions and triggers. Drop them here.
                 if (!ev.IsStoredProcedure) continue;
                 if (!MarkSeen(ev.DedupKey)) continue;
-                _ = ev.Text;   // parsed here, off the window's thread (#308)
+                if (!ev.IsStatement) _ = ev.Text;   // parsed here, off the window's thread (#308)
                 fresh.Add(ev);
             }
 
@@ -296,9 +296,6 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
         await DropSessionAsync(conn, _baseName, cancellationToken);
 
         var scope        = _isAzureSqlDb ? "DATABASE" : "SERVER";
-        var minDurationUs = Math.Max(0, options.MinDurationMs) * 1000L;
-        var maxMemoryKb   = Math.Clamp(options.MaxRingBufferKb, 512, 32_768);
-        var maxEvents     = Math.Clamp(options.MaxEventsLimit, 100, 10_000);
 
         // A database-scoped session is already confined to one database, so the predicate
         // is only needed for the server-scoped case.
@@ -314,45 +311,16 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
             dbPredicate = dbId > 0 ? $" AND sqlserver.database_id = {dbId}" : string.Empty;
         }
 
-        const string actions =
-            "sqlserver.session_id, sqlserver.database_name, sqlserver.username, " +
-            "sqlserver.client_app_name, sqlserver.client_hostname";
-
-        // module_end fires for every module type — functions and triggers on a busy OLTP
-        // server would swamp the buffer, so restrict it to stored procedures ("P ", or "PC" for a
-        // CLR one). A batch is captured for the EXEC it holds, which has the call's CPU, reads and
-        // result (#308). SQL Server 2017-2025 take both filters. A build that refuses object_type's
-        // gets a session without it, and the app drops the rest itself: that costs bandwidth, not
-        // correctness. One that refuses batch_text's gets no batches: every query the database runs
-        // would push the calls out of the buffer before they are read.
-        string BuildDdl(bool filterModules, bool withBatches)
-        {
-            var filters         = $"duration >= {minDurationUs}{dbPredicate}";
-            var modulePredicate = filterModules ? $"{filters} AND sqlserver.like_i_sql_ansi_string(object_type, 'P%')" : filters;
-            var batchPredicate  = $"{filters} AND sqlserver.like_i_sql_unicode_string(batch_text, N'%EXEC%')";
-
-            var ddl = SqlScripts.Get("SpTrace/CreateSession");
-            return (withBatches ? ddl : WithoutBatches(ddl))
-                .Replace("/*SESSION*/", _sessionName)
-                .Replace("/*SCOPE*/", scope)
-                .Replace("/*ACTIONS*/", actions)
-                .Replace("/*RPC_PREDICATE*/", filters)
-                .Replace("/*BATCH_PREDICATE*/", batchPredicate)
-                .Replace("/*ERROR_PREDICATE*/", $"severity > 10{dbPredicate}")
-                .Replace("/*MODULE_PREDICATE*/", modulePredicate)
-                .Replace("/*MAX_MEMORY_KB*/", maxMemoryKb.ToString(CultureInfo.InvariantCulture))
-                .Replace("/*MAX_EVENTS*/", maxEvents.ToString(CultureInfo.InvariantCulture));
-        }
-
-        (bool FilterModules, bool WithBatches)[] attempts = [(true, true), (false, true), (true, false), (false, false)];
-        for (var i = 0; i < attempts.Length; i++)
+        var attempts = TraceSessionSql.Attempts(options);
+        for (var i = 0; i < attempts.Count; i++)
         {
             try
             {
-                await Exec(conn, BuildDdl(attempts[i].FilterModules, attempts[i].WithBatches), cancellationToken);
+                await Exec(conn, TraceSessionSql.Create(_sessionName, scope, dbPredicate, options, attempts[i]), cancellationToken);
                 break;
             }
-            catch (WaitStatsException) when (i < attempts.Length - 1)
+            // A server that doesn't answer, or refuses the login, would do so again.
+            catch (WaitStatsException ex) when (i < attempts.Count - 1 && ex.Failure is { Kind: SqlFailureKind.Other })
             {
                 // A failed CREATE leaves nothing behind, but drop defensively in case the
                 // statement partially applied before erroring.
@@ -361,13 +329,6 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
         }
 
         await Exec(conn, SqlScripts.Get("SpTrace/StartSession").Replace("/*SESSION*/", _sessionName).Replace("/*SCOPE*/", scope), cancellationToken);
-    }
-
-    /// <summary>The session's DDL without its sql_batch_completed event.</summary>
-    internal static string WithoutBatches(string ddl)
-    {
-        var from = ddl.IndexOf("ADD EVENT sqlserver.sql_batch_completed", StringComparison.Ordinal);
-        return ddl.Remove(from, ddl.IndexOf("ADD EVENT", from + 1, StringComparison.Ordinal) - from);
     }
 
     // The session was refused: whatever was made of it goes now. If that fails too, StopTraceAsync tries again.

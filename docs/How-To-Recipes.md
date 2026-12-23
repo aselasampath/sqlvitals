@@ -30,7 +30,7 @@ Step-by-step guides for common situations. You don't need to know which screen t
 - [Find which procedure called a slow one](#find-which-procedure-called-a-slow-one)
 - [Get a second opinion from an AI assistant](#get-a-second-opinion-from-an-ai-assistant)
 - [Keep an eye on several servers](#keep-an-eye-on-several-servers)
-- [Run SP Trace without monitoring the server](#run-sp-trace-without-monitoring-the-server)
+- [Run Profiler without monitoring the server](#run-profiler-without-monitoring-the-server)
 - [Monitor my servers all the time](#monitor-my-servers-all-the-time)
 - [Keep watching when my PC is off](#keep-watching-when-my-pc-is-off)
 - [Get alerts in a Teams channel](#get-alerts-in-a-teams-channel)
@@ -73,7 +73,7 @@ See [Your Servers → Overview](Your-Servers.md#a-servers-overview).
    | **CPU** | [CPU is high](#cpu-is-high) |
    | **I/O** | 🔥 Resource Queries → **By Logical Reads**, then 🔍 Index Health → Missing Indexes |
    | **Memory** | 🧠 Memory → look for **Pending** grants |
-   | **Network** | The application is slow to read results. Look at what it's fetching (🛰️ SP Trace). |
+   | **Network** | The application is slow to read results. Look at what it's fetching (🛰️ Profiler). |
 
 3. **🔗 Processes → Waiting** lists exactly which sessions are waiting, and on what.
 
@@ -301,18 +301,18 @@ An application that opens connections and doesn't close them fills its pool with
 
 ## Find out what an application is calling
 
-1. **🛰️ SP Trace**. Set **Min duration** (e.g. 0 on a quiet test server, 100+ on production).
-2. **● Start Trace**, then use the application.
-3. Tick the application (or its hosts) in the **Application** or **Host** box; tick several to compare them. Untick **Hide sp_executesql** if the application uses an ORM. SqlVitals's own calls are hidden while **Hide SqlVitals calls** is on.
+1. **🛰️ Profiler**. Tick **T-SQL** too if the application sends its own SQL (an ORM), and set **Min duration** (e.g. 0 on a quiet test server, 100+ on production).
+2. **● Start**, then use the application.
+3. Tick the application (or its hosts) in the **Application** or **Host** box; tick several to compare them. SqlVitals's own calls are hidden while **Hide SqlVitals calls** is on.
 4. **Parameters / SQL** has the values each call ran with, and **Result** which ones failed. Click a call and **Copy** its statement to run it again in SSMS.
-5. **■ Stop Trace** when done. For what each procedure costs in all, see **Resource Queries → Group by object**.
+5. **■ Stop** when done. For what each procedure costs in all, see **Resource Queries → Group by object**.
 
 ## Find which procedure called a slow one
 
-1. **🛰️ SP Trace** → **● Start Trace**, then run the application until the slow procedure shows up.
-2. Find its row on **Live Calls** (type its name in **Search**). **Called by** names the procedure that called it, and **Level** how deep it ran: *(client)* and 1 mean the application called it directly.
+1. **🛰️ Profiler** → **● Start**, then run the application until the slow procedure shows up.
+2. Find its row (type its name in **Search**). **Called by** names the procedure that called it, and **Level** how deep it ran: *(client)* and 1 mean the application called it directly.
 3. To follow the chain up, search for the caller and look at its **Called by** in turn.
-4. Adding up durations? Tick **Top-level only** first: a nested call's time is already in its caller's. See [SP Trace → Called by and Level](SP-Trace.md#called-by-and-level).
+4. Adding up durations? Tick **Top-level only** first: a nested call's time is already in its caller's. See [Profiler → Called by and Level](Profiler.md#called-by-and-level).
 
 ## Get a second opinion from an AI assistant
 
@@ -329,16 +329,16 @@ An application that opens connections and doesn't close them fills its pool with
 4. Servers that always run hot: turn on **Use its own health thresholds** on their *Health thresholds* tab so they don't cry wolf.
 5. Use **Settings → Monitoring & history** to keep 14+ days, so you can compare against last week, and keep the alerts that long.
 
-## Run SP Trace without monitoring the server
+## Run Profiler without monitoring the server
 
 With **Start monitoring automatically** off (the default for a new installation from 0.46.0), SqlVitals sends nothing to the server except what you ask for.
 
 1. Check **⚙️ Settings → Monitoring & history**: **Start monitoring automatically** is unticked.
 2. Open SqlVitals and connect. The server's Overview says it isn't monitored; leave it.
-3. Open **🛰️ SP Trace** and trace as usual. See [Find out what an application is calling](#find-out-what-an-application-is-calling).
+3. Open **🛰️ Profiler** and trace as usual. See [Find out what an application is calling](#find-out-what-an-application-is-calling).
 4. If the server's dot in the sidebar is coloured, it's being monitored: press **■** in its header to stop it until SqlVitals exits.
 
-Nothing else runs beside the trace: no Live Metrics query, history snapshot or Process Map polling. See [SP Trace → Impact on the server](SP-Trace.md#impact-on-the-server).
+Nothing else runs beside the trace: no Live Metrics query, history snapshot or Process Map polling. See [Profiler → Impact on the server](Profiler.md#impact-on-the-server).
 
 ## Monitor my servers all the time
 

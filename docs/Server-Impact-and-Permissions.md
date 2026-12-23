@@ -5,7 +5,7 @@
 ## Summary
 
 - **Read-only.** SqlVitals reads DMVs and catalog views, and on [Table Statistics](Index-and-Statistics-Maintenance.md#table-statistics) runs `DBCC SHOW_STATISTICS ... WITH DENSITY_VECTOR`, which only reads. It creates no objects, jobs, tables or agents on the server. (DB Storage collects each database's used space in a `#temporary` table that lives only for the one batch.)
-- **One exception:** [SP Trace](SP-Trace.md) creates a temporary Extended Events session **only when a user presses Start**, and drops it on Stop, on leaving the page, and when the app exits.
+- **One exception:** [Profiler](Profiler.md) creates a temporary Extended Events session **only when a user presses Start**, and drops it on Stop, on leaving the page, and when the app exits.
 - **Never runs generated scripts.** Index and statistics scripts are shown for review only.
 - **Takes no shared locks, and stops when it isn't wanted.** Every read runs under `READ UNCOMMITTED`, so it doesn't wait on, or block, the workload's row and page locks. It can still wait on a schema change (see [Locks](#locks-what-can-still-wait)): monitoring for at most 2 s, then it skips the sample; a screen up to its command timeout (30 s by default). From 0.69.0 leaving a screen, switching server or stopping monitoring cancels its queries on the server.
 - **Nothing runs by default.** From 0.46.0 a new installation monitors no server until the user presses **Start** or turns on **Start monitoring automatically**. Until then the only queries are the ones of the pages the user opens, plus the server check on connecting (its edition, version and the login's permissions, once per connection). See [below](#what-runs-by-default).
@@ -35,7 +35,7 @@
 | **DB Storage** | A user opens the page or presses Refresh | On demand, no timer | `sys.master_files`, `sys.databases`, `sys.configurations`; the used space of each database the login can open, read with one light `sys.database_files` query in that database (through its `sys.sp_executesql`) into a temporary table that is dropped at the end of the batch; **active connection only** |
 | **Deadlocks** | A user opens the page or presses Refresh | On demand, no timer | Reads the existing **system_health** session: its `.xel` files through `sys.fn_xe_file_target_read_file`, filtered to `xml_deadlock_report` on the server, or its ring buffer. Creates nothing; timeout raised to 2 min |
 | **Table Statistics** | A user opens the page or presses Refresh, or chooses a database, table or statistics object | On demand, no timer | Table and index sizes, and identity columns (from 0.98.0), from catalog views. **Statistics health** (from 0.86.0): one short query per table, one table at a time, largest first, 50 tables to a connection, each with a 500 ms lock timeout. **The Statistics tab:** read only while the tab is showing, each read with a 2 s lock timeout. Reads no table rows and changes nothing |
-| **SP Trace** | A user presses Start | Poll interval chosen by the user | Extended Events session |
+| **Profiler** | A user presses Start | Poll interval chosen by the user | Extended Events session |
 | **Blocking right now** (a server's Overview) | The page is open, the connection is monitored, and its Blocking check is past its warning threshold | Once per sample, while all three hold | The Processes query (`sys.dm_exec_sessions`, `sys.dm_exec_requests`, `sys.dm_exec_connections`, `sys.dm_exec_sql_text`), through that connection's monitoring, so it may be a connection other than the active one |
 | **Since you last looked** (a server's Overview, from 0.59.0) | A user opens the Overview or presses Refresh, while the connection is monitored and answering | Once per opening or Refresh | The Deadlocks query (system_health) and the Agent Jobs query (msdb), through that connection's monitoring; regressed queries come from the local history, not the server |
 
@@ -74,7 +74,7 @@ The most expensive reads, worth knowing on very large servers:
 - **Server check, once per connection:** the edition, version and the login's permissions are read once, and every query is chosen from them, rather than each screen asking the server what it is.
 - **Backoff:** unreachable servers are retried with exponential backoff, up to every 5 minutes.
 - **One connection per query:** connections are opened per call and returned to the ADO.NET pool; no long-lived sessions are held.
-- **SP Trace limits:** filtered to the connected database and to calls ≥ *Min duration* **on the server side**; ring buffer capped at 4 MB / 1,000 events; dropped-event warnings are surfaced.
+- **Profiler limits:** only what is ticked (at first, stored-procedure calls in the connected database) and calls ≥ *Min duration*, filtered **on the server side**; [T-SQL, statements and every database](Profiler.md#what-to-capture) can each mean far more events; ring buffer capped at 4 MB / 1,000 events; dropped-event warnings are surfaced.
 - **MFA and password prompts** are never triggered by monitoring: a connection without a saved password, or an Entra MFA connection not signed in to this session, can't be started until the user connects to it.
 
 ## Locks: what can still wait
@@ -97,12 +97,12 @@ Its **statistics reads** (from 0.86.0) can't avoid the wait: `sys.dm_db_stats_pr
 
 | Feature | SQL Server / Managed Instance | Azure SQL Database |
 |---|---|---|
-| Every screen except SP Trace | `VIEW SERVER STATE` | `VIEW DATABASE STATE` |
+| Every screen except Profiler | `VIEW SERVER STATE` | `VIEW DATABASE STATE` |
 | Table Statistics: table sizes | `VIEW DATABASE STATE` in the database chosen (or `VIEW SERVER STATE`) | `VIEW DATABASE STATE` |
 | Table Statistics: every table listed | `VIEW DEFINITION` in the database chosen; without it, only the tables the login has a permission on | `VIEW DEFINITION` |
 | Table Statistics: Locked, reads and writes, last restart | `VIEW SERVER STATE` | `VIEW DATABASE STATE` |
 | Table Statistics: Statistics health and the Statistics tab (from 0.86.0) | `SELECT` on the statistics' columns, or owning the table, or `db_owner`, `db_ddladmin` or sysadmin. See [Reading statistics](#table-statistics-reading-statistics) | Not verified on Azure SQL Database |
-| SP Trace (from 0.103.0 checked before Start) | **2022 and later:** `CREATE ANY EVENT SESSION`, `ALTER ANY EVENT SESSION ENABLE`, `ALTER ANY EVENT SESSION DISABLE`, `DROP ANY EVENT SESSION` and `VIEW SERVER PERFORMANCE STATE`. **2017, 2019, Managed Instance:** `ALTER ANY EVENT SESSION` and `VIEW SERVER STATE`. See [SP Trace → Permissions](SP-Trace.md#permissions) | `ALTER ANY DATABASE EVENT SESSION` and `VIEW DATABASE STATE` |
+| Profiler (from 0.103.0 checked before Start) | **2022 and later:** `CREATE ANY EVENT SESSION`, `ALTER ANY EVENT SESSION ENABLE`, `ALTER ANY EVENT SESSION DISABLE`, `DROP ANY EVENT SESSION` and `VIEW SERVER PERFORMANCE STATE`. **2017, 2019, Managed Instance:** `ALTER ANY EVENT SESSION` and `VIEW SERVER STATE`. See [Profiler → Permissions](Profiler.md#permissions) | `ALTER ANY DATABASE EVENT SESSION` and `VIEW DATABASE STATE` |
 | Agent Jobs | `SELECT` on msdb's job tables (sysadmin has it) | ➖ no SQL Server Agent |
 | Backups | `SELECT` on `msdb.dbo.backupset` and `backupmediafamily` (sysadmin has it) | ➖ Azure takes the backups; none are in msdb |
 | Health checks: disk free, backups past RPO, failed jobs (from 0.76.0), damaged pages (from 0.97.0) | `VIEW SERVER STATE` and `VIEW ANY DEFINITION` (to see every database's files) for the disk; the Backups grants above; `SELECT` on `msdb.dbo.sysjobs` and `sysjobhistory`; `SELECT` on `msdb.dbo.suspect_pages`. A check the login can't read is *Unknown*, and says which permission | ➖ all four Unknown |
@@ -110,11 +110,11 @@ Its **statistics reads** (from 0.86.0) can't avoid the wait: `sys.dm_db_stats_pr
 | Security Audit | `VIEW ANY DEFINITION` to list the sysadmin members and orphaned users; without it those two show *Not checked* | ➖ not available (no sysadmin, sa or TRUSTWORTHY; the button is marked N/A) |
 
 ```sql
--- Minimum: every screen but SP Trace
+-- Minimum: every screen but Profiler
 GRANT VIEW SERVER STATE TO [sqlvitals_login];      -- SQL Server / MI
 GRANT VIEW DATABASE STATE TO [sqlvitals_user];     -- Azure SQL Database, in the user DB
 
--- Optional: SP Trace. The page has this script for your login, with only what is missing.
+-- Optional: Profiler. The page has this script for your login, with only what is missing.
 GRANT CREATE ANY EVENT SESSION TO [sqlvitals_login];           -- SQL Server 2022 and later, in master
 GRANT ALTER ANY EVENT SESSION ENABLE TO [sqlvitals_login];
 GRANT ALTER ANY EVENT SESSION DISABLE TO [sqlvitals_login];
@@ -123,7 +123,7 @@ GRANT ALTER ANY EVENT SESSION TO [sqlvitals_login];            -- SQL Server 201
 GRANT ALTER ANY DATABASE EVENT SESSION TO [sqlvitals_user];    -- Azure SQL Database
 ```
 
-> ⚠️ These cover **any** event session on the server, not only SqlVitals': the login could start, stop or drop someone else's, and with `ALTER ANY EVENT SESSION` change them. Withhold them if that's too broad. Only SP Trace is unavailable then.
+> ⚠️ These cover **any** event session on the server, not only SqlVitals': the login could start, stop or drop someone else's, and with `ALTER ANY EVENT SESSION` change them. Withhold them if that's too broad. Only Profiler is unavailable then.
 
 On SQL Server 2022 and later, `VIEW SERVER STATE` includes the finer-grained `VIEW SERVER PERFORMANCE STATE`, which is what the [Deadlocks](Deadlocks.md) page needs to read system_health; granting that one alone is enough for it.
 
@@ -241,7 +241,7 @@ SELECT HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DATABASE STATE')          
 | Query Store / Query Regressions (Query Store source) | 2016+ | ✅ | ✅ |
 | Query Store: Waits tab, Log used / TempDB used, *Forced by* | 2017+ | ✅ | ✅ |
 | Query Store: Query Store hints | 2022+ | ✅ | ✅ |
-| SP Trace | Server-scoped XE session | Server-scoped | Database-scoped (`ON DATABASE`) |
+| Profiler | Server-scoped XE session | Server-scoped | Database-scoped (`ON DATABASE`) |
 | Deadlocks (system_health) | ✅ | ✅ | ➖ not available (no system_health) |
 | Agent Jobs (SQL Server Agent) | ✅ (not Express, which has no Agent) | ✅ | ➖ not available (no Agent; the button is marked N/A) |
 | Backups (msdb backup history) | ✅ | ✅ | ➖ not available (Azure backs up by itself; the button is marked N/A) |
@@ -259,4 +259,4 @@ On Azure SQL Database the **TempDB**, **Agent Jobs**, **Backups** and **Security
 
 ## Identifying SqlVitals on your server
 
-The [collector service](Collector-Service.md)'s sessions use its own account and name themselves **SqlVitals Collector**. SqlVitals sessions use the login you configured, and from 0.44.1 name themselves **SqlVitals** (`program_name` in `sys.dm_exec_sessions`, *ApplicationName* in traces and audits), unless *Additional parameters* sets another `Application Name`. You can filter on it, or cap it with a Resource Governor classifier. The SP Trace event session is named `SqlVitals_SpTrace` (configurable with `TraceSettings:SessionName`).
+The [collector service](Collector-Service.md)'s sessions use its own account and name themselves **SqlVitals Collector**. SqlVitals sessions use the login you configured, and from 0.44.1 name themselves **SqlVitals** (`program_name` in `sys.dm_exec_sessions`, *ApplicationName* in traces and audits), unless *Additional parameters* sets another `Application Name`. You can filter on it, or cap it with a Resource Governor classifier. The Profiler event session is named `SqlVitals_SpTrace` (configurable with `TraceSettings:SessionName`).

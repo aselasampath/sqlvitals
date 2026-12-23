@@ -79,7 +79,7 @@ A server's groups (from 0.48.0; from 0.57.0 Alerts is in the global part; from 0
 | **Overview** | Overview, Live charts | Is the server healthy, and if not, why? |
 | **Activity now** | Processes (with its Waiting view), Deadlocks, App Connections | Who is connected, what is running, and who is blocking whom? |
 | **Waits** | Waits | What is the server waiting on, and how has that changed over time? |
-| **Queries** | Resource Queries, Query Store, Query Regressions, Plan Cache Health (with Implicit Conversions), SP Trace | Which queries cost the most, which got slower, and why? |
+| **Queries** | Resource Queries, Query Store, Query Regressions, Plan Cache Health (with Implicit Conversions), Profiler | Which queries cost the most, which got slower, and why? |
 | **Resources** | Memory, TempDB, File I/O, DB Storage, Perfmon | Is memory, TempDB, disk or storage the bottleneck? |
 | **Maintenance** | Index Health, Stale Stats, Table Statistics, Backups, Agent Jobs | Are indexes, statistics, backups and jobs looked after? |
 | **Configuration** | Config Checks, Security Audit | Is the server set up correctly and securely? |
@@ -165,7 +165,7 @@ Together with **Compact** [grid density](Working-with-Grids.md#grid-density) it 
 
 ### Verdict first, then the detail
 
-From 0.62.0 a screen on the new page template (Processes, Query Store and Backups; from 0.65.0 also Active Waits, Deadlocks, App Connections, Top Waits, Wait Trend, Resource Queries, Query Regressions, Plan Cache Health, Implicit Conversions and SP Trace; from 0.66.0 every other screen in the sidebar too, but All servers, a server's Overview, Live charts and Settings, which have layouts of their own) starts with a **verdict**: one line saying what is wrong, or that nothing is, so you know before reading a grid whether there is a problem.
+From 0.62.0 a screen on the new page template (Processes, Query Store and Backups; from 0.65.0 also Active Waits, Deadlocks, App Connections, Top Waits, Wait Trend, Resource Queries, Query Regressions, Plan Cache Health, Implicit Conversions and Profiler; from 0.66.0 every other screen in the sidebar too, but All servers, a server's Overview, Live charts and Settings, which have layouts of their own) starts with a **verdict**: one line saying what is wrong, or that nothing is, so you know before reading a grid whether there is a problem.
 
 - Its colour follows how bad it is (green, amber, red; grey when it can't tell), and the words say it too: *No blocking*, *Every database is within your RPO*, *4 databases are past your RPO*. A screen reader reads the level first: *Verdict, Warning: …*.
 - A second line says why, and up to four buttons do the next step: *Go to session 87*, *Show only these*, *Open query 4183*.

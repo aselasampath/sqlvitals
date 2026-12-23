@@ -225,7 +225,7 @@ public static class ImplicitConversionsVerdict
     }
 }
 
-/// <summary>SP Trace's verdict (#149): what the capture is doing: running, stopped, or empty.</summary>
+/// <summary>Profiler's verdict (#149, #308): what the capture is doing: running, stopped, or empty.</summary>
 public static class SpTraceVerdict
 {
     public const string Start = "start";
@@ -241,11 +241,14 @@ public static class SpTraceVerdict
     public const string ShowSlowest = "show-slowest";
 
     /// <param name="calls">The calls captured, unfiltered.</param>
-    /// <param name="minDurationMs">The trace's minimum duration, for a running one with nothing yet.</param>
+    /// <param name="options">What the running capture takes in, or what is ticked for the next one.</param>
     /// <param name="missing">What the login may do; null until it has been read.</param>
-    public static PageVerdict From(TraceSessionStatus status, IReadOnlyList<SpTraceEvent> calls, int minDurationMs = 0, TracePermissionReport? missing = null)
+    public static PageVerdict From(TraceSessionStatus status, IReadOnlyList<SpTraceEvent> calls, SpTraceOptions? options = null, TracePermissionReport? missing = null)
     {
         var culture = CultureInfo.CurrentCulture;
+        options ??= SpTraceOptions.Default;
+        var what = options.Describe();
+        List<VerdictAction> start = what is null ? [] : [new(Start, "Start")];
         var slowest = calls.Count == 0 ? null : calls.OrderByDescending(c => c.DurationMs).ThenByDescending(c => c.EventTime).First();
         var slowestText = slowest is null ? "" : string.Format(culture, "The slowest: {0}, {1:N0} ms (session {2}).",
             string.IsNullOrWhiteSpace(slowest.ProcedureText) ? "a call without a procedure name" : slowest.ProcedureText, slowest.DurationMs, slowest.SessionId);
@@ -265,14 +268,14 @@ public static class SpTraceVerdict
         if (!status.IsRunning)
             return calls.Count == 0
                 ? new PageVerdict(VerdictLevel.Info, "Not capturing",
-                    "Start Trace captures stored-procedure calls as they complete; nothing runs on the server until you press it.",
-                    [new(Start, "Start Trace")])
+                    (what is null ? "Tick what to capture first." : $"Start captures calls as they complete. Ticked: {what}.") + " Nothing runs on the server until you press Start.",
+                    start)
                 : new PageVerdict(VerdictLevel.Info,
                     string.Format(culture, "Stopped, with {0:N0} call{1} captured", calls.Count, calls.Count == 1 ? "" : "s"),
-                    slowestText + " Start Trace captures more; Clear empties the list.",
-                    [new(Start, "Start Trace"), new(ShowSlowest, "Show the slowest")]);
+                    slowestText + (what is null ? " Tick what to capture to start again; " : " Start captures more; ") + "Clear empties the list.",
+                    [.. start, new(ShowSlowest, "Show the slowest")]);
 
-        List<VerdictAction> stop = [new(Stop, "Stop Trace")];
+        List<VerdictAction> stop = [new(Stop, "Stop")];
         if (status.EventsDropped > 0 || status.TargetTruncated)
             return new PageVerdict(VerdictLevel.Warning,
                 status.EventsDropped > 0
@@ -284,13 +287,13 @@ public static class SpTraceVerdict
 
         if (calls.Count == 0)
             return new PageVerdict(VerdictLevel.Ok, "Capturing; no call yet",
-                minDurationMs > 0
-                    ? string.Format(culture, "Calls taking at least {0:N0} ms appear as they complete.", minDurationMs)
-                    : "Calls appear as they complete.",
+                $"{what}. " + (options.MinDurationMs > 0
+                    ? string.Format(culture, "Calls taking at least {0:N0} ms appear as they complete.", options.MinDurationMs)
+                    : "Calls appear as they complete."),
                 stop);
 
         return new PageVerdict(VerdictLevel.Ok,
             string.Format(culture, "Capturing: {0:N0} call{1} so far", calls.Count, calls.Count == 1 ? "" : "s"),
-            slowestText, [.. stop, new(ShowSlowest, "Show the slowest")]);
+            $"{slowestText} {what}.", [.. stop, new(ShowSlowest, "Show the slowest")]);
     }
 }

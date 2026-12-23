@@ -26,6 +26,11 @@ public sealed record TraceCall(SpTraceEvent Event, CallNesting Nesting, IReadOnl
 /// does a batch, or an <c>sp_executesql</c>, that only runs one procedure; one that does more is a
 /// row of its own, and the caller of the procedures it ran.
 /// </para>
+/// <para>
+/// A statement in a procedure (<c>sp_statement_completed</c>) is a row that calls nothing. The one
+/// that is the EXEC of another procedure ends just after it, and is that call's own: it has the
+/// CPU and reads that <c>module_end</c> doesn't.
+/// </para>
 /// <para>Pure and static, so it is unit-testable without a server; worked out again over a request's
 /// events when more of them come in, as a caller's event comes in after its children's.</para>
 /// </summary>
@@ -38,8 +43,11 @@ public static class TraceCalls
     internal static readonly TimeSpan Slack = TimeSpan.FromMilliseconds(1);
 
     /// <summary>The calls the events tell of, in the order the first event of each was given.</summary>
-    public static IReadOnlyList<TraceCall> Resolve(IReadOnlyList<SpTraceEvent> events)
+    /// <param name="capture">What was ticked: the calls of any other kind are left out, for a server
+    /// that didn't. Stored procedures only when null.</param>
+    public static IReadOnlyList<TraceCall> Resolve(IReadOnlyList<SpTraceEvent> events, SpTraceOptions? capture = null)
     {
+        capture ??= SpTraceOptions.Default;
         var found    = new List<(int Index, TraceCall Call)>(events.Count);
         var requests = new Dictionary<string, Request>(StringComparer.OrdinalIgnoreCase);
 
@@ -48,15 +56,15 @@ public static class TraceCalls
             var ev = events[i];
             var isError = Is(ev, SpTraceEvent.ErrorReported);
             var isClient = Is(ev, SpTraceEvent.Rpc) || Is(ev, SpTraceEvent.Batch);
-            if (!isError && !isClient && !Is(ev, SpTraceEvent.Module))
+            if (!isError && !isClient && !Is(ev, SpTraceEvent.Module) && !ev.IsStatement)
                 continue;
 
             // No activity id: nothing ties it to its request. An RPC is the client's all the same.
             if (ReadActivity(ev.ActivityId) is not var (id, sequence))
             {
                 var alone = new Call(i, ev, null, isClient);
-                if (!isError && !IsLeftOut(alone))
-                    found.Add((i, Row(alone, isClient ? new(CallNesting.Client, 1) : default)));
+                if (!isError && !IsLeftOut(alone, capture))
+                    found.Add((i, Row(alone, isClient ? new(CallNesting.Client, 1) : ev.IsStatement ? new(ev.ObjectName, null) : default)));
                 continue;
             }
 
@@ -69,13 +77,13 @@ public static class TraceCalls
         }
 
         foreach (var request in requests.Values)
-            Resolve(request, found);
+            Resolve(request, found, capture);
         return found.OrderBy(f => f.Index).Select(f => f.Call).ToList();
     }
 
     // One request's calls: each one ends after the calls it made, so in the order they ended, a
     // call is the parent of the latest calls without one that began after it began.
-    private static void Resolve(Request request, List<(int Index, TraceCall Call)> found)
+    private static void Resolve(Request request, List<(int Index, TraceCall Call)> found, SpTraceOptions capture)
     {
         var calls = request.Calls;
         var inSequence = calls.TrueForAll(c => c.Sequence is not null);
@@ -84,10 +92,34 @@ public static class TraceCalls
         var unparented = new List<Call>();
         foreach (var call in calls)
         {
-            while (unparented.Count > 0 && Inside(unparented[^1], call))
+            if (call.IsStatement)
             {
-                unparented[^1].Parent = call;
-                call.Children.Add(unparented[^1]);
+                if (unparented.Count > 0 && IsCallOf(call, unparented[^1]))
+                    (unparented[^1].Cost, call.SameCallAs) = (call, unparented[^1]);
+                else
+                    unparented.Add(call);
+                continue;
+            }
+            while (unparented.Count > 0 && unparented[^1] is var last && (Inside(last, call) || inSequence && IsOwnOf(last, call)))
+            {
+                // With statements captured, a call another procedure made is followed by the EXEC that
+                // made it. One that isn't, and may have ended before this one began, did.
+                if (capture.Statements && !call.IsClient && last is { IsStatement: false, Cost: null }
+                    && call.Event.StartTime + Slack > last.Event.EventTime)
+                    break;
+                if (last.IsStatement && !call.IsClient && !SameProcedure(last.Event.ObjectName, call.Event.ObjectName))
+                {
+                    // Another procedure's, by its name. Within a millisecond, one that ran just before
+                    // this one; else its own procedure's event was lost.
+                    if (call.Event.StartTime + Slack > last.Event.EventTime)
+                        break;
+                }
+                else
+                {
+                    last.Parent = call;
+                    if (!last.IsStatement)
+                        call.Children.Add(last);
+                }
                 unparented.RemoveAt(unparented.Count - 1);
             }
             call.Children.Reverse();   // back into the order they ran
@@ -96,11 +128,15 @@ public static class TraceCalls
 
         foreach (var client in calls.Where(c => c.IsClient))
             TakeOwn(client);
-        foreach (var (error, sequence) in request.Errors)
-            Fail(calls, error, sequence, inSequence);
+        if (request.Errors.Count > 0)
+        {
+            var procedures = calls.FindAll(c => !c.IsStatement);
+            foreach (var (error, sequence) in request.Errors)
+                Fail(procedures, error, sequence, inSequence);
+        }
 
-        foreach (var call in calls.Where(c => c.SameCallAs is null && !IsLeftOut(c)))
-            found.Add((Math.Min(call.Index, call.Own?.Index ?? call.Index), Row(call, new(CalledBy(call), Level(call)))));
+        foreach (var call in calls.Where(c => c.SameCallAs is null && !IsLeftOut(c, capture)))
+            found.Add((Math.Min(call.Index, Math.Min(call.Own?.Index ?? call.Index, call.Cost?.Index ?? call.Index)), Row(call, new(CalledBy(call), Level(call)))));
     }
 
     // Which of the calls a client's event holds is the procedure it called, and so the same call read
@@ -163,28 +199,55 @@ public static class TraceCalls
         return low;
     }
 
-    // Captured because its text holds EXEC, but it ran no procedure: a comment, a name, EXEC('…'). Told
-    // from the text, not from what was captured: its procedures may each have been under Min duration.
-    private static bool IsLeftOut(Call call) =>
-        Is(call.Event, SpTraceEvent.Batch) && call.Children.Count == 0
-        && (call.Event.Text is { } text ? text.Calls.Count == 0 : Repositories.SpTraceXmlParser.ExtractProcedureName(call.Event.Statement) is null);
+    // The statement is the EXEC that ran this procedure: it ends next, began before it, and
+    // module_end has its text.
+    private static bool IsCallOf(Call statement, Call made) =>
+        made is { IsClient: false, IsStatement: false, Cost: null } && made.Event.Statement is { } exec
+        && string.Equals(exec.Trim(), statement.Event.Statement?.Trim(), StringComparison.Ordinal)
+        && statement.Event.StartTime - Slack <= made.Event.StartTime;
+
+    // Not a kind that was ticked. SQL that ran a procedure is one of its calls, or its caller. That it
+    // did is told from its text, not only from what was captured: the procedures may each have been
+    // under Min duration. EXEC in a comment, in a name or in EXEC('…') captures it, and calls none.
+    private static bool IsLeftOut(Call call, SpTraceOptions capture)
+    {
+        if (call.IsStatement)
+            return !capture.Statements;
+        if (!call.IsQuery || call.Event.Text is { IsOneCall: true })
+            return !capture.Procedures;
+        if (capture.Queries)
+            return false;
+        return !capture.Procedures || call.Children.Count == 0
+               && (call.Event.Text is { } text ? text.Calls.All(c => CallTextReader.IsQueryRunner(c.Procedure))   // EXEC sp_executesql @sql
+                   : !Is(call.Event, SpTraceEvent.Batch) || Repositories.SpTraceXmlParser.ExtractProcedureName(call.Event.Statement) is null);
+    }
 
     private static TraceCall Row(Call call, CallNesting nesting)
     {
         var ev    = call.Event;
         var error = call.Error ?? call.Own?.Error;
+        var cost  = call.Cost?.Event;
+        List<SpTraceEvent> sources = [ev];
+        if (call.Own is not null)
+            sources.Add(call.Own.Event);
+        if (cost is not null)
+            sources.Add(cost);
         return new TraceCall(
             ev with
             {
-                ObjectName  = Name(call),
-                Text        = Values(call),
+                ObjectName    = Name(call),
+                Text          = call.IsStatement ? null : Values(call),   // shown as written
+                CpuTimeMs     = ev.CpuTimeMs ?? cost?.CpuTimeMs,
+                LogicalReads  = ev.LogicalReads ?? cost?.LogicalReads,
+                PhysicalReads = ev.PhysicalReads ?? cost?.PhysicalReads,
+                Writes        = ev.Writes ?? cost?.Writes,
                 Result      = error is null || ev.Result is { } result && !result.Equals("OK", StringComparison.OrdinalIgnoreCase) ? ev.Result : "Error",
                 ErrorNumber = error?.ErrorNumber,
                 Error       = error?.Error,
                 IsQuery     = call.IsQuery && ev.Text is not { IsOneCall: true },
             },
             nesting,
-            call.Own is { } own ? [ev, own.Event] : [ev],
+            sources,
             call.Own is { Errors.Count: > 0 } inner ? [.. inner.Errors, .. call.Errors] : call.Errors);
     }
 
@@ -204,6 +267,8 @@ public static class TraceCalls
     private static string? Name(Call call)
     {
         var captured = call.IsQuery && call.Own is not null ? call.Own.Event.ObjectName : call.Event.ObjectName ?? call.Own?.Event.ObjectName;
+        if (call.IsStatement)
+            return Caller(call) is { } caller && Name(caller) is { } its && SameProcedure(its, captured) ? its : captured;
         var written  = call.Event.Text is { IsOneCall: true } text ? text.Calls[0].Procedure : null;
         if (written is not null && (captured is null || call.IsQuery && call.Own is null || SameProcedure(written, captured)))
             return written;
@@ -221,15 +286,32 @@ public static class TraceCalls
         !call.IsClient
         && call.Event.StartTime >= caller.Event.StartTime - Slack && call.Event.EventTime >= caller.Event.StartTime;
 
+    // The procedure a client's event names, ended just before it in its request: the same call,
+    // though the client's event can be stamped some milliseconds late, and so read as starting after
+    // the procedure did (seen on SQL Server 2019).
+    private static bool IsOwnOf(Call call, Call client) =>
+        client.IsClient && call is { IsClient: false, IsStatement: false }
+        && SameProcedure(call.Event.ObjectName, client.Event.Text is { IsOneCall: true } text ? text.Calls[0].Procedure : client.IsQuery ? null : client.Event.ObjectName);
+
     // A module_end with no caller: it hasn't ended yet, or its event was lost. Not known.
     private static string? CalledBy(Call call) =>
         call.IsClient ? CallNesting.Client
-        : Caller(call) is not { } caller ? null
+        : IsInUnseenProcedure(call) ? call.Event.ObjectName
+        : Caller(call) is not { } caller ? call.Cost?.Event.ObjectName   // its EXEC says which procedure that is in
         : caller.IsQuery && caller.Own is null ? CallNesting.Query
         : Name(caller);
 
     // The callers captured above it, plus one: a call whose caller isn't known counts as the first.
-    private static int Level(Call call) => Caller(call) is { } caller ? Level(caller) + 1 : 1;
+    private static int Level(Call call)
+    {
+        var above = Caller(call) is { } caller ? Level(caller) : call.Cost is null ? 0 : 1;
+        return above + (IsInUnseenProcedure(call) ? 2 : 1);
+    }
+
+    // A statement says which procedure it is in, though that procedure's own event hasn't come yet,
+    // was lost, or isn't captured.
+    private static bool IsInUnseenProcedure(Call call) =>
+        call.IsStatement && (Caller(call) is not { } caller || !SameProcedure(Name(caller), call.Event.ObjectName));
 
     // The row above: a procedure that is its client's own call is that row.
     private static Call? Caller(Call call) => call.Parent?.SameCallAs ?? call.Parent;
@@ -291,6 +373,9 @@ public static class TraceCalls
         /// <summary>SQL the client sent as text: a batch, or sp_executesql and its like.</summary>
         public bool IsQuery { get; } = isClient && (Is(ev, SpTraceEvent.Batch) || CallTextReader.IsQueryRunner(ev.ObjectName));
 
+        /// <summary>A statement a procedure ran.</summary>
+        public bool IsStatement { get; } = ev.IsStatement;
+
         /// <summary>The call that made it.</summary>
         public Call? Parent { get; set; }
 
@@ -300,7 +385,10 @@ public static class TraceCalls
         /// <summary>The module_end of the procedure a client's event called: the same call, read twice.</summary>
         public Call? Own { get; set; }
 
-        /// <summary>The client's event a module_end repeats.</summary>
+        /// <summary>The EXEC in another procedure that ran it, which has its CPU and reads.</summary>
+        public Call? Cost { get; set; }
+
+        /// <summary>The call a module_end, or the EXEC that ran it, repeats.</summary>
         public Call? SameCallAs { get; set; }
 
         /// <summary>The first error raised in it, or in a call it made, that nothing caught.</summary>

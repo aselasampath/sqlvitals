@@ -8,7 +8,7 @@ Three screens find the queries that cost the most and the plan problems behind t
 | [📋 Query Store](#query-store) | Which queries cost most by any measure, how did the workload change, which vary, wait or have forced plans? |
 | [🔎 Plan Cache Health](#plan-cache-health) | Are plans being reused, and are any badly estimated? Which queries lose index seeks to data-type mismatches ([implicit conversions](#implicit-conversions))? |
 
-To find queries that **got slower**, see [Query Regressions](Query-Regressions.md). For **stored-procedure calls as they happen**, see [SP Trace](SP-Trace.md).
+To find queries that **got slower**, see [Query Regressions](Query-Regressions.md). For **calls as they happen**, see [Profiler](Profiler.md).
 
 ---
 
@@ -197,7 +197,7 @@ The tab is read with the rest of the page, at the same time. If its search fails
 
 ## Execution plans
 
-**View Plan** (Resource Queries, Query Store, SP Trace) and the **Now / Before** buttons (Query Regressions) open the **Query Execution Plan** window. It draws the plan **graphically, like SSMS**:
+**View Plan** (Resource Queries, Query Store, Profiler) and the **Now / Before** buttons (Query Regressions) open the **Query Execution Plan** window. It draws the plan **graphically, like SSMS**:
 
 - One diagram per statement, with its cost relative to the batch and any **missing-index** suggestion.
 - Each operator's icon, object and **cost %**. Operators at 25 % or more are highlighted, arrows get thicker with the row count, and badges flag warnings (spills, missing statistics, implicit conversions…) and parallelism.

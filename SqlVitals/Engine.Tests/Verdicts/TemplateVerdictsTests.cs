@@ -431,7 +431,7 @@ public class TemplateVerdictsTests
         Assert.Equal((VerdictLevel.Ok, "No cached plan converts implicitly"), (verdict.Level, verdict.Headline));
     }
 
-    // ── SP Trace ─────────────────────────────────────────────────────────
+    // ── Profiler ─────────────────────────────────────────────────────────
 
     private static SpTraceEvent Call(string? proc, long ms, int spid = 61) =>
         new(DateTime.Now, "rpc_completed", proc, "P", "SalesDb", ms, 1, 10, 0, 0, 1, spid, "app", "OrderService", "WEB01", "EXEC x", null);
@@ -454,13 +454,13 @@ public class TemplateVerdictsTests
     [Fact]
     public void SpTrace_Running_SaysWhatItCaptures()
     {
-        var empty = Invariant(() => SpTraceVerdict.From(Running, [], minDurationMs: 100));
-        Assert.Equal((VerdictLevel.Ok, "Capturing; no call yet", "Calls taking at least 100 ms appear as they complete."), (empty.Level, empty.Headline, empty.Why));
+        var empty = Invariant(() => SpTraceVerdict.From(Running, [], new(MinDurationMs: 100)));
+        Assert.Equal((VerdictLevel.Ok, "Capturing; no call yet", "Stored procedures. Calls taking at least 100 ms appear as they complete."), (empty.Level, empty.Headline, empty.Why));
         Assert.Equal(SpTraceVerdict.Stop, Assert.Single(empty.Actions).Key);
 
         var busy = Invariant(() => SpTraceVerdict.From(Running, [Call("dbo.usp_A", 12), Call(null, 30)]));
         Assert.Equal("Capturing: 2 calls so far", busy.Headline);
-        Assert.Equal("The slowest: a call without a procedure name, 30 ms (session 61).", busy.Why);
+        Assert.Equal("The slowest: a call without a procedure name, 30 ms (session 61). Stored procedures.", busy.Why);
 
         var dropped = Invariant(() => SpTraceVerdict.From(Running with { EventsDropped = 340 }, [Call("dbo.usp_A", 12)]));
         Assert.Equal((VerdictLevel.Warning, "Capturing, but 340 events were dropped"), (dropped.Level, dropped.Headline));
@@ -472,6 +472,20 @@ public class TemplateVerdictsTests
         Assert.StartsWith("It is missing CREATE ANY EVENT SESSION, to create an event session; DROP ANY EVENT SESSION, to drop it.", cant.Why);
         Assert.Contains(SpTraceVerdict.ShowSlowest, SpTraceVerdict.From(TraceSessionStatus.Stopped("x"), [Call("dbo.usp_A", 12)], missing: report).Actions.Select(a => a.Key));
         Assert.Equal(VerdictLevel.Ok, SpTraceVerdict.From(Running, [], missing: report).Level);
+    }
+
+    [Fact]
+    public void SpTrace_SaysWhatIsTicked_AndCantStartWithNothingTicked()
+    {
+        var stopped = TraceSessionStatus.Stopped("SqlVitals_SpTrace");
+        var every = new SpTraceOptions(Queries: true, Statements: true, CurrentDatabaseOnly: false);
+        Assert.Contains("Ticked: Stored procedures, T-SQL and statements inside procedures, in every database.", SpTraceVerdict.From(stopped, [], every).Why, StringComparison.Ordinal);
+        Assert.StartsWith("T-SQL. ", SpTraceVerdict.From(Running, [], new(Procedures: false, Queries: true)).Why, StringComparison.Ordinal);
+
+        var none = SpTraceVerdict.From(stopped, [], new(Procedures: false));
+        Assert.StartsWith("Tick what to capture", none.Why, StringComparison.Ordinal);
+        Assert.Empty(none.Actions);
+        Assert.Equal([SpTraceVerdict.ShowSlowest], SpTraceVerdict.From(stopped, [Call("dbo.usp_A", 12)], new(Procedures: false)).Actions.Select(a => a.Key));
     }
 
     // ── The drawer's rows ────────────────────────────────────────────────
