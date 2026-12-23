@@ -8,6 +8,7 @@ using SqlVitals.Desktop.Services;
 using SqlVitals.Desktop.Tests.Fakes;
 using SqlVitals.Desktop.ViewModels;
 using SqlVitals.Engine.Models;
+using SqlVitals.Engine.Permissions;
 using SqlVitals.Engine.Repositories;
 
 namespace SqlVitals.Desktop.Tests;
@@ -192,7 +193,7 @@ public sealed class Wave4PagesTests : IDisposable
     [Fact]
     public void SpTrace_TheDrawer_SaysTheCaller_OnceItsEventIsRead() => UiThread.Run(() =>
     {
-        var running = new TraceSessionStatus(true, TraceMode.ExtendedEvents, "SqlVitals_SpTrace", null, 3, 0, false);
+        var running = new TraceSessionStatus(true, "SqlVitals_SpTrace", 3, 0, false);
         var polls = new Queue<IReadOnlyList<SpTraceEvent>>(
         [
             [Nested("module_end", "usp_PriceBasket", 3, 15, 1)],
@@ -204,7 +205,7 @@ public sealed class Wave4PagesTests : IDisposable
             StopTraceAsync          = () => Task.FromResult(TraceSessionStatus.Stopped("SqlVitals_SpTrace")),
             GetTraceStatusAsync     = () => Task.FromResult(running),
             PollTraceEventsAsync    = () => Task.FromResult(polls.Count > 0 ? polls.Dequeue() : []),
-            PollProcedureStatsAsync = () => Task.FromResult<IReadOnlyList<SpAggregateRow>>([]),
+            CheckTracePermissionsAsync = () => Task.FromResult(TracePermissionReport.Granted),
             GetObjectQueryPlanAsync = _ => Task.FromResult<string?>("<ShowPlanXML/>"),
         }, Settings());
         var source = (IDetailsSource)page;
@@ -236,7 +237,7 @@ public sealed class Wave4PagesTests : IDisposable
     [Fact]
     public void SpTrace_TheDrawersStatement_IsTheClients_OnceItsEventIsRead() => UiThread.Run(() =>
     {
-        var running = new TraceSessionStatus(true, TraceMode.ExtendedEvents, "SqlVitals_SpTrace", null, 3, 0, false);
+        var running = new TraceSessionStatus(true, "SqlVitals_SpTrace", 3, 0, false);
         const string sent = "exec sp_executesql N'EXEC dbo.usp_PlaceOrder @p0',N'@p0 int',@p0=77";
         var polls = new Queue<IReadOnlyList<SpTraceEvent>>(
         [
@@ -249,7 +250,7 @@ public sealed class Wave4PagesTests : IDisposable
             StopTraceAsync          = () => Task.FromResult(TraceSessionStatus.Stopped("SqlVitals_SpTrace")),
             GetTraceStatusAsync     = () => Task.FromResult(running),
             PollTraceEventsAsync    = () => Task.FromResult(polls.Count > 0 ? polls.Dequeue() : []),
-            PollProcedureStatsAsync = () => Task.FromResult<IReadOnlyList<SpAggregateRow>>([]),
+            CheckTracePermissionsAsync = () => Task.FromResult(TracePermissionReport.Granted),
         }, Settings());
         UiThread.Wait(page.ViewModel.ToggleTraceCommand.ExecuteAsync(null));   // Start
         page.ViewModel.PrepareForShutdown();   // no timed poll during the test
@@ -266,10 +267,10 @@ public sealed class Wave4PagesTests : IDisposable
     });
 
     [Theory, MemberData(nameof(Themes))]
-    public void SpTrace_Renders_TheButtonAndBadgeInTheirColours_AndTheDrawerFollowsTheCall(string theme) => UiThread.Run(() =>
+    public void SpTrace_Renders_TheButtonInItsColours_AndTheDrawerFollowsTheCall(string theme) => UiThread.Run(() =>
     {
         using var themed = MergedPagesTests.Themed(theme);
-        var running = new TraceSessionStatus(true, TraceMode.ExtendedEvents, "SqlVitals_SpTrace", null, 4, 0, false);
+        var running = new TraceSessionStatus(true, "SqlVitals_SpTrace", 4, 0, false);
         var stops   = 0;
         var page = Wave4Pages.SpTrace(new FakeRepository
         {
@@ -283,8 +284,7 @@ public sealed class Wave4PagesTests : IDisposable
                 Call(3, "dbo.usp_BillOrder", 310, 72, "BillingService"),
                 Call(1, "dbo.usp_ShipOrder", 96, 77, "OrderService"),
             ]),
-            PollProcedureStatsAsync = () => Task.FromResult<IReadOnlyList<SpAggregateRow>>(
-                [new("SalesDb", "dbo", "usp_GetOrderHistory", 1, 1_840, 1_840, 1_840, 610, 75_440, 75_440, DateTime.Now)]),
+            CheckTracePermissionsAsync = () => Task.FromResult(TracePermissionReport.Granted),
             GetObjectQueryPlanAsync = _ => Task.FromResult<string?>("<ShowPlanXML/>"),
         }, Settings());
         var source = (IDetailsSource)page;
@@ -302,14 +302,9 @@ public sealed class Wave4PagesTests : IDisposable
             TemplateRolloutTests.AssertLaidOut(page.Shell, page.CallsGrid, minDetail: 300);
             Assert.Equal(("■ Stop Trace", true), (page.BtnTrace.Content, page.BtnTrace.IsChecked));
             Assert.Equal(Colour(page, "Warning"), ((SolidColorBrush)page.BtnTrace.Foreground).Color);
-            Assert.Equal("Extended Events", page.TxtModeBadge.Text);
-            Assert.Equal(Colour(page, "Success"), ((SolidColorBrush)page.TxtModeBadge.Foreground).Color);
-            Assert.StartsWith("Capturing live calls via session 'SqlVitals_SpTrace'", page.TxtTraceStatus.Text);
             Assert.Equal(4, page.CallsGrid.Items.Count);
             Assert.Equal("dbo.usp_ShipOrder", ((SpTraceCall)page.CallsGrid.Items[0]).Event.ObjectName);   // newest first
             Assert.Equal(Visibility.Collapsed, page.TxtNoCalls.Visibility);
-            Assert.Single(page.AggregateGrid.Items);
-            Assert.Equal(Visibility.Collapsed, page.TxtNoAggregates.Visibility);
             Assert.Equal("2s", page.CmbInterval.SelectedItem);
 
             // A value ticked in a filter box narrows the grid; Clear filters puts it back (#237).
@@ -344,13 +339,11 @@ public sealed class Wave4PagesTests : IDisposable
             Assert.Equal("dbo.usp_GetOrderHistory", ((SpTraceCall)page.CallsGrid.SelectedItem).Event.ObjectName);
             Assert.Equal(0, drawn);
 
-            // Stop, then Clear: the button and the badge go back, the drawer says to select a call.
+            // Stop, then Clear: the button goes back, the drawer says to select a call.
             TemplateRolloutTests.Click(page.BtnTrace);
             Assert.Equal(1, stops);
             Assert.Equal(("● Start Trace", false), (page.BtnTrace.Content, page.BtnTrace.IsChecked));
             Assert.Equal(Colour(page, "Success"), ((SolidColorBrush)page.BtnTrace.Foreground).Color);
-            Assert.Equal("Idle", page.TxtModeBadge.Text);
-            Assert.Equal(Colour(page, "Info"), ((SolidColorBrush)page.TxtModeBadge.Foreground).Color);
             TemplateRolloutTests.Click(page.BtnClear);
             Assert.Equal(Visibility.Visible, page.TxtNoCalls.Visibility);
             Assert.Equal("No calls captured yet.", page.TxtNoCalls.Text);

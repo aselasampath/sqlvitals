@@ -3,17 +3,17 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using SqlVitals.Engine.Errors;
 using SqlVitals.Engine.Models;
+using SqlVitals.Engine.Permissions;
 
 namespace SqlVitals.Engine.Repositories;
 
 /// <summary>
-/// Owns the lifecycle of the live stored-procedure trace: picks a capture mode, creates
-/// and drops the Extended Events session, and polls whichever source is active.
+/// Owns the lifecycle of the live stored-procedure trace: checks that the login can capture, creates
+/// and drops the Extended Events session, and polls it.
 /// </summary>
 /// <remarks>
-/// Stateful by design — it holds the ring-buffer de-duplication window and the previous
-/// procedure-stats snapshot across polls. One instance lives for the app session, created
-/// by <see cref="WaitStatsRepository"/>.
+/// Stateful by design — it holds the ring-buffer de-duplication window across polls. One instance
+/// lives for the app session, created by <see cref="WaitStatsRepository"/>.
 /// </remarks>
 [SuppressMessage("Design", "CA1001", Justification = "_gate never creates a wait handle, so there is nothing to dispose")]
 public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache? capabilities = null)
@@ -36,16 +36,12 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
     private readonly HashSet<string> _seenEventKeys = [];
     private readonly Queue<string>   _seenEventOrder = new();
 
-    private Dictionary<ProcStatsKey, ProcStatsSnapshot> _previousStats = [];
-
     private bool      _isRunning;
     // Did we create it, or begin to? Only then may we drop it. A create cut short may still have
     // made it on the server. Read by StopTraceAsync before it has the gate, as _starting is.
     private volatile bool _sessionCreated;
     private volatile bool _starting;
     private bool      _isAzureSqlDb;
-    private TraceMode _mode = TraceMode.DmvFallback;
-    private string?   _modeReason;
     private long      _eventsCaptured;
     private long      _eventsDropped;
     private bool      _targetTruncated;
@@ -66,36 +62,24 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
 
             _isAzureSqlDb = (await CapabilitiesAsync(cancellationToken)).IsAzureSqlDatabase;
 
-            if (!await CanCreateEventSessionAsync(conn, cancellationToken: cancellationToken))
-            {
-                _mode = TraceMode.DmvFallback;
-                _modeReason = _isAzureSqlDb
-                    ? "Login lacks ALTER ANY DATABASE EVENT SESSION — showing per-procedure aggregates from DMV counters instead of individual calls."
-                    : "Login lacks ALTER ANY EVENT SESSION — showing per-procedure aggregates from DMV counters instead of individual calls.";
-            }
-            else
-            {
-                TraceSessionName.Use(_sessionName);
-                _sessionCreated = true;
-                try
-                {
-                    await CreateAndStartSessionAsync(conn, options, cancellationToken: cancellationToken);
-                    _mode = TraceMode.ExtendedEvents;
-                    _modeReason = null;
-                }
-                catch (WaitStatsException ex)
-                {
-                    // Permission probes can pass and the DDL still fail — a policy, a
-                    // read-only replica, or a build that rejects one of the events.
-                    _mode = TraceMode.DmvFallback;
-                    _modeReason = $"Could not create the event session ({ex.InnerException?.Message ?? ex.Message}) — falling back to DMV counters.";
-                    await DropFailedSessionAsync(conn, cancellationToken);
-                }
-            }
+            // Never a session the login couldn't drop: without every permission, nothing is made.
+            var permissions = await ReadPermissionsAsync(conn, cancellationToken);
+            if (!permissions.CanCapture)
+                throw new TracePermissionException(permissions);
 
-            // Seed the DMV baseline in both modes so the aggregate view has something to
-            // measure against on the next poll, and works as a cross-check alongside XE.
-            _previousStats = await ReadProcedureStatsAsync(conn, options.CurrentDatabaseOnly, cancellationToken: cancellationToken);
+            TraceSessionName.Use(_sessionName);
+            _sessionCreated = true;
+            try
+            {
+                await CreateAndStartSessionAsync(conn, options, cancellationToken: cancellationToken);
+            }
+            catch (WaitStatsException)
+            {
+                // Permission probes can pass and the DDL still fail: a policy, a read-only
+                // replica, or a build that rejects one of the events.
+                await DropFailedSessionAsync(conn, cancellationToken);
+                throw;
+            }
 
             _isRunning = true;
             return BuildStatus();
@@ -105,6 +89,12 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
             _starting = false;
             if (entered) _gate.Release();
         }
+    }
+
+    public async Task<TracePermissionReport> CheckTracePermissionsAsync(CancellationToken cancellationToken = default)
+    {
+        using var conn = CreateConnection();
+        return await ReadPermissionsAsync(conn, cancellationToken);
     }
 
     public async Task<TraceSessionStatus> StopTraceAsync(CancellationToken cancellationToken = default)
@@ -156,7 +146,7 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
 
     public async Task<TraceSessionStatus> GetTraceStatusAsync(CancellationToken cancellationToken = default)
     {
-        if (!_isRunning || _mode != TraceMode.ExtendedEvents)
+        if (!_isRunning)
             return BuildStatus();
 
         await _gate.WaitAsync(cancellationToken);
@@ -210,7 +200,7 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
 
     public async Task<IReadOnlyList<SpTraceEvent>> PollTraceEventsAsync(CancellationToken cancellationToken = default)
     {
-        if (!_isRunning || _mode != TraceMode.ExtendedEvents) return [];
+        if (!_isRunning) return [];
 
         await _gate.WaitAsync(cancellationToken);
         try
@@ -243,42 +233,30 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
         }
     }
 
-    public async Task<IReadOnlyList<SpAggregateRow>> PollProcedureStatsAsync(CancellationToken cancellationToken = default)
-    {
-        await _gate.WaitAsync(cancellationToken);
-        try
-        {
-            using var conn = CreateConnection();
-            var current = await ReadProcedureStatsAsync(conn, currentDatabaseOnly: true, cancellationToken: cancellationToken);
-            var rows    = ProcedureStatsDelta.Compute(_previousStats, current);
-            _previousStats = current;
-            return rows;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
-
     public async Task<IReadOnlyList<SpAggregateRow>> GetProcedureStatsTotalsAsync(int topN = 25, CancellationToken cancellationToken = default)
     {
         using var conn = CreateConnection();
-        var snapshot = await ReadProcedureStatsAsync(conn, currentDatabaseOnly: true, cancellationToken: cancellationToken);
+        var rows = await Q(conn, SqlScripts.Get("SpTrace/ProcedureStats"), cancellationToken);
 
-        return snapshot.Values
-            .Where(s => s.ExecutionCount > 0)
-            .Select(s => new SpAggregateRow(
-                DatabaseName:      s.DatabaseName,
-                SchemaName:        s.SchemaName,
-                ProcedureName:     s.ProcedureName,
-                ExecCount:         s.ExecutionCount,
-                AvgDurationMs:     s.TotalElapsedTimeUs / 1000.0 / s.ExecutionCount,
-                MaxDurationMs:     s.MaxElapsedTimeUs / 1000.0,
-                TotalDurationMs:   s.TotalElapsedTimeUs / 1000.0,
-                AvgCpuMs:          s.TotalWorkerTimeUs / 1000.0 / s.ExecutionCount,
-                AvgLogicalReads:   s.TotalLogicalReads / s.ExecutionCount,
-                TotalLogicalReads: s.TotalLogicalReads,
-                LastExecutionTime: s.LastExecutionTime))
+        return rows
+            // A procedure dropped since it was cached leaves an unresolvable name.
+            .Where(r => !string.IsNullOrEmpty((string)r.ProcedureName) && Convert.ToInt64(r.ExecutionCount) > 0)
+            .Select(r =>
+            {
+                long executions = Convert.ToInt64(r.ExecutionCount), elapsedUs = Convert.ToInt64(r.TotalElapsedTimeUs), reads = Convert.ToInt64(r.TotalLogicalReads);
+                return new SpAggregateRow(
+                    DatabaseName:      (string)r.DatabaseName,
+                    SchemaName:        (string)r.SchemaName,
+                    ProcedureName:     (string)r.ProcedureName,
+                    ExecCount:         executions,
+                    AvgDurationMs:     elapsedUs / 1000.0 / executions,
+                    MaxDurationMs:     Convert.ToInt64(r.MaxElapsedTimeUs) / 1000.0,
+                    TotalDurationMs:   elapsedUs / 1000.0,
+                    AvgCpuMs:          Convert.ToInt64(r.TotalWorkerTimeUs) / 1000.0 / executions,
+                    AvgLogicalReads:   reads / executions,
+                    TotalLogicalReads: reads,
+                    LastExecutionTime: r.LastExecutionTime is DBNull or null ? null : Convert.ToDateTime(r.LastExecutionTime));
+            })
             .OrderByDescending(r => r.TotalDurationMs)
             .Take(Math.Max(1, topN))
             .ToList();
@@ -286,22 +264,27 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
 
     // ── Permission probe ─────────────────────────────────────────────────
 
-    private async Task<bool> CanCreateEventSessionAsync(System.Data.IDbConnection conn, CancellationToken cancellationToken)
+    private async Task<TracePermissionReport> ReadPermissionsAsync(System.Data.IDbConnection conn, CancellationToken cancellationToken)
     {
-        var sql = _isAzureSqlDb
-            ? SqlScripts.Get("SpTrace/CanCreateSessionInDatabase")
-            : SqlScripts.Get("SpTrace/CanCreateSessionOnServer");
-
-        try
-        {
-            var row = await QFirst(conn, sql, cancellationToken);
-            return row is not null && Convert.ToInt32(row.HasPerm) == 1;
-        }
-        catch (WaitStatsException)
-        {
-            return false;
-        }
+        var row = await QFirst(conn, SqlScripts.Get("SpTrace/Permissions"), cancellationToken)
+                  ?? throw new InvalidOperationException("The server didn't answer the permission check.");
+        return TracePermissions.Evaluate(new(
+            EngineEdition:        Convert.ToInt32(row.Edition, CultureInfo.InvariantCulture),
+            Login:                (string?)row.LoginName ?? string.Empty,
+            DatabaseUser:         (string?)row.UserName ?? string.Empty,
+            Database:             (string?)row.DatabaseName ?? string.Empty,
+            LoginIsOwn:           Held(row.LoginIsOwn) == true,
+            AlterAny:             Held(row.AlterAny),
+            CreateAny:            Held(row.CreateAny),
+            EnableAny:            Held(row.EnableAny),
+            DisableAny:           Held(row.DisableAny),
+            DropAny:              Held(row.DropAny),
+            ViewState:            Held(row.ViewState),
+            ViewPerformanceState: Held(row.ViewPerformanceState)));
     }
+
+    // HAS_PERMS_BY_NAME's 1 or 0; NULL is a permission the server doesn't have.
+    private static bool? Held(object? value) => value is null or DBNull ? null : Convert.ToInt32(value, CultureInfo.InvariantCulture) == 1;
 
     // ── Event session DDL ────────────────────────────────────────────────
 
@@ -423,54 +406,12 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
         return row?.TargetData is null or DBNull ? null : (string)row.TargetData;
     }
 
-    // ── Procedure stats snapshot ─────────────────────────────────────────
-
-    private async Task<Dictionary<ProcStatsKey, ProcStatsSnapshot>> ReadProcedureStatsAsync(
-        System.Data.IDbConnection conn, bool currentDatabaseOnly, CancellationToken cancellationToken)
-    {
-        var dbFilter = currentDatabaseOnly ? "WHERE ps.database_id = DB_ID()" : "";
-
-        var sql = SqlScripts.Get("SpTrace/ProcedureStats").Replace("/*DB_FILTER*/", dbFilter);
-
-        var rows = await Q(conn, sql, cancellationToken);
-        var result = new Dictionary<ProcStatsKey, ProcStatsSnapshot>();
-
-        foreach (var r in rows)
-        {
-            var key = new ProcStatsKey(
-                Convert.ToInt32(r.DatabaseId),
-                Convert.ToInt32(r.ObjectId),
-                Convert.ToDateTime(r.CachedTime));
-
-            // A procedure dropped since it was cached leaves an unresolvable name.
-            var procName = (string)r.ProcedureName;
-            if (string.IsNullOrEmpty(procName)) continue;
-
-            result[key] = new ProcStatsSnapshot(
-                key,
-                (string)r.DatabaseName,
-                (string)r.SchemaName,
-                procName,
-                Convert.ToInt64(r.ExecutionCount),
-                Convert.ToInt64(r.TotalWorkerTimeUs),
-                Convert.ToInt64(r.TotalElapsedTimeUs),
-                Convert.ToInt64(r.MaxElapsedTimeUs),
-                Convert.ToInt64(r.TotalLogicalReads),
-                Convert.ToInt64(r.TotalLogicalWrites),
-                Convert.ToInt64(r.TotalPhysicalReads),
-                r.LastExecutionTime is DBNull ? null : Convert.ToDateTime(r.LastExecutionTime));
-        }
-
-        return result;
-    }
-
     // ── State helpers ────────────────────────────────────────────────────
 
     private void ResetState()
     {
         _seenEventKeys.Clear();
         _seenEventOrder.Clear();
-        _previousStats   = [];
         _eventsCaptured  = 0;
         _eventsDropped   = 0;
         _targetTruncated = false;
@@ -489,8 +430,7 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
     }
 
     private TraceSessionStatus BuildStatus() => new(
-        _isRunning, _mode, _sessionName, _modeReason,
-        _eventsCaptured, _eventsDropped, _targetTruncated);
+        _isRunning, _sessionName, _eventsCaptured, _eventsDropped, _targetTruncated);
 
     /// <summary>
     /// Reduces a configured session name to identifier characters. The name is

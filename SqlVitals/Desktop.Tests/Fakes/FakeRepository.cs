@@ -4,6 +4,7 @@ using SqlVitals.Engine.ConfigChecks;
 using SqlVitals.Engine.Deadlocks;
 using SqlVitals.Engine.FileIo;
 using SqlVitals.Engine.Models;
+using SqlVitals.Engine.Permissions;
 using SqlVitals.Engine.Monitoring;
 using SqlVitals.Engine.QueryStore;
 using SqlVitals.Engine.Regressions;
@@ -272,6 +273,10 @@ internal sealed class FakeRepository : IWaitStatsRepository
     Task<IEnumerable<ApplicationConnection>> ISessionRepository.GetApplicationConnectionsAsync(CancellationToken cancellationToken) =>
         GetApplicationConnectionsAsync is { } answer ? Answered(nameof(GetApplicationConnectionsAsync), answer(), cancellationToken) : Unanswered<Task<IEnumerable<ApplicationConnection>>>(nameof(GetApplicationConnectionsAsync), cancellationToken);
 
+    public Func<Task<TracePermissionReport>>? CheckTracePermissionsAsync { get; set; }
+    Task<TracePermissionReport> ISpTraceRepository.CheckTracePermissionsAsync(CancellationToken cancellationToken) =>
+        CheckTracePermissionsAsync is { } answer ? Answered(nameof(CheckTracePermissionsAsync), answer(), cancellationToken) : Unanswered<Task<TracePermissionReport>>(nameof(CheckTracePermissionsAsync), cancellationToken);
+
     public Func<SpTraceOptions, Task<TraceSessionStatus>>? StartTraceAsync { get; set; }
     Task<TraceSessionStatus> ISpTraceRepository.StartTraceAsync(SpTraceOptions options, CancellationToken cancellationToken) =>
         StartTraceAsync is { } answer ? Answered(nameof(StartTraceAsync), answer(options), cancellationToken) : Unanswered<Task<TraceSessionStatus>>(nameof(StartTraceAsync), cancellationToken);
@@ -291,10 +296,6 @@ internal sealed class FakeRepository : IWaitStatsRepository
     public Func<Task<IReadOnlyList<SpTraceEvent>>>? PollTraceEventsAsync { get; set; }
     Task<IReadOnlyList<SpTraceEvent>> ISpTraceRepository.PollTraceEventsAsync(CancellationToken cancellationToken) =>
         PollTraceEventsAsync is { } answer ? Answered(nameof(PollTraceEventsAsync), answer(), cancellationToken) : Unanswered<Task<IReadOnlyList<SpTraceEvent>>>(nameof(PollTraceEventsAsync), cancellationToken);
-
-    public Func<Task<IReadOnlyList<SpAggregateRow>>>? PollProcedureStatsAsync { get; set; }
-    Task<IReadOnlyList<SpAggregateRow>> ISpTraceRepository.PollProcedureStatsAsync(CancellationToken cancellationToken) =>
-        PollProcedureStatsAsync is { } answer ? Answered(nameof(PollProcedureStatsAsync), answer(), cancellationToken) : Unanswered<Task<IReadOnlyList<SpAggregateRow>>>(nameof(PollProcedureStatsAsync), cancellationToken);
 
     public Func<int, Task<IReadOnlyList<SpAggregateRow>>>? GetProcedureStatsTotalsAsync { get; set; }
     Task<IReadOnlyList<SpAggregateRow>> ISpTraceRepository.GetProcedureStatsTotalsAsync(int topN, CancellationToken cancellationToken) =>

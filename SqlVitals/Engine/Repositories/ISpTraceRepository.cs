@@ -1,18 +1,23 @@
 using SqlVitals.Engine.Models;
+using SqlVitals.Engine.Permissions;
 
 namespace SqlVitals.Engine.Repositories;
 
 /// <summary>
-/// Live stored-procedure tracing. Prefers an app-managed Extended Events session for
-/// per-call detail and falls back to sys.dm_exec_procedure_stats deltas when the login
-/// cannot create event sessions.
+/// Live stored-procedure tracing, through an Extended Events session of the app's own.
 /// </summary>
 public interface ISpTraceRepository
 {
     /// <summary>
-    /// Starts a trace, choosing the capture mode from the server edition and the login's
-    /// permissions. Never throws for a missing permission — returns a
-    /// <see cref="TraceMode.DmvFallback"/> status carrying the reason instead.
+    /// What the login lacks to capture calls, and the GRANT for it (#308). Reads the login's
+    /// permissions only, and makes nothing on the server.
+    /// </summary>
+    Task<TracePermissionReport> CheckTracePermissionsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Starts a trace. Throws <see cref="TracePermissionException"/>, with nothing made on the server,
+    /// when the login couldn't start it, read it, or drop it again; and when the server refuses the
+    /// session, which is dropped if any of it was made.
     /// </summary>
     Task<TraceSessionStatus> StartTraceAsync(SpTraceOptions options, CancellationToken cancellationToken = default);
 
@@ -33,22 +38,13 @@ public interface ISpTraceRepository
     Task<TraceSessionStatus> GetTraceStatusAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Returns calls captured since the previous poll. Empty in
-    /// <see cref="TraceMode.DmvFallback"/> mode, which has no per-call data.
+    /// Returns calls captured since the previous poll.
     /// </summary>
     Task<IReadOnlyList<SpTraceEvent>> PollTraceEventsAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Returns per-procedure activity since the previous poll, derived from
-    /// sys.dm_exec_procedure_stats. The first poll after a start returns nothing — it
-    /// establishes the baseline the next poll measures against.
-    /// </summary>
-    Task<IReadOnlyList<SpAggregateRow>> PollProcedureStatsAsync(CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Cumulative per-procedure totals since each plan was cached, heaviest first. Unlike
-    /// <see cref="PollProcedureStatsAsync"/> this needs no baseline and no running trace,
-    /// which is what makes it usable for a one-shot report.
+    /// Cumulative per-procedure totals since each plan was cached, heaviest first, for a one-shot
+    /// report. Needs no trace.
     /// </summary>
     Task<IReadOnlyList<SpAggregateRow>> GetProcedureStatsTotalsAsync(int topN = 25, CancellationToken cancellationToken = default);
 }

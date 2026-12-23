@@ -1,5 +1,6 @@
 using System.Globalization;
 using SqlVitals.Engine.Models;
+using SqlVitals.Engine.Permissions;
 using SqlVitals.Engine.Regressions;
 
 namespace SqlVitals.Engine.Verdicts;
@@ -230,13 +231,19 @@ public static class SpTraceVerdict
     public const string Start = "start";
     public const string Stop  = "stop";
 
+    /// <summary>Opens the script that grants what the login is missing.</summary>
+    public const string Grant = "grant";
+
+    /// <summary>Reads the login's permissions again.</summary>
+    public const string CheckAgain = "check-again";
+
     /// <summary>Selects the slowest call captured.</summary>
     public const string ShowSlowest = "show-slowest";
 
     /// <param name="calls">The calls captured, unfiltered.</param>
-    /// <param name="procedures">The procedures the By Procedure tab lists.</param>
     /// <param name="minDurationMs">The trace's minimum duration, for a running one with nothing yet.</param>
-    public static PageVerdict From(TraceSessionStatus status, IReadOnlyList<SpTraceEvent> calls, int procedures, int minDurationMs = 0)
+    /// <param name="missing">What the login may do; null until it has been read.</param>
+    public static PageVerdict From(TraceSessionStatus status, IReadOnlyList<SpTraceEvent> calls, int minDurationMs = 0, TracePermissionReport? missing = null)
     {
         var culture = CultureInfo.CurrentCulture;
         var slowest = calls.Count == 0 ? null : calls.OrderByDescending(c => c.DurationMs).ThenByDescending(c => c.EventTime).First();
@@ -245,22 +252,25 @@ public static class SpTraceVerdict
         var failed = calls.Count(c => c.Failed);
         if (failed > 0)
             slowestText = string.Format(culture, "{0:N0} failed. ", failed) + slowestText;
-        var byProcedure = procedures > 0 ? string.Format(culture, " By Procedure lists {0:N0} procedure{1} from the server's counters.", procedures, procedures == 1 ? "" : "s") : "";
+
+        // What it captured before stays: a permission can be taken away while the page is open.
+        if (!status.IsRunning && missing is { CanCapture: false })
+            return new PageVerdict(VerdictLevel.Warning, "This login can't capture calls",
+                string.Format(culture, "It is missing {0}. Nothing was made on the server. ",
+                              string.Join("; ", missing.Missing.Select(m => $"{m.Permission}, to {m.For}")))
+                + "Show the GRANT script for a DBA to run, then Check again." + (calls.Count == 0 ? "" : " " + slowestText),
+                calls.Count == 0 ? [new(Grant, "Show the GRANT script"), new(CheckAgain, "Check again")]
+                                 : [new(Grant, "Show the GRANT script"), new(CheckAgain, "Check again"), new(ShowSlowest, "Show the slowest")]);
 
         if (!status.IsRunning)
             return calls.Count == 0
                 ? new PageVerdict(VerdictLevel.Info, "Not capturing",
-                    "Start Trace captures stored-procedure calls as they complete; nothing runs on the server until you press it." + byProcedure,
+                    "Start Trace captures stored-procedure calls as they complete; nothing runs on the server until you press it.",
                     [new(Start, "Start Trace")])
                 : new PageVerdict(VerdictLevel.Info,
                     string.Format(culture, "Stopped, with {0:N0} call{1} captured", calls.Count, calls.Count == 1 ? "" : "s"),
                     slowestText + " Start Trace captures more; Clear empties the list.",
                     [new(Start, "Start Trace"), new(ShowSlowest, "Show the slowest")]);
-
-        if (status.Mode == TraceMode.DmvFallback)
-            return new PageVerdict(VerdictLevel.Info, "Capturing totals per procedure only",
-                (status.Reason ?? "This login can't create an event session, so each call can't be captured.") + byProcedure,
-                [new(Stop, "Stop Trace")]);
 
         List<VerdictAction> stop = [new(Stop, "Stop Trace")];
         if (status.EventsDropped > 0 || status.TargetTruncated)

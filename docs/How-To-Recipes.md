@@ -304,9 +304,8 @@ An application that opens connections and doesn't close them fills its pool with
 1. **🛰️ SP Trace**. Set **Min duration** (e.g. 0 on a quiet test server, 100+ on production).
 2. **● Start Trace**, then use the application.
 3. Tick the application (or its hosts) in the **Application** or **Host** box; tick several to compare them. Untick **Hide sp_executesql** if the application uses an ORM. SqlVitals's own calls are hidden while **Hide SqlVitals calls** is on.
-4. **By Procedure** summarises what was called and what it cost.
-5. **Parameters / SQL** has the values each call ran with, and **Result** which ones failed. Click a call and **Copy** its statement to run it again in SSMS.
-6. **■ Stop Trace** when done.
+4. **Parameters / SQL** has the values each call ran with, and **Result** which ones failed. Click a call and **Copy** its statement to run it again in SSMS.
+5. **■ Stop Trace** when done. For what each procedure costs in all, see **Resource Queries → Group by object**.
 
 ## Find which procedure called a slow one
 

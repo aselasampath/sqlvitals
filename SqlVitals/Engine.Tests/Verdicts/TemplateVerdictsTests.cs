@@ -1,6 +1,7 @@
 using System.Globalization;
 using SqlVitals.Engine.Deadlocks;
 using SqlVitals.Engine.Models;
+using SqlVitals.Engine.Permissions;
 using SqlVitals.Engine.Monitoring;
 using SqlVitals.Engine.Regressions;
 using SqlVitals.Engine.Verdicts;
@@ -435,17 +436,16 @@ public class TemplateVerdictsTests
     private static SpTraceEvent Call(string? proc, long ms, int spid = 61) =>
         new(DateTime.Now, "rpc_completed", proc, "P", "SalesDb", ms, 1, 10, 0, 0, 1, spid, "app", "OrderService", "WEB01", "EXEC x", null);
 
-    private static readonly TraceSessionStatus Running = new(true, TraceMode.ExtendedEvents, "SqlVitals_SpTrace", null, 2, 0, false);
+    private static readonly TraceSessionStatus Running = new(true, "SqlVitals_SpTrace", 2, 0, false);
 
     [Fact]
     public void SpTrace_Stopped_EmptyOrWithCalls()
     {
-        var idle = Invariant(() => SpTraceVerdict.From(TraceSessionStatus.Stopped("SqlVitals_SpTrace"), [], procedures: 12));
+        var idle = Invariant(() => SpTraceVerdict.From(TraceSessionStatus.Stopped("SqlVitals_SpTrace"), []));
         Assert.Equal((VerdictLevel.Info, "Not capturing"), (idle.Level, idle.Headline));
-        Assert.EndsWith("By Procedure lists 12 procedures from the server's counters.", idle.Why);
         Assert.Equal(SpTraceVerdict.Start, Assert.Single(idle.Actions).Key);
 
-        var stopped = Invariant(() => SpTraceVerdict.From(TraceSessionStatus.Stopped("SqlVitals_SpTrace"), [Call("dbo.usp_A", 12), Call("dbo.usp_B", 840, 77)], 0));
+        var stopped = Invariant(() => SpTraceVerdict.From(TraceSessionStatus.Stopped("SqlVitals_SpTrace"), [Call("dbo.usp_A", 12), Call("dbo.usp_B", 840, 77)]));
         Assert.Equal("Stopped, with 2 calls captured", stopped.Headline);
         Assert.StartsWith("The slowest: dbo.usp_B, 840 ms (session 77).", stopped.Why);
         Assert.Equal([SpTraceVerdict.Start, SpTraceVerdict.ShowSlowest], stopped.Actions.Select(a => a.Key));
@@ -454,20 +454,24 @@ public class TemplateVerdictsTests
     [Fact]
     public void SpTrace_Running_SaysWhatItCaptures()
     {
-        var empty = Invariant(() => SpTraceVerdict.From(Running, [], 0, minDurationMs: 100));
+        var empty = Invariant(() => SpTraceVerdict.From(Running, [], minDurationMs: 100));
         Assert.Equal((VerdictLevel.Ok, "Capturing; no call yet", "Calls taking at least 100 ms appear as they complete."), (empty.Level, empty.Headline, empty.Why));
         Assert.Equal(SpTraceVerdict.Stop, Assert.Single(empty.Actions).Key);
 
-        var busy = Invariant(() => SpTraceVerdict.From(Running, [Call("dbo.usp_A", 12), Call(null, 30)], 0));
+        var busy = Invariant(() => SpTraceVerdict.From(Running, [Call("dbo.usp_A", 12), Call(null, 30)]));
         Assert.Equal("Capturing: 2 calls so far", busy.Headline);
         Assert.Equal("The slowest: a call without a procedure name, 30 ms (session 61).", busy.Why);
 
-        var dropped = Invariant(() => SpTraceVerdict.From(Running with { EventsDropped = 340 }, [Call("dbo.usp_A", 12)], 0));
+        var dropped = Invariant(() => SpTraceVerdict.From(Running with { EventsDropped = 340 }, [Call("dbo.usp_A", 12)]));
         Assert.Equal((VerdictLevel.Warning, "Capturing, but 340 events were dropped"), (dropped.Level, dropped.Headline));
 
-        var dmv = SpTraceVerdict.From(Running with { Mode = TraceMode.DmvFallback, Reason = "No ALTER ANY EVENT SESSION." }, [], 3);
-        Assert.Equal((VerdictLevel.Info, "Capturing totals per procedure only"), (dmv.Level, dmv.Headline));
-        Assert.StartsWith("No ALTER ANY EVENT SESSION.", dmv.Why);
+        // A permission missing: said while stopped, never over a running capture or its calls.
+        var report = new TracePermissionReport([new("CREATE ANY EVENT SESSION", "create an event session"), new("DROP ANY EVENT SESSION", "drop it")], "GRANT", "Warning");
+        var cant = Invariant(() => SpTraceVerdict.From(TraceSessionStatus.Stopped("SqlVitals_SpTrace"), [], missing: report));
+        Assert.Equal((VerdictLevel.Warning, "This login can't capture calls"), (cant.Level, cant.Headline));
+        Assert.StartsWith("It is missing CREATE ANY EVENT SESSION, to create an event session; DROP ANY EVENT SESSION, to drop it.", cant.Why);
+        Assert.Contains(SpTraceVerdict.ShowSlowest, SpTraceVerdict.From(TraceSessionStatus.Stopped("x"), [Call("dbo.usp_A", 12)], missing: report).Actions.Select(a => a.Key));
+        Assert.Equal(VerdictLevel.Ok, SpTraceVerdict.From(Running, [], missing: report).Level);
     }
 
     // ── The drawer's rows ────────────────────────────────────────────────

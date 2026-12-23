@@ -64,10 +64,8 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <!-- toolbar -->
-            <RowDefinition Height="Auto"/>
-            <!-- status strip -->
             <RowDefinition Height="*"/>
-            <!-- tabs -->
+            <!-- the calls -->
         </Grid.RowDefinitions>
 
         <!-- ── Toolbar ────────────────────────────────────────────── -->
@@ -118,205 +116,145 @@
             </WrapPanel>
         </Border>
 
-        <!-- ── Status strip ───────────────────────────────────────── -->
-        <Border Grid.Row="1" Background="{StaticResource BgCard}"
-                BorderBrush="{StaticResource Border}" BorderThickness="1"
-                CornerRadius="3" Padding="10,5" Margin="0,0,0,8">
-            <DockPanel>
-                <Border x:Name="ModeBadge" DockPanel.Dock="Left"
-                        Background="#1A38BDF8" BorderBrush="{StaticResource Accent}"
-                        BorderThickness="1" CornerRadius="3" Padding="7,1"
-                        VerticalAlignment="Center" Margin="0,0,10,0">
-                    <TextBlock x:Name="TxtModeBadge" Text="{Binding ModeText}"
-                               Foreground="{StaticResource Accent}"
-                               FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold"/>
-                </Border>
-                <TextBlock x:Name="TxtTraceStatus"
-                           Text="{Binding TraceStatus}"
-                           Foreground="{StaticResource TextMuted}"
-                           FontFamily="Segoe UI" FontSize="11"
-                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-            </DockPanel>
-        </Border>
+        <!-- ── The calls ──────────────────────────────────────────── -->
+        <Grid Grid.Row="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*" MinHeight="140"/>
+            </Grid.RowDefinitions>
 
-        <!-- ── Tabs ───────────────────────────────────────────────── -->
-        <TabControl x:Name="TraceTabs" Grid.Row="2" SelectedIndex="{Binding TabIndex}"
-                    Background="Transparent" BorderThickness="0">
+            <!-- Filter bar — client-side, applies to captured history -->
+            <Border Grid.Row="0" Background="{StaticResource BgCard}"
+                    BorderBrush="{StaticResource Border}" BorderThickness="1"
+                    CornerRadius="4" Padding="4,6">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                        <TextBlock x:Name="TxtFilterCount" Text="{Binding FilterCount}"
+                                   Style="{StaticResource TraceLabel}"/>
+                        <Button x:Name="BtnClearFilters" Content="Clear filters"
+                                Style="{StaticResource TraceFlatBtn}" Command="{Binding ClearFiltersCommand}"/>
+                    </StackPanel>
 
-            <!-- Live calls -->
-            <TabItem x:Name="TabLiveCalls" Header="Live Calls">
+                    <WrapPanel Orientation="Horizontal">
+                        <TextBlock Text="Search:" Style="{StaticResource TraceLabel}"/>
+                        <TextBox x:Name="TxtSearch" Width="150"
+                                 Style="{StaticResource TraceInput}"
+                                 Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="Procedure name or statement text contains…"/>
+
+                        <TextBlock Text="Database:" Style="{StaticResource TraceLabel}"/>
+                        <controls:CheckListFilter x:Name="FilterDatabase" Width="120" DataContext="{Binding Database}"
+                                                  AutomationProperties.Name="Database filter"/>
+
+                        <TextBlock Text="Login:" Style="{StaticResource TraceLabel}"/>
+                        <controls:CheckListFilter x:Name="FilterLogin" Width="110" DataContext="{Binding Login}"
+                                                  AutomationProperties.Name="Login filter"/>
+
+                        <TextBlock Text="Application:" Style="{StaticResource TraceLabel}"/>
+                        <controls:CheckListFilter x:Name="FilterApp" Width="150" DataContext="{Binding ClientApp}"
+                                                  AutomationProperties.Name="Application filter"/>
+
+                        <TextBlock Text="Host:" Style="{StaticResource TraceLabel}"/>
+                        <controls:CheckListFilter x:Name="FilterHost" Width="110" DataContext="{Binding Host}"
+                                                  AutomationProperties.Name="Host filter"/>
+
+                        <TextBlock Text="Event:" Style="{StaticResource TraceLabel}"/>
+                        <controls:CheckListFilter x:Name="FilterEvent" Width="140" DataContext="{Binding Event}"
+                                                  AutomationProperties.Name="Event filter"/>
+
+                        <TextBlock Text="Result:" Style="{StaticResource TraceLabel}"/>
+                        <controls:CheckListFilter x:Name="FilterResult" Width="80" DataContext="{Binding Result}"
+                                                  AutomationProperties.Name="Result filter"/>
+
+                        <TextBlock Text="SPID:" Style="{StaticResource TraceLabel}"/>
+                        <TextBox x:Name="TxtSpidFilter" Width="50"
+                                 Style="{StaticResource TraceInput}"
+                                 Text="{Binding SpidText, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="Exact session id"/>
+
+                        <TextBlock Text="Dur ≥" Style="{StaticResource TraceLabel}"/>
+                        <TextBox x:Name="TxtMinDurFilter" Width="56"
+                                 Style="{StaticResource TraceInput}"
+                                 Text="{Binding MinDurationFilterText, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="Show calls with duration of at least this many ms"/>
+
+                        <TextBlock Text="CPU ≥" Style="{StaticResource TraceLabel}"/>
+                        <TextBox x:Name="TxtMinCpuFilter" Width="56"
+                                 Style="{StaticResource TraceInput}"
+                                 Text="{Binding MinCpuText, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="Show calls with CPU time of at least this many ms"/>
+
+                        <TextBlock Text="Reads ≥" Style="{StaticResource TraceLabel}"/>
+                        <TextBox x:Name="TxtMinReadsFilter" Width="66"
+                                 Style="{StaticResource TraceInput}"
+                                 Text="{Binding MinReadsText, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="Show calls with at least this many logical reads"/>
+
+                        <CheckBox x:Name="ChkHideResets" Content="Hide sp__reset_connection"
+                                  IsChecked="{Binding HideResets}" Margin="10,0,0,0" VerticalAlignment="Center"
+                                  Foreground="{StaticResource TextMuted}"
+                                  FontFamily="Segoe UI" FontSize="11"
+                                  ToolTip="Connection-pool resets are noise for most investigations"/>
+
+                        <CheckBox x:Name="ChkHideExecuteSql" Content="Hide sp__executesql"
+                                  IsChecked="{Binding HideExecuteSql}" Margin="10,0,0,0" VerticalAlignment="Center"
+                                  Foreground="{StaticResource TextMuted}"
+                                  FontFamily="Segoe UI" FontSize="11"
+                                  ToolTip="Hide parameterised ad-hoc batches — note their statement text is often the real query"/>
+
+                        <CheckBox x:Name="ChkHideSqlVitals" Content="Hide SqlVitals calls"
+                                  IsChecked="{Binding HideSqlVitals}" Margin="10,0,0,0" VerticalAlignment="Center"
+                                  Foreground="{StaticResource TextMuted}"
+                                  FontFamily="Segoe UI" FontSize="11"
+                                  ToolTip="Hide the calls SqlVitals itself makes while the trace runs (application SqlVitals or SqlVitals Collector). A connection given its own Application Name keeps it, so its calls aren't recognised."/>
+
+                        <CheckBox x:Name="ChkTopLevelOnly" Content="Top-level only"
+                                  IsChecked="{Binding TopLevelOnly}" Margin="10,0,0,0" VerticalAlignment="Center"
+                                  Foreground="{StaticResource TextMuted}"
+                                  FontFamily="Segoe UI" FontSize="11"
+                                  ToolTip="Show only the calls the client made (Level 1). A procedure another one called is in its caller's time already, so totals over these rows aren't counted twice."/>
+                    </WrapPanel>
+                </DockPanel>
+            </Border>
+
+            <Border Grid.Row="1" Style="{StaticResource KpiCard}" Margin="0,8,0,0">
                 <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*" MinHeight="140"/>
-                    </Grid.RowDefinitions>
+                    <DataGrid x:Name="CallsGrid" IsReadOnly="True" ItemsSource="{Binding Calls}" SelectedItem="{Binding SelectedCall}"
+                              AutoGenerateColumns="False">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Time"      Binding="{Binding Event.EventTime, StringFormat=HH:mm:ss.fff}" Width="92"/>
+                            <DataGridTextColumn Header="Procedure" Binding="{Binding Event.ProcedureText}" Width="190"/>
+                            <DataGridTextColumn Header="Parameters / SQL" Binding="{Binding Event.ParametersText}" Width="300"
+                                                ElementStyle="{StaticResource ParametersCell}"/>
+                            <DataGridTextColumn Header="Dur (ms)"  Binding="{Binding Event.DurationMs, StringFormat=N0}"   Width="75"/>
+                            <DataGridTextColumn Header="CPU (ms)"  Binding="{Binding Event.CpuTimeMs, StringFormat=N0}"    Width="75"/>
+                            <DataGridTextColumn Header="Reads"     Binding="{Binding Event.LogicalReads, StringFormat=N0}" Width="85"/>
+                            <DataGridTextColumn Header="Physical"  Binding="{Binding Event.PhysicalReads, StringFormat=N0}" Width="70"/>
+                            <DataGridTextColumn Header="Writes"    Binding="{Binding Event.Writes, StringFormat=N0}"       Width="70"/>
+                            <DataGridTextColumn Header="Rows"      Binding="{Binding Event.RowsReturned, StringFormat=N0}" Width="70"/>
+                            <DataGridTextColumn Header="Result"    Binding="{Binding Event.Result}"         Width="60"
+                                                ElementStyle="{StaticResource ResultCell}"/>
+                            <DataGridTextColumn Header="Called by" Binding="{Binding CalledBy}"           Width="150"/>
+                            <DataGridTextColumn Header="Level"     Binding="{Binding Level}"              Width="50"/>
+                            <DataGridTextColumn Header="SPID"      Binding="{Binding Event.SessionId}"      Width="55"/>
+                            <DataGridTextColumn Header="Login"     Binding="{Binding Event.LoginName}"      Width="110"/>
+                            <DataGridTextColumn Header="Application" Binding="{Binding Event.ClientAppName}" Width="140"/>
+                            <DataGridTextColumn Header="Host"      Binding="{Binding Event.ClientHostName}" Width="110"/>
+                            <DataGridTextColumn Header="Event"     Binding="{Binding Event.EventName}"      Width="120"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
 
-                    <!-- Filter bar — client-side, applies to captured history -->
-                    <Border Grid.Row="0" Background="{StaticResource BgCard}"
-                            BorderBrush="{StaticResource Border}" BorderThickness="1"
-                            CornerRadius="4" Padding="4,6" Margin="0,8,0,0">
-                        <DockPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
-                                <TextBlock x:Name="TxtFilterCount" Text="{Binding FilterCount}"
-                                           Style="{StaticResource TraceLabel}"/>
-                                <Button x:Name="BtnClearFilters" Content="Clear filters"
-                                        Style="{StaticResource TraceFlatBtn}" Command="{Binding ClearFiltersCommand}"/>
-                            </StackPanel>
-
-                            <WrapPanel Orientation="Horizontal">
-                                <TextBlock Text="Search:" Style="{StaticResource TraceLabel}"/>
-                                <TextBox x:Name="TxtSearch" Width="150"
-                                         Style="{StaticResource TraceInput}"
-                                         Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}"
-                                         ToolTip="Procedure name or statement text contains…"/>
-
-                                <TextBlock Text="Database:" Style="{StaticResource TraceLabel}"/>
-                                <controls:CheckListFilter x:Name="FilterDatabase" Width="120" DataContext="{Binding Database}"
-                                                          AutomationProperties.Name="Database filter"/>
-
-                                <TextBlock Text="Login:" Style="{StaticResource TraceLabel}"/>
-                                <controls:CheckListFilter x:Name="FilterLogin" Width="110" DataContext="{Binding Login}"
-                                                          AutomationProperties.Name="Login filter"/>
-
-                                <TextBlock Text="Application:" Style="{StaticResource TraceLabel}"/>
-                                <controls:CheckListFilter x:Name="FilterApp" Width="150" DataContext="{Binding ClientApp}"
-                                                          AutomationProperties.Name="Application filter"/>
-
-                                <TextBlock Text="Host:" Style="{StaticResource TraceLabel}"/>
-                                <controls:CheckListFilter x:Name="FilterHost" Width="110" DataContext="{Binding Host}"
-                                                          AutomationProperties.Name="Host filter"/>
-
-                                <TextBlock Text="Event:" Style="{StaticResource TraceLabel}"/>
-                                <controls:CheckListFilter x:Name="FilterEvent" Width="140" DataContext="{Binding Event}"
-                                                          AutomationProperties.Name="Event filter"/>
-
-                                <TextBlock Text="Result:" Style="{StaticResource TraceLabel}"/>
-                                <controls:CheckListFilter x:Name="FilterResult" Width="80" DataContext="{Binding Result}"
-                                                          AutomationProperties.Name="Result filter"/>
-
-                                <TextBlock Text="SPID:" Style="{StaticResource TraceLabel}"/>
-                                <TextBox x:Name="TxtSpidFilter" Width="50"
-                                         Style="{StaticResource TraceInput}"
-                                         Text="{Binding SpidText, UpdateSourceTrigger=PropertyChanged}"
-                                         ToolTip="Exact session id"/>
-
-                                <TextBlock Text="Dur ≥" Style="{StaticResource TraceLabel}"/>
-                                <TextBox x:Name="TxtMinDurFilter" Width="56"
-                                         Style="{StaticResource TraceInput}"
-                                         Text="{Binding MinDurationFilterText, UpdateSourceTrigger=PropertyChanged}"
-                                         ToolTip="Show calls with duration of at least this many ms"/>
-
-                                <TextBlock Text="CPU ≥" Style="{StaticResource TraceLabel}"/>
-                                <TextBox x:Name="TxtMinCpuFilter" Width="56"
-                                         Style="{StaticResource TraceInput}"
-                                         Text="{Binding MinCpuText, UpdateSourceTrigger=PropertyChanged}"
-                                         ToolTip="Show calls with CPU time of at least this many ms"/>
-
-                                <TextBlock Text="Reads ≥" Style="{StaticResource TraceLabel}"/>
-                                <TextBox x:Name="TxtMinReadsFilter" Width="66"
-                                         Style="{StaticResource TraceInput}"
-                                         Text="{Binding MinReadsText, UpdateSourceTrigger=PropertyChanged}"
-                                         ToolTip="Show calls with at least this many logical reads"/>
-
-                                <CheckBox x:Name="ChkHideResets" Content="Hide sp__reset_connection"
-                                          IsChecked="{Binding HideResets}" Margin="10,0,0,0" VerticalAlignment="Center"
-                                          Foreground="{StaticResource TextMuted}"
-                                          FontFamily="Segoe UI" FontSize="11"
-                                          ToolTip="Connection-pool resets are noise for most investigations"/>
-
-                                <CheckBox x:Name="ChkHideExecuteSql" Content="Hide sp__executesql"
-                                          IsChecked="{Binding HideExecuteSql}" Margin="10,0,0,0" VerticalAlignment="Center"
-                                          Foreground="{StaticResource TextMuted}"
-                                          FontFamily="Segoe UI" FontSize="11"
-                                          ToolTip="Hide parameterised ad-hoc batches — note their statement text is often the real query"/>
-
-                                <CheckBox x:Name="ChkHideSqlVitals" Content="Hide SqlVitals calls"
-                                          IsChecked="{Binding HideSqlVitals}" Margin="10,0,0,0" VerticalAlignment="Center"
-                                          Foreground="{StaticResource TextMuted}"
-                                          FontFamily="Segoe UI" FontSize="11"
-                                          ToolTip="Hide the calls SqlVitals itself makes while the trace runs (application SqlVitals or SqlVitals Collector). A connection given its own Application Name keeps it, so its calls aren't recognised."/>
-
-                                <CheckBox x:Name="ChkTopLevelOnly" Content="Top-level only"
-                                          IsChecked="{Binding TopLevelOnly}" Margin="10,0,0,0" VerticalAlignment="Center"
-                                          Foreground="{StaticResource TextMuted}"
-                                          FontFamily="Segoe UI" FontSize="11"
-                                          ToolTip="Show only the calls the client made (Level 1). A procedure another one called is in its caller's time already, so totals over these rows aren't counted twice."/>
-                            </WrapPanel>
-                        </DockPanel>
-                    </Border>
-
-                    <Border Grid.Row="1" Style="{StaticResource KpiCard}" Margin="0,8,0,0">
-                        <Grid>
-                            <DataGrid x:Name="CallsGrid" IsReadOnly="True" ItemsSource="{Binding Calls}" SelectedItem="{Binding SelectedCall}"
-                                      AutoGenerateColumns="False">
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="Time"      Binding="{Binding Event.EventTime, StringFormat=HH:mm:ss.fff}" Width="92"/>
-                                    <DataGridTextColumn Header="Procedure" Binding="{Binding Event.ProcedureText}" Width="190"/>
-                                    <DataGridTextColumn Header="Parameters / SQL" Binding="{Binding Event.ParametersText}" Width="300"
-                                                        ElementStyle="{StaticResource ParametersCell}"/>
-                                    <DataGridTextColumn Header="Dur (ms)"  Binding="{Binding Event.DurationMs, StringFormat=N0}"   Width="75"/>
-                                    <DataGridTextColumn Header="CPU (ms)"  Binding="{Binding Event.CpuTimeMs, StringFormat=N0}"    Width="75"/>
-                                    <DataGridTextColumn Header="Reads"     Binding="{Binding Event.LogicalReads, StringFormat=N0}" Width="85"/>
-                                    <DataGridTextColumn Header="Physical"  Binding="{Binding Event.PhysicalReads, StringFormat=N0}" Width="70"/>
-                                    <DataGridTextColumn Header="Writes"    Binding="{Binding Event.Writes, StringFormat=N0}"       Width="70"/>
-                                    <DataGridTextColumn Header="Rows"      Binding="{Binding Event.RowsReturned, StringFormat=N0}" Width="70"/>
-                                    <DataGridTextColumn Header="Result"    Binding="{Binding Event.Result}"         Width="60"
-                                                        ElementStyle="{StaticResource ResultCell}"/>
-                                    <DataGridTextColumn Header="Called by" Binding="{Binding CalledBy}"           Width="150"/>
-                                    <DataGridTextColumn Header="Level"     Binding="{Binding Level}"              Width="50"/>
-                                    <DataGridTextColumn Header="SPID"      Binding="{Binding Event.SessionId}"      Width="55"/>
-                                    <DataGridTextColumn Header="Login"     Binding="{Binding Event.LoginName}"      Width="110"/>
-                                    <DataGridTextColumn Header="Application" Binding="{Binding Event.ClientAppName}" Width="140"/>
-                                    <DataGridTextColumn Header="Host"      Binding="{Binding Event.ClientHostName}" Width="110"/>
-                                    <DataGridTextColumn Header="Event"     Binding="{Binding Event.EventName}"      Width="120"/>
-                                </DataGrid.Columns>
-                            </DataGrid>
-
-                            <TextBlock x:Name="TxtNoCalls"
-                                       Text="{Binding NoCalls}"
-                                       Visibility="{Binding ShowsNoCalls, Converter={StaticResource Visible}}"
-                                       Foreground="{StaticResource TextMuted}"
-                                       FontFamily="Segoe UI" FontSize="12"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                                       IsHitTestVisible="False"/>
-                        </Grid>
-                    </Border>
-
+                    <TextBlock x:Name="TxtNoCalls"
+                               Text="{Binding NoCalls}"
+                               Visibility="{Binding ShowsNoCalls, Converter={StaticResource Visible}}"
+                               Foreground="{StaticResource TextMuted}"
+                               FontFamily="Segoe UI" FontSize="12"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                               IsHitTestVisible="False"/>
                 </Grid>
-            </TabItem>
+            </Border>
 
-            <!-- Aggregates -->
-            <TabItem x:Name="TabByProcedure" Header="By Procedure">
-                <Border Style="{StaticResource KpiCard}" Margin="0,8,0,0">
-                    <Grid>
-                        <DataGrid x:Name="AggregateGrid" IsReadOnly="True" ItemsSource="{Binding Procedures}"
-                                  AutoGenerateColumns="False">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="Procedure"    Binding="{Binding FullName}"        Width="260"/>
-                                <DataGridTextColumn Header="Database"     Binding="{Binding DatabaseName}"    Width="130"/>
-                                <DataGridTextColumn Header="Executions"   Binding="{Binding ExecCount, StringFormat=N0}"        Width="85"/>
-                                <DataGridTextColumn Header="Avg (ms)"     Binding="{Binding AvgDurationMs, StringFormat=N1}"    Width="80"/>
-                                <DataGridTextColumn Header="Total (ms)"   Binding="{Binding TotalDurationMs, StringFormat=N0}"  Width="90"/>
-                                <DataGridTextColumn Header="Max ever (ms)" Binding="{Binding MaxDurationMs, StringFormat=N0}"   Width="100"/>
-                                <DataGridTextColumn Header="Avg CPU (ms)" Binding="{Binding AvgCpuMs, StringFormat=N1}"         Width="95"/>
-                                <DataGridTextColumn Header="Avg Reads"    Binding="{Binding AvgLogicalReads, StringFormat=N0}"  Width="95"/>
-                                <DataGridTextColumn Header="Last Run"     Binding="{Binding LastExecutionTime, StringFormat=HH:mm:ss}" Width="80"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
-
-                        <TextBlock x:Name="TxtNoAggregates"
-                                   Text="No procedure activity in the last poll window.&#10;This view shows what ran between polls — start the trace, or press Refresh again to sample another window."
-                                   TextAlignment="Center"
-                                   Visibility="{Binding ShowsNoProcedures, Converter={StaticResource Visible}}"
-                                   Foreground="{StaticResource TextMuted}"
-                                   FontFamily="Segoe UI" FontSize="12"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   IsHitTestVisible="False"/>
-                    </Grid>
-                </Border>
-            </TabItem>
-        </TabControl>
+        </Grid>
     </Grid>
     </controls:PageShell>
 </Page>

@@ -104,7 +104,7 @@ GRANT VIEW SERVER STATE TO [your_login];
 GRANT VIEW DATABASE STATE TO [your_user];
 ```
 
-That covers every screen. The **SP Trace** screen works with it too, in a summary mode. To see every individual stored-procedure call, it needs one more permission. See [SP Trace](SP-Trace.md#permissions).
+That covers every screen but **SP Trace**, which needs more. The page says what, with the script. See [SP Trace](SP-Trace.md#permissions).
 
 Not sure what you have? Run this in SSMS or Azure Data Studio. `1` means yes:
 

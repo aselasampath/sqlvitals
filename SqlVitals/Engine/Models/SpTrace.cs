@@ -4,22 +4,6 @@ using SqlVitals.Engine.Tracing;
 namespace SqlVitals.Engine.Models;
 
 // ── Live stored-procedure trace ───────────────────────────────────────
-// Two capture modes feed these models:
-//   ExtendedEvents — per-call rows from an app-managed XE session (SpTraceEvent)
-//   DmvFallback    — per-procedure aggregates from sys.dm_exec_procedure_stats
-//                    snapshot deltas (SpAggregateRow)
-// The DMV mode needs no permission beyond VIEW SERVER STATE, so the page still
-// works on servers where the login cannot create event sessions.
-
-/// <summary>How the trace is capturing data.</summary>
-public enum TraceMode
-{
-    /// <summary>Per-call rows from an Extended Events session.</summary>
-    ExtendedEvents,
-
-    /// <summary>Per-procedure aggregates from sys.dm_exec_procedure_stats deltas.</summary>
-    DmvFallback
-}
 
 /// <summary>User-tunable knobs applied when a trace is started.</summary>
 public record SpTraceOptions(
@@ -160,12 +144,12 @@ public readonly record struct CallNesting(string? CalledBy, int? Level)
     public bool IsNested => Level > 1;
 }
 
-/// <summary>Per-procedure rollup — populated by both capture modes.</summary>
+/// <summary>A procedure's totals since its plan was cached (sys.dm_exec_procedure_stats), for Export for AI.</summary>
 public record SpAggregateRow(
     string    DatabaseName,
     string    SchemaName,
     string    ProcedureName,
-    long      ExecCount,        // executions observed in this window
+    long      ExecCount,        
     double    AvgDurationMs,
     double    MaxDurationMs,
     double    TotalDurationMs,
@@ -182,40 +166,14 @@ public record SpAggregateRow(
 /// <summary>Current state of the trace, surfaced in the page toolbar.</summary>
 public record TraceSessionStatus(
     bool      IsRunning,
-    TraceMode Mode,
     string    SessionName,
-    string?   Reason,           // why DMV fallback was chosen, when it was
     long      EventsCaptured,
     long      EventsDropped,
     bool      TargetTruncated)
 {
     public static TraceSessionStatus Stopped(string sessionName) =>
-        new(false, TraceMode.DmvFallback, sessionName, null, 0, 0, false);
+        new(false, sessionName, 0, 0, false);
 }
-
-// ── sys.dm_exec_procedure_stats snapshot plumbing ────────────────────
-
-/// <summary>
-/// Identity of a cached procedure plan. <c>CachedTime</c> is part of the key because a
-/// recompile resets the cumulative counters — treating it as a new row avoids computing
-/// a negative delta against the pre-recompile totals.
-/// </summary>
-public readonly record struct ProcStatsKey(int DatabaseId, int ObjectId, DateTime CachedTime);
-
-/// <summary>One row of a sys.dm_exec_procedure_stats snapshot (cumulative totals).</summary>
-public record ProcStatsSnapshot(
-    ProcStatsKey Key,
-    string       DatabaseName,
-    string       SchemaName,
-    string       ProcedureName,
-    long         ExecutionCount,
-    long         TotalWorkerTimeUs,
-    long         TotalElapsedTimeUs,
-    long         MaxElapsedTimeUs,
-    long         TotalLogicalReads,
-    long         TotalLogicalWrites,
-    long         TotalPhysicalReads,
-    DateTime?    LastExecutionTime);
 
 // ── Ring-buffer target parse result ───────────────────────────────────
 

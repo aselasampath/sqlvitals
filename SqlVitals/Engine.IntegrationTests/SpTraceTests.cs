@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using Microsoft.Data.SqlClient;
 using SqlVitals.Engine.Models;
+using SqlVitals.Engine.Permissions;
 using SqlVitals.Engine.Repositories;
 using SqlVitals.Engine.Tracing;
 
@@ -30,7 +32,7 @@ public class SpTraceTests(SqlServerFixture server)
         var started = await running.StartTraceAsync(SpTraceOptions.Default);
         try
         {
-            Assert.True(started.Mode == TraceMode.ExtendedEvents, started.Reason);
+            Assert.True(started.IsRunning);
             foreach (var name in (string[])[leftover, reused, .. others])
                 await server.RunAsync($"CREATE EVENT SESSION [{name}] ON SERVER ADD EVENT sqlserver.rpc_completed ADD TARGET package0.ring_buffer; ALTER EVENT SESSION [{name}] ON SERVER STATE = START;");
 
@@ -54,7 +56,7 @@ public class SpTraceTests(SqlServerFixture server)
 
     [SqlServerFact]
     [Covers(nameof(ISpTraceRepository.StartTraceAsync), nameof(ISpTraceRepository.PollTraceEventsAsync),
-            nameof(ISpTraceRepository.PollProcedureStatsAsync), nameof(ISpTraceRepository.GetProcedureStatsTotalsAsync),
+            nameof(ISpTraceRepository.GetProcedureStatsTotalsAsync),
             nameof(ISpTraceRepository.GetTraceStatusAsync), nameof(ISpTraceRepository.StopTraceAsync))]
     public async Task Trace_CapturesTheProcedureCalls_ThenDropsItsSession()
     {
@@ -64,7 +66,6 @@ public class SpTraceTests(SqlServerFixture server)
         try
         {
             Assert.True(started.IsRunning);
-            Assert.True(started.Mode == TraceMode.ExtendedEvents, started.Reason);
 
             await server.RunProceduresAsync(5);
 
@@ -78,7 +79,6 @@ public class SpTraceTests(SqlServerFixture server)
             }
             Assert.Contains(events, e => e.ObjectName is { } name && name.Contains("GetCustomerOrders", StringComparison.Ordinal));
 
-            Assert.Contains(await repo.PollProcedureStatsAsync(), r => r.ProcedureName == "GetCustomerOrders");
             Assert.Contains(await repo.GetProcedureStatsTotalsAsync(), r => r.ProcedureName == "GetCustomerOrders");
 
             var status = await repo.GetTraceStatusAsync();
@@ -99,7 +99,7 @@ public class SpTraceTests(SqlServerFixture server)
         var started = await repo.StartTraceAsync(SpTraceOptions.Default);
         try
         {
-            Assert.True(started.Mode == TraceMode.ExtendedEvents, started.Reason);
+            Assert.True(started.IsRunning);
 
             await server.RunNestedProceduresAsync();
 
@@ -162,7 +162,7 @@ public class SpTraceTests(SqlServerFixture server)
         var started = await repo.StartTraceAsync(SpTraceOptions.Default);
         try
         {
-            Assert.True(started.Mode == TraceMode.ExtendedEvents, started.Reason);
+            Assert.True(started.IsRunning);
             await server.RunCallsAsync(App);
 
             // The last call the workload makes, once read, says the others were too.
@@ -213,5 +213,76 @@ public class SpTraceTests(SqlServerFixture server)
         {
             await repo.StopTraceAsync();
         }
+    }
+
+    // #308: the script's grants are enough on this version, each of them is needed, and without one
+    // nothing is made on the server.
+    [SqlServerFact]
+    [Covers(nameof(ISpTraceRepository.CheckTracePermissionsAsync))]
+    public async Task ABareLogin_CapturesWithTheScriptsGrants_AndMakesNothingWithoutOneOfThem()
+    {
+        var login = $"sqlvitals_it_{Guid.NewGuid():N}"[..24];
+        const string password = "Bare-login-1!";
+        var admin = new SqlConnectionStringBuilder(server.Target.ConnectionString) { InitialCatalog = "master" }.ConnectionString;
+        await ExecuteAsync(admin, $"CREATE LOGIN [{login}] WITH PASSWORD = N'{password}', CHECK_POLICY = OFF;");
+        try
+        {
+            var bare = new SqlTarget(new SqlConnectionStringBuilder(admin) { UserID = login, Password = password, IntegratedSecurity = false, Pooling = false }.ConnectionString);
+            SpTraceRepository New() => new(bare);
+
+            var missing = await New().CheckTracePermissionsAsync();
+            Assert.False(missing.CanCapture);
+            await ExecuteAsync(admin, missing.GrantScript!);
+            var granted = await New().CheckTracePermissionsAsync();
+            Assert.True(granted.CanCapture, string.Join(", ", granted.Missing) + Environment.NewLine + missing.GrantScript);
+            await CapturesAsync(New());
+
+            foreach (var permission in missing.Missing.Select(m => m.Permission))
+            {
+                await ExecuteAsync(admin, $"REVOKE {permission} FROM [{login}];");
+                var refused = await Assert.ThrowsAsync<TracePermissionException>(() => New().StartTraceAsync(SpTraceOptions.Default));
+                Assert.Equal(permission, Assert.Single(refused.Report.Missing).Permission);
+                Assert.Equal(0, await SessionsAsync());
+
+                // Its own script puts it back.
+                await ExecuteAsync(admin, refused.Report.GrantScript!);
+                Assert.True((await New().CheckTracePermissionsAsync()).CanCapture, permission);
+            }
+
+            // The broad one, with what reads it, is enough on every version.
+            foreach (var permission in missing.Missing.Select(m => m.Permission).Where(p => p.Contains("EVENT SESSION", StringComparison.Ordinal)))
+                await ExecuteAsync(admin, $"REVOKE {permission} FROM [{login}];");
+            await ExecuteAsync(admin, $"GRANT ALTER ANY EVENT SESSION TO [{login}];");
+            await CapturesAsync(New());
+        }
+        finally
+        {
+            await ExecuteAsync(admin, $"DROP LOGIN [{login}];");
+        }
+
+        async Task CapturesAsync(SpTraceRepository repo)
+        {
+            Assert.True((await repo.StartTraceAsync(SpTraceOptions.Default)).IsRunning);
+            Assert.Equal(1, await SessionsAsync());
+            await repo.PollTraceEventsAsync();
+            await repo.StopTraceAsync();
+            Assert.Equal(0, await SessionsAsync());
+        }
+
+        async Task<int> SessionsAsync()
+        {
+            await using var conn = new SqlConnection(admin);
+            await conn.OpenAsync();
+            await using var cmd = new SqlCommand($"SELECT COUNT(*) FROM sys.server_event_sessions WHERE name LIKE N'{SqlTarget.DefaultTraceSessionName}%'", conn);
+            return (int)(await cmd.ExecuteScalarAsync())!;
+        }
+    }
+
+    private static async Task ExecuteAsync(string connectionString, string sql)
+    {
+        await using var conn = new SqlConnection(connectionString);
+        await conn.OpenAsync();
+        await using var cmd = new SqlCommand(sql, conn) { CommandTimeout = 60 };
+        await cmd.ExecuteNonQueryAsync();
     }
 }

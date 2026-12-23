@@ -35,7 +35,7 @@
 | **DB Storage** | A user opens the page or presses Refresh | On demand, no timer | `sys.master_files`, `sys.databases`, `sys.configurations`; the used space of each database the login can open, read with one light `sys.database_files` query in that database (through its `sys.sp_executesql`) into a temporary table that is dropped at the end of the batch; **active connection only** |
 | **Deadlocks** | A user opens the page or presses Refresh | On demand, no timer | Reads the existing **system_health** session: its `.xel` files through `sys.fn_xe_file_target_read_file`, filtered to `xml_deadlock_report` on the server, or its ring buffer. Creates nothing; timeout raised to 2 min |
 | **Table Statistics** | A user opens the page or presses Refresh, or chooses a database, table or statistics object | On demand, no timer | Table and index sizes, and identity columns (from 0.98.0), from catalog views. **Statistics health** (from 0.86.0): one short query per table, one table at a time, largest first, 50 tables to a connection, each with a 500 ms lock timeout. **The Statistics tab:** read only while the tab is showing, each read with a 2 s lock timeout. Reads no table rows and changes nothing |
-| **SP Trace** | A user presses Start | Poll interval chosen by the user | Extended Events session, or `sys.dm_exec_procedure_stats` |
+| **SP Trace** | A user presses Start | Poll interval chosen by the user | Extended Events session |
 | **Blocking right now** (a server's Overview) | The page is open, the connection is monitored, and its Blocking check is past its warning threshold | Once per sample, while all three hold | The Processes query (`sys.dm_exec_sessions`, `sys.dm_exec_requests`, `sys.dm_exec_connections`, `sys.dm_exec_sql_text`), through that connection's monitoring, so it may be a connection other than the active one |
 | **Since you last looked** (a server's Overview, from 0.59.0) | A user opens the Overview or presses Refresh, while the connection is monitored and answering | Once per opening or Refresh | The Deadlocks query (system_health) and the Agent Jobs query (msdb), through that connection's monitoring; regressed queries come from the local history, not the server |
 
@@ -97,13 +97,12 @@ Its **statistics reads** (from 0.86.0) can't avoid the wait: `sys.dm_db_stats_pr
 
 | Feature | SQL Server / Managed Instance | Azure SQL Database |
 |---|---|---|
-| Every screen except SP Trace per-call mode | `VIEW SERVER STATE` | `VIEW DATABASE STATE` |
-| SP Trace, DMV fallback mode | `VIEW SERVER STATE` | `VIEW DATABASE STATE` |
+| Every screen except SP Trace | `VIEW SERVER STATE` | `VIEW DATABASE STATE` |
 | Table Statistics: table sizes | `VIEW DATABASE STATE` in the database chosen (or `VIEW SERVER STATE`) | `VIEW DATABASE STATE` |
 | Table Statistics: every table listed | `VIEW DEFINITION` in the database chosen; without it, only the tables the login has a permission on | `VIEW DEFINITION` |
 | Table Statistics: Locked, reads and writes, last restart | `VIEW SERVER STATE` | `VIEW DATABASE STATE` |
 | Table Statistics: Statistics health and the Statistics tab (from 0.86.0) | `SELECT` on the statistics' columns, or owning the table, or `db_owner`, `db_ddladmin` or sysadmin. See [Reading statistics](#table-statistics-reading-statistics) | Not verified on Azure SQL Database |
-| SP Trace, Extended Events mode | `VIEW SERVER STATE` **+** `ALTER ANY EVENT SESSION` | `VIEW DATABASE STATE` **+** `ALTER ANY DATABASE EVENT SESSION` |
+| SP Trace (from 0.103.0 checked before Start) | **2022 and later:** `CREATE ANY EVENT SESSION`, `ALTER ANY EVENT SESSION ENABLE`, `ALTER ANY EVENT SESSION DISABLE`, `DROP ANY EVENT SESSION` and `VIEW SERVER PERFORMANCE STATE`. **2017, 2019, Managed Instance:** `ALTER ANY EVENT SESSION` and `VIEW SERVER STATE`. See [SP Trace → Permissions](SP-Trace.md#permissions) | `ALTER ANY DATABASE EVENT SESSION` and `VIEW DATABASE STATE` |
 | Agent Jobs | `SELECT` on msdb's job tables (sysadmin has it) | ➖ no SQL Server Agent |
 | Backups | `SELECT` on `msdb.dbo.backupset` and `backupmediafamily` (sysadmin has it) | ➖ Azure takes the backups; none are in msdb |
 | Health checks: disk free, backups past RPO, failed jobs (from 0.76.0), damaged pages (from 0.97.0) | `VIEW SERVER STATE` and `VIEW ANY DEFINITION` (to see every database's files) for the disk; the Backups grants above; `SELECT` on `msdb.dbo.sysjobs` and `sysjobhistory`; `SELECT` on `msdb.dbo.suspect_pages`. A check the login can't read is *Unknown*, and says which permission | ➖ all four Unknown |
@@ -111,16 +110,20 @@ Its **statistics reads** (from 0.86.0) can't avoid the wait: `sys.dm_db_stats_pr
 | Security Audit | `VIEW ANY DEFINITION` to list the sysadmin members and orphaned users; without it those two show *Not checked* | ➖ not available (no sysadmin, sa or TRUSTWORTHY; the button is marked N/A) |
 
 ```sql
--- Minimum: every screen (SP Trace in fallback mode)
+-- Minimum: every screen but SP Trace
 GRANT VIEW SERVER STATE TO [sqlvitals_login];      -- SQL Server / MI
 GRANT VIEW DATABASE STATE TO [sqlvitals_user];     -- Azure SQL Database, in the user DB
 
--- Optional: per-call SP Trace
-GRANT ALTER ANY EVENT SESSION TO [sqlvitals_login];            -- SQL Server / MI, in master
+-- Optional: SP Trace. The page has this script for your login, with only what is missing.
+GRANT CREATE ANY EVENT SESSION TO [sqlvitals_login];           -- SQL Server 2022 and later, in master
+GRANT ALTER ANY EVENT SESSION ENABLE TO [sqlvitals_login];
+GRANT ALTER ANY EVENT SESSION DISABLE TO [sqlvitals_login];
+GRANT DROP ANY EVENT SESSION TO [sqlvitals_login];
+GRANT ALTER ANY EVENT SESSION TO [sqlvitals_login];            -- SQL Server 2017, 2019 and MI instead
 GRANT ALTER ANY DATABASE EVENT SESSION TO [sqlvitals_user];    -- Azure SQL Database
 ```
 
-> ⚠️ `ALTER ANY EVENT SESSION` lets the login create, alter, start, stop and drop **any** event session on the server, not only SqlVitals'. Withhold it if that's too broad. SP Trace then falls back to per-procedure aggregates automatically.
+> ⚠️ These cover **any** event session on the server, not only SqlVitals': the login could start, stop or drop someone else's, and with `ALTER ANY EVENT SESSION` change them. Withhold them if that's too broad. Only SP Trace is unavailable then.
 
 On SQL Server 2022 and later, `VIEW SERVER STATE` includes the finer-grained `VIEW SERVER PERFORMANCE STATE`, which is what the [Deadlocks](Deadlocks.md) page needs to read system_health; granting that one alone is enough for it.
 

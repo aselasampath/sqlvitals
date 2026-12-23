@@ -245,7 +245,7 @@ public static class PermissionCheck
     }
 
     // A quoted identifier: ] doubled, so a name can't end the brackets early.
-    private static string Bracket(string name) => $"[{name.Replace("]", "]]", StringComparison.Ordinal)}]";
+    internal static string Bracket(string name) => $"[{name.Replace("]", "]]", StringComparison.Ordinal)}]";
 
     // A Unicode string literal: ' doubled.
     private static string Literal(string text) => $"N'{text.Replace("'", "''", StringComparison.Ordinal)}'";

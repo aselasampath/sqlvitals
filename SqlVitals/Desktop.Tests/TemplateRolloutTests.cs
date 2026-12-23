@@ -16,6 +16,7 @@ using SqlVitals.Desktop.ViewModels.Pages;
 using SqlVitals.Engine.Deadlocks;
 using SqlVitals.Engine.History;
 using SqlVitals.Engine.Models;
+using SqlVitals.Engine.Permissions;
 using SqlVitals.Engine.Repositories;
 using SqlVitals.Engine.Verdicts;
 
@@ -654,7 +655,7 @@ public sealed class TemplateRolloutTests : IDisposable
     public void SpTrace_SaysWhatTheCaptureIsDoing_AndACallsDetailsGoToTheDrawer() => UiThread.Run(() =>
     {
         var now = DateTime.Now;
-        var running = new TraceSessionStatus(true, TraceMode.ExtendedEvents, "SqlVitals_SpTrace", null, 5, 0, false);
+        var running = new TraceSessionStatus(true, "SqlVitals_SpTrace", 5, 0, false);
         var page = Wave4Pages.SpTrace(new FakeRepository
         {
             StartTraceAsync         = _ => Task.FromResult(running),
@@ -668,11 +669,7 @@ public sealed class TemplateRolloutTests : IDisposable
                 Call(now.AddSeconds(-2), "dbo.usp_PriceBasket", 38, 64, "OrderService"),
                 Call(now.AddSeconds(-1), "dbo.usp_ShipOrder", 96, 77, "OrderService"),
             ]),
-            PollProcedureStatsAsync = () => Task.FromResult<IReadOnlyList<SpAggregateRow>>(
-            [
-                new("SalesDb", "dbo", "usp_GetOrderHistory", 1, 1_840, 1_840, 1_840, 610, 75_440, 75_440, now),
-                new("SalesDb", "dbo", "usp_PriceBasket", 2, 40, 42, 80, 13, 1_640, 3_280, now),
-            ]),
+            CheckTracePermissionsAsync = () => Task.FromResult(TracePermissionReport.Granted),
             GetObjectQueryPlanAsync = _ => Task.FromResult<string?>(PlanXml),
         }, Settings());
         var source = (IDetailsSource)page;
@@ -715,7 +712,6 @@ public sealed class TemplateRolloutTests : IDisposable
         Assert.Contains("Level: 1", view.RowTexts);
         Assert.Equal(17, page.CallsGrid.Columns.Count);   // with Parameters / SQL, Physical and Result (#308)
         Assert.Contains("@CustomerId: 1042", view.RowTexts);
-        Assert.Equal(9, page.AggregateGrid.Columns.Count);
     });
 
     // A page that can't read says so in its verdict: each page's view model tests, since every page
