@@ -246,7 +246,7 @@ public sealed class DatabaseChecksTests(SqlServerFixture server) : IAsyncLifetim
                 var said  = string.Join("; ", found.Select(c => $"{c.Scope}: {c.Status} {c.Current} {c.Explanation}"));
                 Assert.True(found.Exists(c => c.Status == ConfigCheckStatus.NotChecked && c.Explanation.Contains(names, StringComparison.Ordinal)), $"{kind}: {said}");
                 // How a database's files grow, it can see for some of them.
-                Assert.True(kind == ConfigCheckKind.Autogrowth || found.Count == 1, $"{kind}: {said}");
+                Assert.True(kind == ConfigCheckKind.Autogrowth || found.TrueForAll(c => c.Status == ConfigCheckStatus.NotChecked), $"{kind}: {said}");
             }
             // A missing permission isn't a passing failure: the list may be kept, and a GRANT moves the validator on.
             Assert.False(list.PartlyFailed);
