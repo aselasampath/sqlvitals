@@ -453,4 +453,23 @@ public class TraceCallsTests
         // Another procedure's is not.
         Assert.Equal(2, TraceCalls.Resolve([Module("Other", 0.7, 0.3, 1), Rpc("trace.Typed", 4.6, 0.4, 2)]).Count);
     }
+
+    // Seen on SQL Server 2019: each under a millisecond, so the times alone read the first as the second's.
+    [Fact]
+    public void TwoShortCallsInABatch_AreSiblings_WhenTheStatementsSaySo()
+    {
+        var rows = TraceCalls.Resolve(
+        [
+            Statement("Inner", "SELECT 1", 0.1, 0.7, 1), Module("Inner", 0.1, 0.75, 2, "EXEC dbo.Inner 1"),
+            Statement("Inner", "SELECT 1", 0.9, 0.7, 3), Module("Inner", 0.9, 0.72, 4, "EXEC dbo.Inner 2"),
+            Batch("EXEC dbo.Inner 1; EXEC dbo.Inner 2", 0, 1.7, 5),
+        ], Everything);
+
+        Assert.Equal([3, 2, 3, 2, 1], rows.Select(r => r.Nesting.Level!.Value));
+        Assert.Equal(2, rows.Count(r => r.Nesting.CalledBy == CallNesting.Query));
+
+        // One really nested, as short, still is.
+        var nested = TraceCalls.Resolve([Module("B", 0.2, 0.3, 1, "EXEC dbo.B"), Statement("A", "EXEC dbo.B", 0.2, 0.35, 2), Module("A", 0.1, 0.5, 3), Rpc("dbo.A", 0, 0.7, 4)], Everything);
+        Assert.Equal(new CallNesting("dbo.A", 2), nested[0].Nesting);
+    }
 }

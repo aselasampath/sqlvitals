@@ -102,6 +102,11 @@ public static class TraceCalls
             }
             while (unparented.Count > 0 && unparented[^1] is var last && (Inside(last, call) || inSequence && IsOwnOf(last, call)))
             {
+                // With statements captured, a call another procedure made is followed by the EXEC that
+                // made it. One that isn't, and may have ended before this one began, did.
+                if (capture.Statements && !call.IsClient && last is { IsStatement: false, Cost: null }
+                    && call.Event.StartTime + Slack > last.Event.EventTime)
+                    break;
                 if (last.IsStatement && !call.IsClient && !SameProcedure(last.Event.ObjectName, call.Event.ObjectName))
                 {
                     // Another procedure's, by its name. Within a millisecond, one that ran just before
