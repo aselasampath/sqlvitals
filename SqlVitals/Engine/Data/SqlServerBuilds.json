@@ -1,0 +1,66 @@
+{
+  "asOf": "2026-12-08",
+  "note": "The newest builds Microsoft had published on asOf, and each version's support dates. Update it as part of a release: docs/Building-and-Contributing.md.",
+  "versions": [
+    {
+      "major": 17, "name": "SQL Server 2025",
+      "mainstreamEnd": "2031-01-06", "extendedEnd": "2036-01-06",
+      "buildsUrl": "https://learn.microsoft.com/en-us/troubleshoot/sql/releases/sqlserver-2025/build-versions",
+      "supportUrl": "https://learn.microsoft.com/en-us/lifecycle/products/sql-server-2025",
+      "branches": [
+        { "name": "security updates only (GDR)", "from": "17.0.0.0",    "newest": "17.0.1165.4", "label": "RTM GDR",    "released": "2026-12-08", "kb": "KB5136058" },
+        { "name": "cumulative updates",          "from": "17.0.4000.0", "newest": "17.0.5075.4", "label": "CU11 + GDR", "released": "2026-12-08", "kb": "KB5133577" }
+      ]
+    },
+    {
+      "major": 16, "name": "SQL Server 2022",
+      "mainstreamEnd": "2028-01-11", "extendedEnd": "2033-01-11",
+      "buildsUrl": "https://learn.microsoft.com/en-us/troubleshoot/sql/releases/sqlserver-2022/build-versions",
+      "supportUrl": "https://learn.microsoft.com/en-us/lifecycle/products/sql-server-2022",
+      "branches": [
+        { "name": "security updates only (GDR)", "from": "16.0.0.0",    "newest": "16.0.1230.4", "label": "RTM GDR",    "released": "2026-12-08" },
+        { "name": "cumulative updates",          "from": "16.0.4000.0", "newest": "16.0.4335.5", "label": "CU28 + GDR", "released": "2026-12-08", "kb": "KB5133578" }
+      ]
+    },
+    {
+      "major": 15, "name": "SQL Server 2019",
+      "mainstreamEnd": "2025-02-28", "extendedEnd": "2030-01-08",
+      "buildsUrl": "https://learn.microsoft.com/en-us/troubleshoot/sql/releases/sqlserver-2019/build-versions",
+      "supportUrl": "https://learn.microsoft.com/en-us/lifecycle/products/sql-server-2019",
+      "branches": [
+        { "name": "security updates only (GDR)", "from": "15.0.0.0",    "newest": "15.0.2220.5", "label": "RTM GDR",    "released": "2026-12-08" },
+        { "name": "cumulative updates",          "from": "15.0.4000.0", "newest": "15.0.4520.7", "label": "CU32 + GDR", "released": "2026-12-08", "kb": "KB5136060" }
+      ]
+    },
+    {
+      "major": 14, "name": "SQL Server 2017",
+      "mainstreamEnd": "2022-10-11", "extendedEnd": "2027-10-12",
+      "buildsUrl": "https://learn.microsoft.com/en-us/troubleshoot/sql/releases/sqlserver-2017/build-versions",
+      "supportUrl": "https://learn.microsoft.com/en-us/lifecycle/products/sql-server-2017",
+      "branches": [
+        { "name": "security updates only (GDR)", "from": "14.0.0.0",    "newest": "14.0.2160.6", "label": "RTM GDR",    "released": "2026-12-08" },
+        { "name": "cumulative updates",          "from": "14.0.3000.0", "newest": "14.0.3580.5", "label": "CU31 + GDR", "released": "2026-12-08", "kb": "KB5136062" }
+      ]
+    },
+    {
+      "major": 13, "name": "SQL Server 2016",
+      "mainstreamEnd": "2021-07-13", "extendedEnd": "2026-07-14",
+      "buildsUrl": "https://learn.microsoft.com/en-us/troubleshoot/sql/releases/sqlserver-2016/build-versions",
+      "supportUrl": "https://learn.microsoft.com/en-us/lifecycle/products/sql-server-2016",
+      "branches": [
+        { "name": "Service Pack 3 security updates",      "from": "13.0.0.0",    "newest": "13.0.6500.1", "label": "SP3 GDR",                       "released": "2026-07-14", "kb": "KB5102340" },
+        { "name": "Azure Connect feature pack",           "from": "13.0.7000.0", "newest": "13.0.7095.1", "label": "SP3 Azure Connect pack + GDR",  "released": "2026-07-14", "kb": "KB5102339" }
+      ]
+    },
+    {
+      "major": 12, "name": "SQL Server 2014",
+      "mainstreamEnd": "2019-07-09", "extendedEnd": "2024-07-09",
+      "buildsUrl": "https://support.microsoft.com/en-us/topic/kb2936603-sql-server-2014-build-versions-6f75da99-d86f-53fa-23ce-3d2b4825eccb",
+      "supportUrl": "https://learn.microsoft.com/en-us/lifecycle/products/sql-server-2014",
+      "branches": [
+        { "name": "Service Pack 3 security updates only (GDR)", "from": "12.0.0.0",    "newest": "12.0.6179.1", "label": "SP3 GDR",       "released": "2023-10-10", "kb": "KB5029184" },
+        { "name": "Service Pack 3 cumulative updates",          "from": "12.0.6200.0", "newest": "12.0.6449.1", "label": "SP3 CU4 + GDR", "released": "2023-10-10", "kb": "KB5029185" }
+      ]
+    }
+  ]
+}

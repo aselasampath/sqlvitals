@@ -67,6 +67,20 @@ public sealed class DatabaseStorageViewModelTests
     }
 
     [Fact]
+    public async Task ALargeFileGrowingByAPercentage_IsMarked()
+    {
+        var (model, _) = Connected(new FakeRepository
+        {
+            GetDatabaseStorageAsync = () => Task.FromResult(Storage([DbFile("Sales", "ROWS", "Large", 1_024), DbFile("Sales", "ROWS", "Small", 1_023),
+                                                                     DbFile("Sales", "LOG", "Log", 8_192)])),
+        });
+
+        await model.OnNavigatedToAsync();
+
+        Assert.Equal([("10% ⚠", true), ("10%", false), ("512 MB", false)], model.Files.Select(f => (f.AutoGrowth, f.NeedsFixedGrowth)));
+    }
+
+    [Fact]
     public async Task Empty_ShowsNoRows_AndTheSettingsNotRead()
     {
         var (model, _) = Connected(new FakeRepository { GetDatabaseStorageAsync = () => Task.FromResult(Storage(files: [], config: false)) });

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using SqlVitals.Desktop.Controls;
 using SqlVitals.Desktop.Pages;
 using SqlVitals.Desktop.Services;
 using SqlVitals.Desktop.Tests.Fakes;
@@ -80,6 +81,31 @@ public sealed class Wave2PagesTests : IDisposable
             Assert.True(page.BtnScript.IsEnabled);
             TemplateRolloutTests.Click(page.BtnScript);
             Assert.Equal("Configuration Fixes", Assert.Single(dialogs.Scripts).Heading);
+        });
+    });
+
+    // Microsoft's page (#290) shows for the checks that have one, and goes with the next check selected.
+    [Theory, MemberData(nameof(Themes))]
+    public void ConfigChecks_OfTheVersion_LinksToMicrosoftsPage_AndShowsItsLimits(string theme) => UiThread.Run(() =>
+    {
+        const string builds = "https://learn.microsoft.com/troubleshoot/sql/releases/sqlserver-2022/build-versions";
+        var repo = new FakeRepository
+        {
+            GetConfigurationChecksAsync = () => Task.FromResult(new ConfigCheckList(
+            [
+                new(ConfigCheckKind.LastCheckDb, "Sales", ConfigCheckStatus.Warn, "Never", "Within 14 days", "Nothing has read every page.", "DBCC CHECKDB (N'Sales');"),
+                new(ConfigCheckKind.SqlServerBuild, ConfigCheck.ServerScope, ConfigCheckStatus.Warn, "16.0.4175.1", "16.0.4285.1", "An older update.", LinkUrl: builds),
+            ], null)),
+        };
+        using var themed = MergedPagesTests.Themed(theme);
+        var page = Wave2Pages.ConfigChecks(repo, "PROD-SQL01", Settings(), new FakeDialogService());
+        Rendered(theme, page, page.ViewModel.OnNavigatedToAsync, "config-checks-version", () =>
+        {
+            Assert.Null(page.DetailsView!.Link);
+            page.ChecksGrid.SelectedIndex = 1;
+            Assert.Equal(new DrawerLink("Microsoft's page", builds), page.DetailsView!.Link);
+            page.ChecksGrid.SelectedIndex = 0;
+            Assert.Null(page.DetailsView!.Link);
         });
     });
 

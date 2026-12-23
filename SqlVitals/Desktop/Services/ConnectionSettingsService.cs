@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using SqlVitals.Engine.Activity;
 using SqlVitals.Engine.Alerts;
 using SqlVitals.Engine.Backups;
+using SqlVitals.Engine.ConfigChecks;
 using SqlVitals.Engine.Cache;
 using SqlVitals.Engine.ChatNotifications;
 using SqlVitals.Engine.Errors;
@@ -172,6 +173,10 @@ public class ConnectionSettingsService : ISectionFolds
     /// <summary>Saves the RPO the Backups page checks every database against (see <see cref="BackupRpo"/>).</summary>
     public void SetBackupRpo(BackupRpo rpo) =>
         Update(ActivitySources.Page("Backups"), store => store.BackupRpo = rpo);
+
+    /// <summary>Saves when two of the Config Checks warn (see <see cref="ConfigCheckLimits"/>).</summary>
+    public void SetConfigCheckLimits(ConfigCheckLimits limits) =>
+        Update(ActivitySources.Page("Config Checks"), store => store.ConfigCheckLimits = limits);
 
     /// <summary>
     /// Saves when the File I/O page highlights a file (see <see cref="FileLatencyThresholds"/>)
@@ -468,6 +473,7 @@ public class ConnectionSettingsService : ISectionFolds
                 HealthThresholds        = HealthThresholds.Normalize(raw.HealthThresholds),
                 BackupRpo               = new BackupRpo(BackupRpo.NormalizeFull(raw.BackupFullMaxAgeMinutes),
                                                         BackupRpo.NormalizeLog(raw.BackupLogMaxAgeMinutes)),
+                ConfigCheckLimits       = ConfigCheckLimits.Normalize(raw.CheckDbMaxDays, raw.MaxLogFragments),
                 FileLatencyThresholds   = new FileLatencyThresholds(FileLatencyThresholds.NormalizeData(raw.FileLatencyDataMs),
                                                                     FileLatencyThresholds.NormalizeLog(raw.FileLatencyLogMs)),
                 FileIoIntervalSeconds   = ConnectionStore.NormalizeFileIoInterval(raw.FileIoIntervalSeconds),
@@ -685,6 +691,8 @@ public class ConnectionSettingsService : ISectionFolds
             HealthThresholds        = store.HealthThresholds,
             BackupFullMaxAgeMinutes = (int)store.BackupRpo.FullMaxAge.TotalMinutes,
             BackupLogMaxAgeMinutes  = (int)store.BackupRpo.LogMaxAge.TotalMinutes,
+            CheckDbMaxDays          = store.ConfigCheckLimits.CheckDbMaxDays,
+            MaxLogFragments         = store.ConfigCheckLimits.LogFragments,
             FileLatencyDataMs       = store.FileLatencyThresholds.DataMs,
             FileLatencyLogMs        = store.FileLatencyThresholds.LogMs,
             FileIoIntervalSeconds   = store.FileIoIntervalSeconds,
@@ -763,6 +771,8 @@ public class ConnectionSettingsService : ISectionFolds
         public HealthThresholds? HealthThresholds { get; set; }
         public int     BackupFullMaxAgeMinutes   { get; set; } = (int)BackupRpo.DefaultFullMaxAge.TotalMinutes;
         public int     BackupLogMaxAgeMinutes    { get; set; } = (int)BackupRpo.DefaultLogMaxAge.TotalMinutes;
+        public int     CheckDbMaxDays            { get; set; } = ConfigCheckLimits.DefaultCheckDbMaxDays;
+        public int     MaxLogFragments           { get; set; } = ConfigCheckLimits.DefaultLogFragments;
         public double  FileLatencyDataMs         { get; set; } = FileLatencyThresholds.DefaultDataMs;
         public double  FileLatencyLogMs          { get; set; } = FileLatencyThresholds.DefaultLogMs;
         public int     FileIoIntervalSeconds     { get; set; } = ConnectionStore.DefaultFileIoIntervalSeconds;
@@ -854,6 +864,9 @@ public class ConnectionStore
 
     /// <summary>How old a full and a log backup may get before the Backups page warns (#40).</summary>
     public BackupRpo BackupRpo { get; set; } = BackupRpo.Default;
+
+    /// <summary>When Config Checks warns about an old CHECKDB (#289) and a log in many fragments (#295).</summary>
+    public ConfigCheckLimits ConfigCheckLimits { get; set; } = ConfigCheckLimits.Default;
 
     /// <summary>The average read or write latency above which the File I/O page highlights a file (#41).</summary>
     public FileLatencyThresholds FileLatencyThresholds { get; set; } = FileLatencyThresholds.Default;

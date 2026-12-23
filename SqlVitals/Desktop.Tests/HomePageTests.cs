@@ -167,7 +167,7 @@ public sealed class HomePageTests : IDisposable
 
         Assert.Equal(["Down", "Hot", "Quiet"], page.TilesShown.Select(t => t.Tile.Name));
         Assert.Equal([TileStatus.Unreachable, TileStatus.Critical, TileStatus.Off], page.TilesShown.Select(t => t.Tile.Status));
-        Assert.Equal("84", page.TilesShown[1].Tile.ScoreText);   // CPU past critical: −16
+        Assert.Equal("86", page.TilesShown[1].Tile.ScoreText);   // CPU past critical: −14
         Assert.True(page.TilesShown[1].Tile.IsActive);
 
         var texts = UiThread.Find<TextBlock>(page).Where(t => VisibleUpTo(t, page)).Select(t => t.Text).ToList();
@@ -176,7 +176,7 @@ public sealed class HomePageTests : IDisposable
         Assert.Contains("OFF", texts);
         Assert.Contains("ACTIVE", texts);
         Assert.Contains("3 connections · 2 monitored · sorted by most attention needed", texts);
-        Assert.Contains("Lowered by CPU −16.", texts);
+        Assert.Contains("Lowered by CPU −14.", texts);
 
         // Three tiles across, then "+ Add a connection".
         Assert.Equal(4, page.Tiles.Items.Count);
@@ -326,12 +326,12 @@ public sealed class HomePageTests : IDisposable
         UiThread.Wait(page.ViewModel.RefreshAsync());
         UiThread.Layout(page, 1100, 900);
 
-        // CPU at 99 % is critical; TempDB isn't reported, so CPU is 17 of the 100 among the nine
-        // checks that reported (16 × 100 ÷ 94, rounded), and all of it is lost.
+        // CPU at 99 % is critical; TempDB isn't reported, so CPU is 15 of the 100 among the ten
+        // checks that reported (14 × 100 ÷ 94, rounded), and all of it is lost.
         var hot = page.TilesShown.Single(t => t.Tile.Id == _hot.Id);
         Assert.Equal("Critical: CPU at 99 %", hot.Tile.Headline);
-        Assert.Equal("83", hot.Tile.ScoreText);
-        Assert.Equal("Lowered by CPU −17. 1 check has no data.", hot.Tile.Reason);
+        Assert.Equal("85", hot.Tile.ScoreText);
+        Assert.Equal("Lowered by CPU −15. 1 check has no data.", hot.Tile.Reason);
         Assert.Equal(HealthLevel.Unknown, hot.Tile.Bars.Single(b => b.Indicator == HealthIndicator.TempDbSpace).Level);
         Assert.Equal(HealthLevel.Unknown, hot.Bars.Single(b => b.Label == "Temp").Level);
 
@@ -349,7 +349,7 @@ public sealed class HomePageTests : IDisposable
         UiThread.Layout(breakdown, 560, 700);
         Assert.Equal("Critical: CPU at 99 %", breakdown.TxtVerdict.Text);
         Assert.Equal(Visibility.Visible, breakdown.TxtLeftOut.Visibility);
-        Assert.Equal("1 check left out of the score, no data: TempDB space used. The score is out of the 9 checks that reported.",
+        Assert.Equal("1 check left out of the score, no data: TempDB space used. The score is out of the 10 checks that reported.",
                      breakdown.TxtLeftOut.Text);
         var cells = breakdown.GridChecks.Children.OfType<TextBlock>().Where(c => Grid.GetRow(c) == 7).OrderBy(Grid.GetColumn)
                              .Select(c => c.Text).ToList();

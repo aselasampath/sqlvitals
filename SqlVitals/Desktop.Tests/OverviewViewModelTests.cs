@@ -110,7 +110,7 @@ public sealed class OverviewViewModelTests : IDisposable
         Assert.False(model.ShowsActive);
         Assert.Empty(model.Costs);
         Assert.Equal("Nothing: every check is within its thresholds.", model.NoCostsText);
-        Assert.Equal(10, model.Passing.Count);
+        Assert.Equal(11, model.Passing.Count);
         Assert.Empty(model.AlertsShown);
         Assert.Null(model.WorstSeverity);
         Assert.True(model.ShowsNoAlerts);
@@ -133,14 +133,14 @@ public sealed class OverviewViewModelTests : IDisposable
         Sample(_hot);
         var model = Opened(_hot);
 
-        Assert.Equal((TileStatus.Critical, "84"), (model.ServerStatus, model.ScoreText));
+        Assert.Equal((TileStatus.Critical, "86"), (model.ServerStatus, model.ScoreText));
         Assert.True(model.ShowsActive);
         var alert = Assert.Single(model.AlertsShown);
         Assert.Equal(("CPU · Critical", HealthLevel.Critical), (alert.Title, alert.Severity));
         Assert.Equal(HealthLevel.Critical, model.WorstSeverity);
         Assert.Equal("1 active alert", model.AlertsTitle);
         var cost = Assert.Single(model.Costs);
-        Assert.Equal(("CPU", "−16", HealthLevel.Critical), (cost.Name, cost.Points, cost.Level));
+        Assert.Equal(("CPU", "−14", HealthLevel.Critical), (cost.Name, cost.Points, cost.Level));
         var marker = Assert.Single(model.Charts.Markers);
         Assert.Equal(HealthLevel.Critical, marker.Severity);
         Assert.Contains("Dashed lines: alerts starting.", model.ChartsNote);

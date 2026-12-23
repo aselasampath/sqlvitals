@@ -48,9 +48,10 @@ From 0.78.0, **Check permissions** on a connection's card (and the first-run flo
 | **Server state** | `VIEW SERVER STATE`; on Azure SQL Database, `VIEW DATABASE STATE` in the connection's database | Monitoring and the health score, and the pages that read DMVs: Overview, Live charts, Processes, Deadlocks, App Connections, Waits, Resource Queries, Plan Cache Health, SP Trace, Memory, TempDB, File I/O, DB Storage, Perfmon, Config Checks |
 | **Backup history** | `SELECT` on `msdb.dbo.backupset` and `backupmediafamily` | Backups, and the *Backups past RPO* check. *Not needed* on Azure SQL Database |
 | **SQL Server Agent jobs** | `SELECT` on msdb's job tables (`sysjobs`, `sysjobhistory`, `sysjobactivity`, `sysjobschedules`, `sysschedules`, `syscategories`, `syssessions`) | Agent Jobs, the *Failed Agent jobs* check, and the jobs in an Overview's *Since you last looked*. *Not needed* on Azure SQL Database or Express |
-| **Definitions** | `VIEW ANY DEFINITION` | The Security Audit's sysadmin members and orphaned users, and the *Disk free* check's view of every database's files. *Not needed* on Azure SQL Database |
+| **Damaged pages** (from 0.97.0) | `SELECT` on `msdb.dbo.suspect_pages` | The *Damaged pages* check, which alerts on corruption, on Config Checks and in the health score. *Not needed* on Azure SQL Database |
+| **Definitions** | `VIEW ANY DEFINITION` | The Security Audit's sysadmin members and orphaned users, and the *Disk free* check's and Config Checks' view of every database's files. *Not needed* on Azure SQL Database |
 
-The line above the list says how many are missing (*2 of 4 permissions are missing.*). The permissions are the login's effective ones, so a server role, sysadmin or a Windows group counts.
+The line above the list says how many are missing (*2 of 5 permissions are missing.*). The permissions are the login's effective ones, so a server role, sysadmin or a Windows group counts.
 
 For what's missing there is a **GRANT script**, for the login as the server knows it (`SUSER_SNAME()`). **Copy script** copies it; a DBA runs it once; **Check again** reads the permissions again. It only grants reads. For example:
 

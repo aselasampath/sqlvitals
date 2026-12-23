@@ -120,6 +120,8 @@ public static class EvidenceRoutes
         HealthIndicator.DiskFree            => new("Volumes", "FileIo", FocusKind.None, null),
         HealthIndicator.BackupsPastRpo      => new("Backups", "Backups", FocusKind.None, null),
         HealthIndicator.FailedJobs          => new("Agent jobs", "AgentJobs", FocusKind.None, null),
+        // The damaged pages (#289): Config Checks lists them, its first check, each with its file and error.
+        HealthIndicator.DamagedPages        => new("Damaged pages", "ConfigChecks", FocusKind.None, null),
         _ => throw new ArgumentOutOfRangeException(nameof(indicator), indicator, "No page explains this check."),
     };
 

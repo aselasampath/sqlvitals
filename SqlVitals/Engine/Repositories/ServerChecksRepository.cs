@@ -8,7 +8,8 @@ namespace SqlVitals.Engine.Repositories;
 /// <summary>
 /// Reads the slow health checks (#174) on the history's detail schedule: free space per volume from
 /// sys.dm_os_volume_stats, the databases past their backup RPO from msdb's backup history (the
-/// Backups page's query), and the Agent jobs that failed since the last read from msdb's job history.
+/// Backups page's query), the Agent jobs that failed since the last read from msdb's job history, and
+/// the pages msdb has recorded as damaged (#289, Config Checks' query).
 /// Each part is read on its own, so one the login can't read leaves the others.
 /// </summary>
 public class ServerChecksRepository(SqlTarget target, ServerCapabilitiesCache? capabilities = null) : BaseRepository(target, capabilities), IServerChecksRepository
@@ -32,6 +33,7 @@ public class ServerChecksRepository(SqlTarget target, ServerCapabilitiesCache? c
     internal const string AzureVolumes = "Azure SQL Database manages its storage: there are no volumes to read.";
     internal const string AzureBackups = "Azure SQL Database backs up every database itself and records none of them in msdb.";
     internal const string AzureJobs    = "Azure SQL Database has no SQL Server Agent.";
+    internal const string AzurePages   = "Azure SQL Database checks its databases' integrity itself.";
 
     internal const string VolumesPermission =
         "This login can't read free disk space: it needs VIEW SERVER STATE (VIEW SERVER PERFORMANCE STATE on SQL Server " +
@@ -48,7 +50,7 @@ public class ServerChecksRepository(SqlTarget target, ServerCapabilitiesCache? c
     public async Task<ServerCheckFigures> GetServerChecksAsync(ServerChecksRequest request, CancellationToken cancellationToken = default)
     {
         if ((await CapabilitiesAsync(cancellationToken)).IsAzureSqlDatabase)
-            return new ServerCheckFigures(null, AzureVolumes, null, AzureBackups, null, AzureJobs);
+            return new ServerCheckFigures(null, AzureVolumes, null, AzureBackups, null, AzureJobs, SuspectPagesNoData: AzurePages);
 
         using var conn = CreateConnection();
 
@@ -86,8 +88,12 @@ public class ServerChecksRepository(SqlTarget target, ServerCapabilitiesCache? c
             return (IReadOnlyList<string>)rows.Select(r => (string)r.Name).ToList();
         }, JobsPermission, cancellationToken);
 
+        var (pages, pagesNoData) = await PartAsync(async () =>
+            SuspectPage.Damaged(ConfigurationRepository.ToSuspectPages(await Q(conn, ConfigurationRepository.SuspectPagesSql, cancellationToken))),
+            ConfigurationRepository.SuspectPagesPermission, cancellationToken);
+
         return new ServerCheckFigures(volumes, volumesNoData, pastRpo, backupsNoData, failed, jobsNoData,
-                                      failed is null ? null : lastInstance, failed is null ? null : jobsServer);
+                                      failed is null ? null : lastInstance, failed is null ? null : jobsServer, pages, pagesNoData);
     }
 
     /// <summary>

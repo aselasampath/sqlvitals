@@ -1,4 +1,5 @@
 using SqlVitals.Engine.Backups;
+using SqlVitals.Engine.ConfigChecks;
 using SqlVitals.Engine.Deadlocks;
 using SqlVitals.Engine.Repositories;
 
@@ -63,8 +64,8 @@ public class AzureSqlDatabasePathTests(SqlServerFixture server)
 
         var figures = await repo.GetServerChecksAsync(new Monitoring.ServerChecksRequest(BackupRpo.Default, null, TimeSpan.FromMinutes(5)));
 
-        Assert.Equal((null, null, null), (figures.Volumes, figures.PastRpo, figures.FailedJobs));
-        Assert.All([figures.VolumesNoData, figures.BackupsNoData, figures.JobsNoData], why => Assert.Contains("Azure SQL Database", why));
+        Assert.Equal((null, null, null, null), (figures.Volumes, figures.PastRpo, figures.FailedJobs, figures.SuspectPages));
+        Assert.All([figures.VolumesNoData, figures.BackupsNoData, figures.JobsNoData, figures.SuspectPagesNoData], why => Assert.Contains("Azure SQL Database", why));
     }
 
     [SqlServerFact]
@@ -87,6 +88,12 @@ public class AzureSqlDatabasePathTests(SqlServerFixture server)
         // The note says which server-level checks Azure SQL Database leaves out.
         Assert.Contains("Azure SQL Database", checks.Problem, StringComparison.Ordinal);
         Assert.NotEmpty(checks.Checks);
+        // Its constraints are read (#293); what Microsoft manages is never a pass.
+        Assert.False(checks.PartlyFailed);
+        Assert.Equal(ConfigCheckStatus.Pass, Assert.Single(checks.Checks, c => c.Kind == ConfigCheckKind.Constraints).Status);
+        Assert.All(checks.Checks.Where(c => c.Kind is ConfigCheckKind.DamagedPages or ConfigCheckKind.LastCheckDb or ConfigCheckKind.Autogrowth
+                                                   or ConfigCheckKind.LogFragments or ConfigCheckKind.SqlServerBuild or ConfigCheckKind.Support),
+                   c => Assert.Equal(ConfigCheckStatus.NotChecked, c.Status));
     }
 
     [SqlServerFact]

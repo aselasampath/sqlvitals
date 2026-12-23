@@ -40,6 +40,7 @@ public static class SidebarFindings
         HealthIndicator.DiskFree            => "disk low",
         HealthIndicator.BackupsPastRpo      => "RPO missed",
         HealthIndicator.FailedJobs          => "job failed",
+        HealthIndicator.DamagedPages        => "damaged pages",
         _                                   => HealthThresholds.Info(indicator).Name,
     };
 
