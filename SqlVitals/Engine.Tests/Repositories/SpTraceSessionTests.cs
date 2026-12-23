@@ -200,4 +200,41 @@ public class SpTraceSessionTests
         Assert.Contains(Drop, conn.Commands[^1].Sql, StringComparison.Ordinal);
         Assert.False((await repo.GetTraceStatusAsync()).IsRunning);
     }
+
+    private static DataTable Buffer(long processed, params int[] sequences) => RecordingConnection.Row(("TargetData",
+        $"<RingBufferTarget truncated=\"0\" totalEventsProcessed=\"{processed}\" eventCount=\"{sequences.Length}\" droppedCount=\"0\">"
+        + string.Concat(sequences.Select(i => $"<event name=\"rpc_completed\" timestamp=\"2026-12-23T10:00:00.000Z\"><data name=\"object_name\"><value>usp_{i}</value></data><action name=\"attach_activity_id\"><value>5A4D5C9E-1B2C-4D3E-8F90-0A1B2C3D4E5F-{i}</value></action></event>"))
+        + "</RingBufferTarget>"));
+
+    // droppedCount stays 0 when the buffer discards its oldest events: what was missed is what it
+    // took in, less what was read. And one poll is one read of it (#308).
+    [Fact]
+    public async Task EventsTheBufferDiscardedUnread_AreCounted_AndAQuietTraceMissesNone()
+    {
+        var buffer = Buffer(3, 1, 2, 3);
+        var conn = new RecordingConnection { Answer = sql => sql.Contains("target_data", StringComparison.Ordinal) ? buffer : Answer(sql) };
+        var repo = Repository(conn);
+        await repo.StartTraceAsync(SpTraceOptions.Default);
+        async Task<(int Fresh, long Read, long Missed)> Poll()
+        {
+            var fresh = await repo.PollTraceEventsAsync();
+            var status = await repo.GetTraceStatusAsync();
+            return (fresh.Count, status.EventsCaptured, status.EventsMissed);
+        }
+
+        conn.Commands.Clear();
+        Assert.Equal((3, 3, 0), await Poll());
+        Assert.Single(conn.Commands);
+        Assert.Equal((0, 3, 0), await Poll());   // nothing new
+
+        buffer = Buffer(10, 8, 9, 10);           // 4 to 7 came and went
+        Assert.Equal((3, 6, 4), await Poll());
+        buffer = Buffer(11, 9, 10, 11);
+        Assert.Equal((1, 7, 4), await Poll());
+
+        await repo.StopTraceAsync();
+        Assert.Equal(4, (await repo.GetTraceStatusAsync()).EventsMissed);   // said of what was captured
+        await repo.StartTraceAsync(SpTraceOptions.Default);
+        Assert.Equal(0, (await repo.GetTraceStatusAsync()).EventsMissed);
+    }
 }

@@ -42,9 +42,8 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
     private volatile bool _sessionCreated;
     private volatile bool _starting;
     private bool      _isAzureSqlDb;
-    private long      _eventsCaptured;
-    private long      _eventsDropped;
-    private bool      _targetTruncated;
+    private long      _eventsRead;
+    private long      _eventsMissed;
 
     // ── Lifecycle ────────────────────────────────────────────────────────
 
@@ -144,29 +143,7 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
         }
     }
 
-    public async Task<TraceSessionStatus> GetTraceStatusAsync(CancellationToken cancellationToken = default)
-    {
-        if (!_isRunning)
-            return BuildStatus();
-
-        await _gate.WaitAsync(cancellationToken);
-        try
-        {
-            using var conn = CreateConnection();
-            var snapshot = SpTraceXmlParser.Parse(await ReadRingBufferXmlAsync(conn, cancellationToken: cancellationToken));
-            _eventsDropped   = snapshot.DroppedCount;
-            _targetTruncated = snapshot.Truncated;
-            return BuildStatus();
-        }
-        catch (WaitStatsException)
-        {
-            return BuildStatus();
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+    public Task<TraceSessionStatus> GetTraceStatusAsync(CancellationToken cancellationToken = default) => Task.FromResult(BuildStatus());
 
     public async Task<int> DropLeftoverTracesAsync(CancellationToken cancellationToken = default)
     {
@@ -208,23 +185,25 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
             using var conn = CreateConnection();
             var snapshot = SpTraceXmlParser.Parse(await ReadRingBufferXmlAsync(conn, cancellationToken: cancellationToken));
 
-            _eventsDropped   = snapshot.DroppedCount;
-            _targetTruncated = snapshot.Truncated;
-
             // The ring buffer is a rolling snapshot, so every poll re-returns events the
             // previous polls already delivered. Emit only keys not seen before.
             var fresh = new List<SpTraceEvent>();
+            var read  = 0;
             foreach (var ev in snapshot.Events)
             {
                 // When the server would not take the object_type predicate, module_end and
                 // sp_statement_completed also carry functions and triggers. Drop them here.
-                if (!ev.IsStoredProcedure) continue;
                 if (!MarkSeen(ev.DedupKey)) continue;
+                read++;
+                if (!ev.IsStoredProcedure) continue;
                 if (!ev.IsStatement) _ = ev.Text;   // parsed here, off the window's thread (#308)
                 fresh.Add(ev);
             }
 
-            _eventsCaptured += fresh.Count;
+            // An empty document is a buffer that couldn't be read, not one that captured nothing.
+            _eventsRead    += read;
+            if (snapshot.TotalEventsProcessed > 0)
+                _eventsMissed = snapshot.Missed(_eventsRead);
             return fresh;
         }
         finally
@@ -373,9 +352,8 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
     {
         _seenEventKeys.Clear();
         _seenEventOrder.Clear();
-        _eventsCaptured  = 0;
-        _eventsDropped   = 0;
-        _targetTruncated = false;
+        _eventsRead = 0;
+        _eventsMissed = 0;
     }
 
     /// <summary>Records a key, returning true when it had not been seen before.</summary>
@@ -391,7 +369,7 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
     }
 
     private TraceSessionStatus BuildStatus() => new(
-        _isRunning, _sessionName, _eventsCaptured, _eventsDropped, _targetTruncated);
+        _isRunning, _sessionName, _eventsRead, _eventsMissed);
 
     /// <summary>
     /// Reduces a configured session name to identifier characters. The name is

@@ -310,7 +310,7 @@ An application that opens connections and doesn't close them fills its pool with
 ## Find which procedure called a slow one
 
 1. **🛰️ Profiler** → **● Start**, then run the application until the slow procedure shows up.
-2. Find its row (type its name in **Search**). **Called by** names the procedure that called it, and **Level** how deep it ran: *(client)* and 1 mean the application called it directly.
+2. Find its row (type its name in **Filter rows…**). **Called by** names the procedure that called it, and **Level** how deep it ran: *(client)* and 1 mean the application called it directly.
 3. To follow the chain up, search for the caller and look at its **Called by** in turn.
 4. Adding up durations? Tick **Top-level only** first: a nested call's time is already in its caller's. See [Profiler → Called by and Level](Profiler.md#called-by-and-level).
 

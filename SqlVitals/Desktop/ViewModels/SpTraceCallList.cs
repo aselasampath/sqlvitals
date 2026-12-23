@@ -42,6 +42,9 @@ internal sealed class SpTraceCallList(int maxRows)
     /// <summary>What the running capture takes in; set as it starts.</summary>
     public SpTraceOptions Capture { get; set; } = SpTraceOptions.Default;
 
+    /// <summary>A row kept shows something else since this was last set to false.</summary>
+    public bool RowsChanged { get; set; }
+
     /// <summary>The rows kept, oldest first.</summary>
     public IReadOnlyList<SpTraceCall> Rows => _rows;
 
@@ -100,7 +103,7 @@ internal sealed class SpTraceCallList(int maxRows)
                 _requestOf[row] = id;
             }
             else
-                row.Update(call);
+                RowsChanged |= row.Update(call);
             kept.Add(row);
             rows.Add(row);
         }

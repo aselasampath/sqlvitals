@@ -27,7 +27,10 @@ public partial class GridFilterBox : UserControl
         set => SetValue(TargetProperty, value);
     }
 
-    /// <summary>Raised after the filter text has been applied to the grid.</summary>
+    /// <summary>
+    /// Raised after the filter text has been applied to the grid. With no <see cref="Target"/> the
+    /// page filters its rows itself, by <see cref="Text"/>, once the typing pauses (#308).
+    /// </summary>
     public event EventHandler? FilterChanged;
 
     public bool IsActive => _terms.Count > 0 || _alsoRequire is not null;
@@ -154,7 +157,12 @@ public partial class GridFilterBox : UserControl
         _terms = RowFilter.ParseTerms(TxtFilter.Text);
 
         var grid = Target;
-        if (grid is null || !grid.Items.CanFilter) return;
+        if (grid is null)
+        {
+            FilterChanged?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+        if (!grid.Items.CanFilter) return;
 
         if (!IsActive)
         {

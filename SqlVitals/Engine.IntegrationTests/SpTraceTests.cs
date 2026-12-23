@@ -84,6 +84,7 @@ public class SpTraceTests(SqlServerFixture server)
             var status = await repo.GetTraceStatusAsync();
             Assert.True(status.IsRunning);
             Assert.True(status.EventsCaptured > 0);
+            Assert.Equal(0, status.EventsMissed);
         }
         finally
         {
@@ -279,6 +280,27 @@ public class SpTraceTests(SqlServerFixture server)
             Assert.True(rows.Count(r => r.Event.ParametersText == SqlServerFixture.AdHoc) == 1, all);
             Assert.True(rows.Count(r => r.Event.EventName == SpTraceEvent.Rpc) == 1, all);
             Assert.True(rows.Count(r => r.Event.Statement == SqlServerFixture.LastCall) == 1, all);
+        }
+        finally
+        {
+            await repo.StopTraceAsync();
+        }
+    }
+
+    // #308: a buffer that rolled over between two polls says how many events went unread.
+    [SqlServerFact]
+    public async Task EventsThatLeftTheBufferUnread_AreCounted()
+    {
+        var repo = server.NewRepository();
+        Assert.True((await repo.StartTraceAsync(new(MaxEventsLimit: 100, Statements: true))).IsRunning);
+        try
+        {
+            await server.RunProceduresAsync(100);   // 300 calls, each more than one event
+            await Task.Delay(TimeSpan.FromSeconds(5));
+            var read = await repo.PollTraceEventsAsync();
+
+            var status = await repo.GetTraceStatusAsync();
+            Assert.True(read.Count <= 100 && status.EventsMissed >= 500, $"read {read.Count}, missed {status.EventsMissed}");
         }
         finally
         {

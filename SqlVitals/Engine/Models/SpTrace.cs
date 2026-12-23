@@ -193,24 +193,27 @@ public record SpAggregateRow(
         : $"{SchemaName}.{ProcedureName}";
 }
 
-/// <summary>Current state of the trace, surfaced in the page toolbar.</summary>
+/// <summary>The trace, as of its last poll.</summary>
+/// <param name="EventsCaptured">The events read since it started.</param>
+/// <param name="EventsMissed">Those the server captured that were never read (#308): they left its
+/// buffer before a poll came, or the buffer was too long to be read whole.</param>
 public record TraceSessionStatus(
     bool      IsRunning,
     string    SessionName,
     long      EventsCaptured,
-    long      EventsDropped,
-    bool      TargetTruncated)
+    long      EventsMissed)
 {
     public static TraceSessionStatus Stopped(string sessionName) =>
-        new(false, sessionName, 0, 0, false);
+        new(false, sessionName, 0, 0);
 }
 
 // ── Ring-buffer target parse result ───────────────────────────────────
 
 /// <summary>
 /// One read of the XE ring_buffer target: the events it held plus the target's own
-/// health counters. <c>DroppedCount</c> matters — the ring buffer discards silently
-/// under burst, and the UI must say so rather than imply the server was quiet.
+/// health counters. The buffer discards its oldest events silently under a burst, and the UI must
+/// say so rather than imply the server was quiet. <c>DroppedCount</c> stays 0 then (seen on SQL
+/// Server 2017-2025), so what was missed is told from <c>TotalEventsProcessed</c>.
 /// </summary>
 public record SpTraceTargetSnapshot(
     IReadOnlyList<SpTraceEvent> Events,
@@ -219,4 +222,7 @@ public record SpTraceTargetSnapshot(
     bool                        Truncated)
 {
     public static SpTraceTargetSnapshot Empty { get; } = new([], 0, 0, false);
+
+    /// <summary>How many events a trace never read, that has read this many of them.</summary>
+    public long Missed(long read) => Math.Max(0, TotalEventsProcessed - read) + DroppedCount;
 }

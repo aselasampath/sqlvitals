@@ -74,7 +74,7 @@ The most expensive reads, worth knowing on very large servers:
 - **Server check, once per connection:** the edition, version and the login's permissions are read once, and every query is chosen from them, rather than each screen asking the server what it is.
 - **Backoff:** unreachable servers are retried with exponential backoff, up to every 5 minutes.
 - **One connection per query:** connections are opened per call and returned to the ADO.NET pool; no long-lived sessions are held.
-- **Profiler limits:** only what is ticked (at first, stored-procedure calls in the connected database) and calls ≥ *Min duration*, filtered **on the server side**; [T-SQL, statements and every database](Profiler.md#what-to-capture) can each mean far more events; ring buffer capped at 4 MB / 1,000 events; dropped-event warnings are surfaced.
+- **Profiler limits:** only what is ticked (at first, stored-procedure calls in the connected database) and calls ≥ *Min duration*, filtered **on the server side**; [T-SQL, statements and every database](Profiler.md#what-to-capture) can each mean far more events; ring buffer capped at 4 MB / 1,000 events; read once per poll; the verdict says how many events were missed.
 - **MFA and password prompts** are never triggered by monitoring: a connection without a saved password, or an Entra MFA connection not signed in to this session, can't be started until the user connects to it.
 
 ## Locks: what can still wait
