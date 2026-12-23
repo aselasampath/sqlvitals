@@ -1,4 +1,6 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using SqlVitals.Engine.Filtering;
 using SqlVitals.Engine.Models;
 using SqlVitals.Engine.Tracing;
 
@@ -23,6 +25,35 @@ public sealed class SpTraceCall(TraceCall call) : ObservableObject
     /// <summary>1 for the client's call, 2 for a procedure it called, and so on; null when not known.</summary>
     public int? Level => Nesting.Level;
 
+    // What the grid's cells show, joined; built when a filter first asks, and again after a change.
+    private string? _rowText;
+
+    /// <summary>Every column's text, as the grid shows it.</summary>
+    internal string RowText => _rowText ??= BuildRowText();
+
+    /// <summary>Each of the words typed is in one of its columns, or in its whole statement.</summary>
+    internal bool Matches(IReadOnlyList<string> terms)
+    {
+        foreach (var term in terms)
+            if (!RowText.Contains(term, StringComparison.OrdinalIgnoreCase)
+                && Event.Statement?.Contains(term, StringComparison.OrdinalIgnoreCase) != true)
+                return false;
+        return true;
+    }
+
+    private string BuildRowText()
+    {
+        var culture = CultureInfo.CurrentCulture;
+        string Cell(object? value, string? format = null) => RowFilter.CellText(value, format, culture);
+        return RowFilter.RowText(
+        [
+            Cell(Event.EventTime, "HH:mm:ss.fff"), Cell(Event.ProcedureText), Cell(Event.ParametersText),
+            Cell(Event.DurationMs, "N0"), Cell(Event.CpuTimeMs, "N0"), Cell(Event.LogicalReads, "N0"), Cell(Event.PhysicalReads, "N0"),
+            Cell(Event.Writes, "N0"), Cell(Event.RowsReturned, "N0"), Cell(Event.Result), Cell(CalledBy), Cell(Level),
+            Cell(Event.DatabaseName), Cell(Event.SessionId), Cell(Event.LoginName), Cell(Event.ClientAppName), Cell(Event.ClientHostName), Cell(Event.EventName),
+        ]);
+    }
+
     /// <summary>The events it was made of.</summary>
     internal IReadOnlyList<SpTraceEvent> Sources => _call.Sources;
 
@@ -36,6 +67,7 @@ public sealed class SpTraceCall(TraceCall call) : ObservableObject
                    && call.Event.Result == _call.Event.Result && call.Event.ObjectName == _call.Event.ObjectName
                    && call.Event.ParametersText == _call.Event.ParametersText;
         _call = call;
+        _rowText = null;
         if (!same)
             OnPropertyChanged(string.Empty);
     }

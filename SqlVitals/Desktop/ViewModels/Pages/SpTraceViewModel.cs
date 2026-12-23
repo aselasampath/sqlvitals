@@ -2,6 +2,7 @@ using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SqlVitals.Desktop.Services;
+using SqlVitals.Engine.Filtering;
 using SqlVitals.Engine.Models;
 using SqlVitals.Engine.Monitoring;
 using SqlVitals.Engine.Permissions;
@@ -23,7 +24,7 @@ namespace SqlVitals.Desktop.ViewModels.Pages;
 public sealed partial class SpTraceViewModel : PageViewModel
 {
     /// <summary>How many calls are kept; the oldest go first.</summary>
-    internal const int MaxRowsRetained = 5000;
+    internal const int MaxRowsRetained = 10_000;
 
     private readonly ISpTraceRepository _trace;
     private readonly IResourceQueryRepository _plans;
@@ -31,6 +32,10 @@ public sealed partial class SpTraceViewModel : PageViewModel
 
     // Every call kept, oldest first; the grid shows those the filters let through, newest first.
     private readonly SpTraceCallList _calls = new(MaxRowsRetained);
+
+    // Paused (#308): what was read since, kept from the grid, and as the calls it will add there.
+    private readonly List<SpTraceEvent> _waiting = [];
+    private readonly SpTraceCallList _waitingCalls = new(MaxRowsRetained);
 
     // What the login may do; null until it has been read, and Start finds out itself.
     private TracePermissionReport? _permissions;
@@ -71,7 +76,7 @@ public sealed partial class SpTraceViewModel : PageViewModel
 
     /// <summary>A trace runs, or is starting: the button reads Stop, and what to capture is locked.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanChangeCapture))]
+    [NotifyPropertyChangedFor(nameof(CanChangeCapture), nameof(CanPause))]
     [NotifyPropertyChangedFor(nameof(TraceButtonText))]
     [NotifyCanExecuteChangedFor(nameof(ToggleTraceCommand))]
     private bool _isTracing;
@@ -144,9 +149,9 @@ public sealed partial class SpTraceViewModel : PageViewModel
 
     private async Task StartAsync()
     {
+        IsPaused  = false;   // what waited is shown, under what it was captured with
         IsTracing = true;
-        _calls.Capture = Ticked;
-        _started = _calls.Capture;
+        _started  = _calls.Capture = _waitingCalls.Capture = Ticked;
         try
         {
             _status = await _trace.StartTraceAsync(_started);
@@ -281,13 +286,59 @@ public sealed partial class SpTraceViewModel : PageViewModel
     private async Task PollOnceAsync(CancellationToken cancel)
     {
         var fresh = await _trace.PollTraceEventsAsync(cancel);
-        if (fresh.Count > 0)
+        if (fresh.Count > 0 && IsPaused)
+            Wait(fresh);
+        else if (fresh.Count > 0)
         {
             _calls.Add(fresh);
             RefreshFilterChoices();   // and filters them again
         }
         _status = await _trace.GetTraceStatusAsync(cancel);
         UpdateVerdict();
+    }
+
+    // ── Pause: the grid stays still, the capture and the reading go on (#308) ──
+
+    /// <summary>The grid is held still; what is read waits.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PauseText), nameof(CanPause))]
+    private bool _isPaused;
+
+    /// <summary>Something runs to hold back, or waits to be shown.</summary>
+    public bool CanPause => IsTracing || IsPaused;
+
+    /// <summary>"Pause", or "Resume (120 waiting)": the calls the filters would let through.</summary>
+    public string PauseText => !IsPaused ? "Pause" : $"Resume ({_waitingCalls.Rows.Count(Filter()):N0} waiting)";
+
+    // More than the rows kept could be made of, the oldest go: they wouldn't show.
+    private const int MaxEventsWaiting = MaxRowsRetained * 5;
+
+    private void Wait(IReadOnlyList<SpTraceEvent> fresh)
+    {
+        _waiting.AddRange(fresh);
+        if (_waiting.Count > MaxEventsWaiting)
+            _waiting.RemoveRange(0, _waiting.Count - MaxEventsWaiting);
+        _waitingCalls.Add(fresh);
+        OnPropertyChanged(nameof(PauseText));
+    }
+
+    partial void OnIsPausedChanged(bool value)
+    {
+        if (value)
+            return;
+        var waited = _waiting.ToList();
+        ForgetWaiting();
+        if (waited.Count == 0)
+            return;
+        _calls.Add(waited);
+        RefreshFilterChoices();
+        UpdateVerdict();
+    }
+
+    private void ForgetWaiting()
+    {
+        _waiting.Clear();
+        _waitingCalls.Clear();
     }
 
     private async Task LoadPermissionsAsync(CancellationToken cancel) => ShowPermissions(await _trace.CheckTracePermissionsAsync(cancel));
@@ -310,12 +361,15 @@ public sealed partial class SpTraceViewModel : PageViewModel
     [ObservableProperty]
     private SpTraceCall? _selectedCall;
 
-    /// <summary>The newest call stays in view as calls arrive.</summary>
+    /// <summary>The newest call stays in view as calls arrive, but not while one is selected.</summary>
     [ObservableProperty]
     private bool _autoScroll = true;
 
     /// <summary>A call to scroll into view: the newest, while <see cref="AutoScroll"/> is on.</summary>
     public event Action<SpTraceCall>? ScrollTo;
+
+    /// <summary>The grid's rows are about to be filled again, and have been: the page keeps what it shows in place.</summary>
+    public event Action? Refilling, Refilled;
 
     /// <summary>A call to show: the verdict's Show the slowest selected it. The page opens it in the drawer.</summary>
     public event Action<SpTraceCall>? ShowRow;
@@ -341,6 +395,8 @@ public sealed partial class SpTraceViewModel : PageViewModel
     private void Clear()
     {
         _calls.Clear();
+        ForgetWaiting();
+        OnPropertyChanged(nameof(PauseText));
         RefreshFilterChoices();   // and filters them again
         Cleared?.Invoke();
         UpdateVerdict();
@@ -348,9 +404,9 @@ public sealed partial class SpTraceViewModel : PageViewModel
 
     // ── The filters: on the calls kept, in the app ────────────────────────
 
-    /// <summary>Procedure name or statement text contains it.</summary>
+    /// <summary>Words that a call's columns, or its statement, must each contain: the Filter rows… box (#308).</summary>
     [ObservableProperty]
-    private string _search = "";
+    private string _filterText = "";
 
     // Each box ticks any of the values seen (#237): a call matches one of them, and every box.
     public MultiFilterChoices Database { get; } = new();
@@ -410,11 +466,12 @@ public sealed partial class SpTraceViewModel : PageViewModel
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.PropertyName is nameof(Search) or nameof(SpidText) or nameof(MinDurationFilterText) or nameof(MinCpuText)
+        if (e.PropertyName is nameof(FilterText) or nameof(SpidText) or nameof(MinDurationFilterText) or nameof(MinCpuText)
                            or nameof(MinReadsText) or nameof(HideResets) or nameof(HideSqlVitals)
                            or nameof(TopLevelOnly))
         {
             ApplyFilter();
+            OnPropertyChanged(nameof(PauseText));
             if (e.PropertyName == nameof(HideSqlVitals))
                 UpdateVerdict();
         }
@@ -424,15 +481,17 @@ public sealed partial class SpTraceViewModel : PageViewModel
 
     private void OnFilterBoxChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MultiFilterChoices.Values))
-            ApplyFilter();
+        if (e.PropertyName != nameof(MultiFilterChoices.Values) || _filtersHeld)
+            return;
+        ApplyFilter();
+        OnPropertyChanged(nameof(PauseText));
     }
 
     /// <summary>Every filter back to how the page opens: nothing hidden but sp_reset_connection and SqlVitals's own calls.</summary>
     [RelayCommand]
     private void ClearFilters() => HoldingFilters(() =>
     {
-        Search                = "";
+        FilterText            = "";
         SpidText              = "";
         MinDurationFilterText = "";
         MinCpuText            = "";
@@ -471,44 +530,49 @@ public sealed partial class SpTraceViewModel : PageViewModel
 
     private static bool Same(string? a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
+    // Whether the filters, as they are now, let a call through.
+    private Func<SpTraceCall, bool> Filter()
+    {
+        var terms    = RowFilter.ParseTerms(FilterText);
+        var spid     = ReadLong(SpidText);
+        var minDur   = ReadLong(MinDurationFilterText);
+        var minCpu   = ReadLong(MinCpuText);
+        var minReads = ReadLong(MinReadsText);
+        var boxes    = FilterFields.Where(f => !f.Box.IsAll).ToArray();
+        var (hideResets, hideSqlVitals, topLevelOnly) = (HideResets, HideSqlVitals, TopLevelOnly);
+
+        return call =>
+        {
+            var ev = call.Event;
+            return (spid is null || ev.SessionId == spid)
+                && (minDur is null || ev.DurationMs >= minDur)
+                && (minCpu is null || ev.CpuTimeMs >= minCpu)
+                && (minReads is null || ev.LogicalReads >= minReads)
+                && !(topLevelOnly && call.Nesting.IsNested)
+                && !(hideSqlVitals && IsSqlVitals(ev.ClientAppName))
+                && !(hideResets && ev.ObjectName?.EndsWith("sp_reset_connection", StringComparison.OrdinalIgnoreCase) == true)
+                && Array.TrueForAll(boxes, f => f.Box.Matches(f.Value(ev)))
+                && call.Matches(terms);
+        };
+    }
+
     private void ApplyFilter()
     {
         if (_filtersHeld)
             return;
 
-        var search   = Search.Trim();
-        var spid     = ReadLong(SpidText);
-        var minDur   = ReadLong(MinDurationFilterText);
-        var minCpu   = ReadLong(MinCpuText);
-        var minReads = ReadLong(MinReadsText);
-
-        IEnumerable<SpTraceCall> query = AllCalls;
-        if (search.Length > 0)
-            query = query.Where(c => c.Event.ObjectName?.Contains(search, StringComparison.OrdinalIgnoreCase) == true ||
-                                     c.Event.Statement?.Contains(search, StringComparison.OrdinalIgnoreCase) == true);
-        foreach (var (box, value) in FilterFields.Where(f => !f.Box.IsAll))
-            query = query.Where(c => box.Matches(value(c.Event)));
-        if (spid is not null)                query = query.Where(c => c.Event.SessionId    == spid);
-        if (minDur is not null)              query = query.Where(c => c.Event.DurationMs   >= minDur);
-        if (minCpu is not null)              query = query.Where(c => c.Event.CpuTimeMs    >= minCpu);
-        if (minReads is not null)            query = query.Where(c => c.Event.LogicalReads >= minReads);
-        if (HideResets)
-            query = query.Where(c => c.Event.ObjectName?.EndsWith("sp_reset_connection", StringComparison.OrdinalIgnoreCase) != true);
-        if (HideSqlVitals)
-            query = query.Where(c => !IsSqlVitals(c.Event.ClientAppName));
-        if (TopLevelOnly)
-            query = query.Where(c => !c.Nesting.IsNested);
-
         // Newest first: the interesting row on a live trace is the one that just arrived.
-        var filtered = query.OrderByDescending(c => c.Event.EventTime).ToList();
+        var filtered = AllCalls.Where(Filter()).OrderByDescending(c => c.Event.EventTime).ToList();
         var selected = SelectedCall;
-        Calls.Replace(filtered);
+        Refilling?.Invoke();
+        Calls.Update(filtered);
         SelectedCall = selected is not null && filtered.Contains(selected) ? selected : null;
+        Refilled?.Invoke();
 
         NoCalls     = filtered.Count > 0 ? null : AllCalls.Count == 0 ? "No calls captured yet." : "No captured calls match the current filters.";
         FilterCount = filtered.Count == AllCalls.Count ? $"{AllCalls.Count:N0} calls" : $"Showing {filtered.Count:N0} of {AllCalls.Count:N0}";
 
-        if (AutoScroll && filtered.Count > 0)
+        if (AutoScroll && SelectedCall is null && filtered.Count > 0)
             ScrollTo?.Invoke(filtered[0]);
     }
 

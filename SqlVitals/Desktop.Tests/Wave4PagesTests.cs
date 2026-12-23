@@ -193,7 +193,7 @@ public sealed class Wave4PagesTests : IDisposable
     [Fact]
     public void SpTrace_TheDrawer_SaysTheCaller_OnceItsEventIsRead() => UiThread.Run(() =>
     {
-        var running = new TraceSessionStatus(true, "SqlVitals_SpTrace", 3, 0, false);
+        var running = new TraceSessionStatus(true, "SqlVitals_SpTrace", 3, 0);
         var polls = new Queue<IReadOnlyList<SpTraceEvent>>(
         [
             [Nested("module_end", "usp_PriceBasket", 3, 15, 1)],
@@ -237,7 +237,7 @@ public sealed class Wave4PagesTests : IDisposable
     [Fact]
     public void SpTrace_TheDrawersStatement_IsTheClients_OnceItsEventIsRead() => UiThread.Run(() =>
     {
-        var running = new TraceSessionStatus(true, "SqlVitals_SpTrace", 3, 0, false);
+        var running = new TraceSessionStatus(true, "SqlVitals_SpTrace", 3, 0);
         const string sent = "exec sp_executesql N'EXEC dbo.usp_PlaceOrder @p0',N'@p0 int',@p0=77";
         var polls = new Queue<IReadOnlyList<SpTraceEvent>>(
         [
@@ -270,7 +270,7 @@ public sealed class Wave4PagesTests : IDisposable
     public void SpTrace_Renders_TheButtonInItsColours_AndTheDrawerFollowsTheCall(string theme) => UiThread.Run(() =>
     {
         using var themed = MergedPagesTests.Themed(theme);
-        var running = new TraceSessionStatus(true, "SqlVitals_SpTrace", 4, 0, false);
+        var running = new TraceSessionStatus(true, "SqlVitals_SpTrace", 4, 0);
         var stops   = 0;
         var page = Wave4Pages.SpTrace(new FakeRepository
         {
@@ -370,5 +370,81 @@ public sealed class Wave4PagesTests : IDisposable
         UiThread.Layout(one, 1400, 860);
         Assert.Equal((false, true), (two.RadThisDatabase.IsChecked, two.ViewModel.CaptureAllDatabases));
         Assert.True(one.ViewModel.CaptureThisDatabase);
+    });
+
+    // ── Reading the list while calls arrive (#308) ───────────────────────
+
+    [Fact]
+    public void SpTrace_TheRowsInView_StayWhereTheyAre_AsCallsArrive() => UiThread.Run(() =>
+    {
+        var running = new TraceSessionStatus(true, "SqlVitals_SpTrace", 4, 0);
+        var next = 0;
+        IReadOnlyList<SpTraceEvent> More(int count) => [.. Enumerable.Range(0, count).Select(_ => Call(0, $"dbo.usp_{next}", next, 61, "OrderService") with { EventTime = DateTime.Now.AddSeconds(next++) })];
+        var page = Wave4Pages.SpTrace(new FakeRepository
+        {
+            StartTraceAsync      = _ => Task.FromResult(running),
+            StopTraceAsync       = () => Task.FromResult(TraceSessionStatus.Stopped("SqlVitals_SpTrace")),
+            GetTraceStatusAsync  = () => Task.FromResult(running),
+            PollTraceEventsAsync = () => Task.FromResult(More(next == 0 ? 300 : 20)),
+            CheckTracePermissionsAsync = () => Task.FromResult(TracePermissionReport.Granted),
+        }, Settings());
+
+        TemplateRolloutTests.Hosted(page, async () =>
+        {
+            await page.ViewModel.OnNavigatedToAsync();
+            TemplateRolloutTests.Click(page.BtnTrace);
+            page.ViewModel.PrepareForShutdown();   // no timed poll during the test
+            await page.ViewModel.RefreshAsync();
+        }, null, () =>
+        {
+            var grid = page.CallsGrid;
+            var scroller = Scroller(grid);
+            void Poll() { UiThread.Wait(page.ViewModel.RefreshAsync()); page.UpdateLayout(); }
+            string? Top() => ((SpTraceCall)grid.Items[(int)scroller.VerticalOffset]).Event.ObjectName;
+
+            // Nothing selected: the newest stays in view.
+            Assert.Equal("dbo.usp_299", Top());
+            Poll();
+            Assert.Equal("dbo.usp_319", Top());
+
+            // A call selected: it and its neighbours stay.
+            scroller.ScrollToVerticalOffset(100);
+            page.UpdateLayout();
+            grid.SelectedItem = grid.Items[102];
+            var top = Top();
+            Poll();
+            Assert.Equal((top, 120d), (Top(), scroller.VerticalOffset));
+
+            // Not selected, sorted by duration: the list isn't scrolled to the newest.
+            grid.SelectedItem = null;
+            grid.Items.SortDescriptions.Add(new("Event.DurationMs", System.ComponentModel.ListSortDirection.Ascending));
+            page.UpdateLayout();
+            top = Top();
+            Poll();
+            Assert.Equal(top, Top());
+        });
+        page.ViewModel.OnNavigatedFrom();
+
+        static ScrollViewer Scroller(DependencyObject parent) =>
+            Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(parent)).Select(i => VisualTreeHelper.GetChild(parent, i))
+                .Select(c => c as ScrollViewer ?? Scroller(c)).FirstOrDefault(s => s is not null)!;
+    });
+
+    // The Filter rows… box looks in the text the grid shows, column for column.
+    [Fact]
+    public void SpTrace_ARowsText_IsTheGridsColumns() => UiThread.Run(() =>
+    {
+        var page = Wave4Pages.SpTrace(new FakeRepository(), Settings());
+        var call = new SpTraceCall(new(Call(9, "dbo.usp_GetOrderHistory", 1_840, 61, "OrderService"), new("dbo.usp_Outer", 2), [], []));
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+
+        var cells = page.CallsGrid.Columns.Select(c => SqlVitals.Engine.Filtering.RowFilter.CellText(
+            c.OnCopyingCellClipboardContent(call), ((System.Windows.Data.Binding)((DataGridBoundColumn)c).Binding).StringFormat, culture));
+
+        Assert.Equal(SqlVitals.Engine.Filtering.RowFilter.RowText(cells), call.RowText);
+        page.FilterRows.Text = "history";
+        Assert.Equal("history", page.ViewModel.FilterText);
+        page.ViewModel.ClearFiltersCommand.Execute(null);
+        Assert.Equal("", page.FilterRows.Text);
     });
 }

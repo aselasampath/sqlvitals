@@ -655,7 +655,7 @@ public sealed class TemplateRolloutTests : IDisposable
     public void SpTrace_SaysWhatTheCaptureIsDoing_AndACallsDetailsGoToTheDrawer() => UiThread.Run(() =>
     {
         var now = DateTime.Now;
-        var running = new TraceSessionStatus(true, "SqlVitals_SpTrace", 5, 0, false);
+        var running = new TraceSessionStatus(true, "SqlVitals_SpTrace", 5, 0);
         var page = Wave4Pages.SpTrace(new FakeRepository
         {
             StartTraceAsync         = _ => Task.FromResult(running),

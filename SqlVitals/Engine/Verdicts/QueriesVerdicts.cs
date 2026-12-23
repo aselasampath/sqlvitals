@@ -256,6 +256,10 @@ public static class SpTraceVerdict
         if (failed > 0)
             slowestText = string.Format(culture, "{0:N0} failed. ", failed) + slowestText;
 
+        // Missed events are missing calls: said of a stopped capture's list too.
+        var missed = status.EventsMissed == 0 ? ""
+            : string.Format(culture, " {0:N0} event{1} missed, so calls are missing.", status.EventsMissed, status.EventsMissed == 1 ? " was" : "s were");
+
         // What it captured before stays: a permission can be taken away while the page is open.
         if (!status.IsRunning && missing is { CanCapture: false })
             return new PageVerdict(VerdictLevel.Warning, "This login can't capture calls",
@@ -272,17 +276,14 @@ public static class SpTraceVerdict
                     start)
                 : new PageVerdict(VerdictLevel.Info,
                     string.Format(culture, "Stopped, with {0:N0} call{1} captured", calls.Count, calls.Count == 1 ? "" : "s"),
-                    slowestText + (what is null ? " Tick what to capture to start again; " : " Start captures more; ") + "Clear empties the list.",
+                    slowestText + missed + (what is null ? " Tick what to capture to start again; " : " Start captures more; ") + "Clear empties the list.",
                     [.. start, new(ShowSlowest, "Show the slowest")]);
 
         List<VerdictAction> stop = [new(Stop, "Stop")];
-        if (status.EventsDropped > 0 || status.TargetTruncated)
+        if (missed.Length > 0)
             return new PageVerdict(VerdictLevel.Warning,
-                status.EventsDropped > 0
-                    ? string.Format(culture, "Capturing, but {0:N0} event{1} were dropped", status.EventsDropped, status.EventsDropped == 1 ? "" : "s")
-                    : "Capturing, but some calls were not read",
-                (status.EventsDropped > 0 ? "The ring buffer overflowed under the load. " : "The event target was truncated. ")
-                + "Raise Min duration to capture fewer, slower calls. " + slowestText,
+                string.Format(culture, "Capturing, but {0:N0} event{1} missed", status.EventsMissed, status.EventsMissed == 1 ? " was" : "s were"),
+                "The server captures them faster than they are read. Raise Min duration, tick less to capture, or Poll more often. " + slowestText,
                 slowest is null ? stop : [.. stop, new(ShowSlowest, "Show the slowest")]);
 
         if (calls.Count == 0)

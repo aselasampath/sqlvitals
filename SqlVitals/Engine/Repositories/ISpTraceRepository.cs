@@ -34,7 +34,7 @@ public interface ISpTraceRepository
     /// </summary>
     Task<int> DropLeftoverTracesAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Current trace state, including ring-buffer dropped-event counters.</summary>
+    /// <summary>The trace as its last poll found it. Asks the server nothing: the poll read the same buffer.</summary>
     Task<TraceSessionStatus> GetTraceStatusAsync(CancellationToken cancellationToken = default);
 
     /// <summary>

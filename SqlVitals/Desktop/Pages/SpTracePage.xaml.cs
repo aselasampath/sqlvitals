@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using SqlVitals.Desktop.Controls;
@@ -110,7 +111,14 @@ public partial class SpTracePage : Page, IPageContext, IDetailsSource
         DrawerParts.FollowSelection(CallsGrid, ShowCall);
         ViewModel.Attach(Shell);
         Shell.Folds = folds;
-        ViewModel.ScrollTo += CallsGrid.ScrollIntoView;
+        ViewModel.ScrollTo  += call =>
+        {
+            if (SortedByTime)
+                CallsGrid.ScrollIntoView(call);
+        };
+        ViewModel.Refilling += HoldRows;
+        ViewModel.Refilled  += PutRowsBack;
+        FilterRows.FilterChanged += (_, _) => ViewModel.FilterText = FilterRows.Text;
         ViewModel.ShowRow  += call =>
         {
             CallsGrid.ScrollIntoView(call);
@@ -121,8 +129,53 @@ public partial class SpTracePage : Page, IPageContext, IDetailsSource
         {
             if (e.PropertyName is nameof(SpTraceViewModel.IsTracing))
                 Paint();
+            else if (e.PropertyName is nameof(SpTraceViewModel.FilterText) && FilterRows.Text != ViewModel.FilterText)
+                FilterRows.Text = ViewModel.FilterText;   // cleared with the others
         };
         Paint();
+    }
+
+    // ── Reading the list while calls arrive (#308) ───────────────────────────
+    // They come in at the top. With a call selected, or the list scrolled down with Auto-scroll off or
+    // another sort, the rows in view stay where they are.
+
+    private bool SortedByTime =>
+        CallsGrid.Items.SortDescriptions is not [var first, ..] || first.PropertyName == "Event.EventTime";
+
+    private ScrollViewer? _scroller;
+    private (SpTraceCall Row, int At, double Offset)? _held;
+
+    private static ScrollViewer? Scroller(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            if (VisualTreeHelper.GetChild(parent, i) is var child && (child as ScrollViewer ?? Scroller(child)) is { } found)
+                return found;
+        return null;
+    }
+
+    private void HoldRows()
+    {
+        _held = null;
+        _scroller ??= Scroller(CallsGrid);
+        if (_scroller is null || CallsGrid.Items.Count == 0)
+            return;
+        var offset = _scroller.VerticalOffset;   // in rows
+        if (CallsGrid.SelectedItem is not SpTraceCall && (offset < 1 || ViewModel.AutoScroll && SortedByTime))
+            return;
+        // The selected row if it is in view; else the top one.
+        var top = Math.Clamp((int)offset, 0, CallsGrid.Items.Count - 1);
+        var at = CallsGrid.SelectedItem is null ? -1 : CallsGrid.Items.IndexOf(CallsGrid.SelectedItem);
+        if (at < top || at > top + _scroller.ViewportHeight)
+            at = top;
+        if (CallsGrid.Items[at] is SpTraceCall row)
+            _held = (row, at, offset);
+    }
+
+    private void PutRowsBack()
+    {
+        if (_held is not { } held || CallsGrid.Items.IndexOf(held.Row) is not (>= 0 and var now) || now == held.At)
+            return;
+        _scroller!.ScrollToVerticalOffset(Math.Max(0, held.Offset + now - held.At));
     }
 
     // Start is green, Stop amber.

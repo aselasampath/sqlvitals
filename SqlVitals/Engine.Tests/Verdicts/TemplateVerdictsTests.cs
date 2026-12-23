@@ -436,7 +436,7 @@ public class TemplateVerdictsTests
     private static SpTraceEvent Call(string? proc, long ms, int spid = 61) =>
         new(DateTime.Now, "rpc_completed", proc, "P", "SalesDb", ms, 1, 10, 0, 0, 1, spid, "app", "OrderService", "WEB01", "EXEC x", null);
 
-    private static readonly TraceSessionStatus Running = new(true, "SqlVitals_SpTrace", 2, 0, false);
+    private static readonly TraceSessionStatus Running = new(true, "SqlVitals_SpTrace", 2, 0);
 
     [Fact]
     public void SpTrace_Stopped_EmptyOrWithCalls()
@@ -462,8 +462,10 @@ public class TemplateVerdictsTests
         Assert.Equal("Capturing: 2 calls so far", busy.Headline);
         Assert.Equal("The slowest: a call without a procedure name, 30 ms (session 61). Stored procedures.", busy.Why);
 
-        var dropped = Invariant(() => SpTraceVerdict.From(Running with { EventsDropped = 340 }, [Call("dbo.usp_A", 12)]));
-        Assert.Equal((VerdictLevel.Warning, "Capturing, but 340 events were dropped"), (dropped.Level, dropped.Headline));
+        var missed = Invariant(() => SpTraceVerdict.From(Running with { EventsMissed = 340 }, [Call("dbo.usp_A", 12)]));
+        Assert.Equal((VerdictLevel.Warning, "Capturing, but 340 events were missed"), (missed.Level, missed.Headline));
+        var after = Invariant(() => SpTraceVerdict.From(new(false, "x", 2, 1), [Call("dbo.usp_A", 12)]));
+        Assert.Contains("1 event was missed, so calls are missing.", after.Why, StringComparison.Ordinal);
 
         // A permission missing: said while stopped, never over a running capture or its calls.
         var report = new TracePermissionReport([new("CREATE ANY EVENT SESSION", "create an event session"), new("DROP ANY EVENT SESSION", "drop it")], "GRANT", "Warning");

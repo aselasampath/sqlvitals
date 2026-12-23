@@ -25,7 +25,7 @@ public sealed class SpTraceViewModelTests
 
     private static readonly DateTime Now = DateTime.Now;
 
-    private static readonly TraceSessionStatus Running = new(true, "SqlVitals_SpTrace", 5, 0, false);
+    private static readonly TraceSessionStatus Running = new(true, "SqlVitals_SpTrace", 5, 0);
 
     private static SpTraceEvent Call(int secondsAgo, string proc, long ms, int spid, string app, string database = "SalesDb") =>
         new(Now.AddSeconds(-secondsAgo), "rpc_completed", proc, "P", database, ms, ms / 3, ms * 41, 0, ms / 100, 12, spid, "svc_orders", app,
@@ -306,7 +306,7 @@ public sealed class SpTraceViewModelTests
         Assert.Equal(["dbo.usp_ShipOrder", "dbo.usp_PriceBasket", "dbo.usp_GetOrderHistory"], model.Calls.Select(c => c.Event.ObjectName));
         model.MinDurationFilterText = "90";
         Assert.Equal(["dbo.usp_ShipOrder", "dbo.usp_GetOrderHistory"], model.Calls.Select(c => c.Event.ObjectName));
-        model.Search = "History";
+        model.FilterText = "History";
         Assert.Equal("Showing 1 of 5", model.FilterCount);
         model.SpidText = "999";
         Assert.Equal("No captured calls match the current filters.", model.NoCalls);
@@ -316,7 +316,7 @@ public sealed class SpTraceViewModelTests
 
         Assert.Equal(4, model.Calls.Count);   // sp_reset_connection hidden again, as the page opens
         Assert.True(model.ClientApp.IsAll);
-        Assert.Equal("", model.Search);
+        Assert.Equal("", model.FilterText);
         model.HideResets = false;
         Assert.Equal("5 calls", model.FilterCount);
         model.OnNavigatedFrom();
@@ -464,12 +464,15 @@ public sealed class SpTraceViewModelTests
 
         Assert.Equal("dbo.usp_BillOrder", model.SelectedCall!.Event.ObjectName);
         Assert.Same(later, model.Calls[0].Sources[0]);
+        Assert.NotSame(later, scrolled?.Sources[0]);   // not while a call is selected (#308)
+        model.SelectedCall = null;
+        model.FilterText = "refund";
         Assert.Same(later, scrolled?.Sources[0]);
 
         // Auto-scroll off: the grid stays where it is.
         model.AutoScroll = false;
         scrolled = null;
-        model.Search = "usp";
+        model.FilterText = "usp";
         Assert.Null(scrolled);
         model.OnNavigatedFrom();
     }
@@ -483,13 +486,13 @@ public sealed class SpTraceViewModelTests
         Tick(2);
         SpTraceCall? shown = null;
         model.ShowRow += call => shown = call;
-        model.Search = "Basket";
+        model.FilterText = "Basket";
 
         await model.ActCommand.ExecuteAsync(new VerdictAction(SpTraceVerdict.ShowSlowest, "Show the slowest"));
 
         Assert.Equal("dbo.usp_GetOrderHistory", model.SelectedCall!.Event.ObjectName);
         Assert.Same(model.SelectedCall, shown);
-        Assert.Equal("", model.Search);
+        Assert.Equal("", model.FilterText);
         model.OnNavigatedFrom();
     }
 
@@ -948,5 +951,138 @@ public sealed class SpTraceViewModelTests
         Assert.False(model.HasPlan(Call(1, "dbo.usp_A", 1, 61, "x", "BillingDb")));
         Assert.True(model.HasPlan(Call(1, "sales.usp_A", 1, 61, "x") with { EventName = SpTraceEvent.StatementCompleted }));
         Assert.False(model.HasPlan(Call(1, "usp_A", 1, 61, "x") with { EventName = SpTraceEvent.StatementCompleted }));   // whose schema?
+    }
+
+    // ── Reading while it runs (#308) ─────────────────────────────────────
+
+    // Started, with a poll for each batch of calls.
+    private async Task<SpTraceViewModel> Started(params SpTraceEvent[][] polls)
+    {
+        var queue = new Queue<IReadOnlyList<SpTraceEvent>>(polls);
+        var repo = Repo();
+        repo.PollTraceEventsAsync = () => Task.FromResult(queue.Count > 0 ? queue.Dequeue() : []);
+        var (model, _) = Connected(repo);
+        await model.OnNavigatedToAsync();
+        Assert.False(model.CanPause);
+        await model.ToggleTraceCommand.ExecuteAsync(null);
+        Tick(2);
+        return model;
+    }
+
+    [Fact]
+    public async Task Paused_TheListIsStill_TheReadingGoesOn_AndResumeShowsWhatCameIn()
+    {
+        var model = await Started(Calls, [Call(0, "dbo.usp_New", 7, 80, "OrderService"), Call(0, "dbo.Own", 7, 81, "SqlVitals")], [Call(0, "dbo.usp_Newer", 8, 80, "BillingService")]);
+        Assert.Equal((true, "Pause"), (model.CanPause, model.PauseText));
+
+        model.IsPaused = true;
+        Assert.Equal("Resume (0 waiting)", model.PauseText);
+        var shown = model.Calls.ToList();
+        Tick(2);
+        Tick(2);
+        Assert.Equal(shown, model.Calls);
+        Assert.Equal("Resume (2 waiting)", model.PauseText);   // not SqlVitals's own, which is hidden
+
+        model.FilterText = "newer";
+        Assert.Equal("Resume (1 waiting)", model.PauseText);
+        model.FilterText = "";
+
+        model.IsPaused = false;
+        Assert.Equal("Pause", model.PauseText);
+        Assert.Equal(["dbo.usp_New", "dbo.usp_Newer"], model.Calls.Take(2).Select(c => c.Event.ObjectName).Order());
+        Assert.Equal(shown, model.Calls.Skip(2));
+        model.OnNavigatedFrom();
+    }
+
+    [Fact]
+    public async Task WhatWaited_IsStillThereAfterStop_AndGoneAfterClear()
+    {
+        var model = await Started(Calls, [Call(0, "dbo.usp_New", 7, 80, "OrderService")]);
+        model.IsPaused = true;
+        Tick(2);
+        await model.ToggleTraceCommand.ExecuteAsync(null);
+        Assert.Equal((true, "Resume (1 waiting)"), (model.CanPause, model.PauseText));
+
+        model.ClearCommand.Execute(null);
+        Assert.Equal("Resume (0 waiting)", model.PauseText);
+        model.IsPaused = false;
+        Assert.Empty(model.Calls);
+        Assert.False(model.CanPause);
+    }
+
+    [Fact]
+    public async Task AutoScroll_WaitsWhileACallIsSelected()
+    {
+        var model = await Started(Calls, [Call(0, "dbo.usp_New", 7, 80, "OrderService")], [Call(-1, "dbo.usp_Newer", 8, 80, "OrderService")]);
+        var scrolled = new List<string?>();
+        model.ScrollTo += call => scrolled.Add(call.Event.ObjectName);
+
+        model.SelectedCall = model.Calls[2];
+        Tick(2);
+        Assert.Empty(scrolled);
+
+        model.SelectedCall = null;
+        Tick(2);
+        Assert.Equal(["dbo.usp_Newer"], scrolled.TakeLast(1));
+        model.OnNavigatedFrom();
+    }
+
+    [Theory]
+    [InlineData("usp_bill", 1)]                 // Procedure
+    [InlineData("1,840", 1)]                    // Dur, as shown
+    [InlineData("1840", 1)]                     // and as a number
+    [InlineData("OrderService 96", 1)]          // every word, in any column
+    [InlineData("\"@CustomerId=1042\"", 4)]     // Parameters / SQL
+    [InlineData("\"@CustomerId = 1042\"", 4)]   // the statement
+    [InlineData("nothing", 0)]
+    public async Task FilterRows_LooksInEveryColumn(string typed, int rows)
+    {
+        var before = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+        try
+        {
+            var model = await Started(Calls);
+            model.FilterText = typed;
+            Assert.Equal(rows, model.Calls.Count);
+            model.OnNavigatedFrom();
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    [Fact]
+    public async Task ARowThatChanges_IsFilteredByWhatItShowsNow()
+    {
+        var request = Guid.NewGuid().ToString();
+        var model = await Started([Ran(SpTraceEvent.Module, "Inner", 5, 10, 1, request)], [Ran(SpTraceEvent.Rpc, "dbo.Outer", 0, 50, 2, request)]);
+        model.FilterText = "outer";
+        Assert.Empty(model.Calls);
+
+        Tick(2);   // its caller ended: Called by says Outer
+        Assert.Equal(2, model.Calls.Count);
+        model.OnNavigatedFrom();
+    }
+
+    // 10,000 rows, 1,000 more a poll, a filter typed: the window's thread does it in well under the
+    // time between two polls. The limit is loose, for a busy build machine.
+    [Fact]
+    public async Task TenThousandRows_TakeAPollWithoutHoldingUpTheWindow()
+    {
+        static SpTraceEvent[] Many(int from, int count) => [.. Enumerable.Range(from, count).Select(i => Call(0, $"dbo.usp_{i % 50}", i, i % 90, $"App{i % 7}") with { EventTime = Now.AddMilliseconds(i) })];
+        SpTraceEvent[][] polls = [Many(0, 10_000), .. Enumerable.Range(0, 5).Select(p => Many(10_000 + p * 1000, 1000))];
+        Assert.All(polls.SelectMany(p => p), e => Assert.NotNull(e.Text));   // parsed off the window's thread, by the repository
+        var model = await Started(polls);
+        Assert.Equal(10_000, model.AllCalls.Count);
+        model.FilterText = "usp";
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < 5; i++)
+            Tick(2);
+
+        Assert.Equal((10_000, 14_999L), (model.Calls.Count, model.Calls[0].Event.DurationMs));
+        Assert.True(clock.ElapsedMilliseconds / 5 < 1000, $"{clock.ElapsedMilliseconds / 5} ms a poll");
+        model.OnNavigatedFrom();
     }
 }
