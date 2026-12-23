@@ -277,6 +277,14 @@ public sealed class CollectorSettings
     public List<ChatChannel> ChatChannels { get; set; } = new();
 
     /// <summary>
+    /// The email channels (#297) as the file has them, apart from the others: a collector from
+    /// before 0.101.0 doesn't know "Email" and would refuse the whole file for it, but passes over
+    /// a list it doesn't know. Only <see cref="CollectorSettingsFile"/> fills it;
+    /// <see cref="Normalize"/> moves them to <see cref="ChatChannels"/>, where everything else finds them.
+    /// </summary>
+    public List<ChatChannel>? EmailChannels { get; set; }
+
+    /// <summary>
     /// Channels whose webhook or ping URL can't be decrypted on this PC, as the file has them:
     /// not posted to, saved back unchanged, and found by <see cref="FindChannel"/> so they can be
     /// removed and added again.
@@ -302,7 +310,8 @@ public sealed class CollectorSettings
         BackupFullMaxAgeMinutes = (int)BackupRpo.NormalizeFull(BackupFullMaxAgeMinutes).TotalMinutes;
         BackupLogMaxAgeMinutes  = (int)BackupRpo.NormalizeLog(BackupLogMaxAgeMinutes).TotalMinutes;
         Servers                = (Servers ?? []).Where(s => s is not null).ToList();
-        ChatChannels           = (ChatChannels ?? []).Where(c => c is not null).ToList();
+        ChatChannels           = (ChatChannels ?? []).Concat(EmailChannels ?? []).Where(c => c is not null).ToList();
+        EmailChannels          = null;
 
         foreach (var server in Servers)
         {

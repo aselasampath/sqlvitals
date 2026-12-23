@@ -77,6 +77,12 @@ public sealed record WebhookResult(
 
     private const int MaxServiceErrorLength = 200;
 
+    /// <summary>
+    /// For an email some recipients are to be tried again for: the others, whom the server took it
+    /// for or refused for good. A retry leaves them out, so nobody gets it twice.
+    /// </summary>
+    public IReadOnlyList<string> Settled { get; init; } = [];
+
     public bool IsSuccess => Outcome is WebhookOutcome.Posted or WebhookOutcome.Accepted;
 
     /// <summary>Maps an HTTP answer to an outcome.</summary>

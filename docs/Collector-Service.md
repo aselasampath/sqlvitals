@@ -149,4 +149,4 @@ See [Security and Privacy](Security-and-Privacy.md#collector-service).
 | A server is never watched; `list` says *no password* | A SQL login without a password, or one encrypted on another PC: run `set-password` |
 | *can't be read: Login failed for user 'CONTOSO\DBAPC01$'* in the log | The service's account has no login on that server: run the script from [above](#give-it-a-login-on-each-server) |
 | The service doesn't start; the event log says the settings couldn't be read | `collector.json` isn't valid JSON (after a hand edit): the message gives the line. Fix it, or run `list` to see the same message |
-| Nothing in a chat channel | Run `test`. A channel whose URL or email password can't be decrypted on this PC is listed under *Needs fixing* by `list`: remove it and add it again |
+| Nothing in a chat channel | Run `test`. A channel whose URL or email password can't be decrypted on this PC is listed under *Needs fixing* by `list`: remove it and add it again. A service from before 0.101.0 sends no email: update it with the app |

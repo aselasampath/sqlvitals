@@ -56,7 +56,7 @@ From 0.101.0. An email channel sends to one or more addresses through a mail (SM
 | **Encryption** | **STARTTLS** (the default, usually port 587), **TLS from the start** (usually port 465), or **None**, for a relay inside your network that asks for no sign-in |
 | **From** | An address the server lets you send from |
 | **To** | One or more addresses, with commas between, at most 50. They all see each other's |
-| **User name**, **Password** | Both empty for a server that asks for no sign-in. A saved password is never shown again: leave the box empty to keep it, or type a new one |
+| **User name**, **Password** | Both empty for a server that asks for no sign-in. A saved password is never shown again: leave the box empty to keep it, or type a new one. After changing the server or the user name, type the password again: a saved one is never sent to another server |
 
 - The server's **certificate is always checked**, against this PC's trusted authorities. There's no setting to skip it. For a server with a certificate of your own authority, install that authority on the PC.
 - A **password is never sent without encryption**. With **None** and a user name, the channel can't be saved. With STARTTLS, nothing is sent when the server doesn't offer it.
@@ -337,6 +337,7 @@ For an **email** channel:
 | **No secure connection** | Its certificate isn't trusted or is for another name, or it doesn't offer STARTTLS on that port | Use the name on the certificate, install your own authority on this PC, or choose the other encryption or port |
 | **Didn't accept the sign-in** | A wrong user name or password, or a provider that needs an app password or takes none | See [Which providers work](#which-providers-work) |
 | **Refused the recipients** or **the message** | The server's own reason follows, such as *no such user*, or a From address that isn't yours | Fix what it names |
+| **Can't take it now** | A temporary refusal, of the sign-in or of some addresses. An alert is tried again up to three times within a minute, only for the addresses that don't have it yet | Try again in a few minutes |
 | **Timed out** | Not finished within 30 seconds | Check the port, encryption and firewall |
 
 Each channel's row shows **Never used**, **Last posted 10:42** or **⚠ Failing since 10:42: …** ([see above](#-failing)). A test message that gets through clears *Failing*; one that fails leaves the status as it was. The status is kept while SqlVitals runs, so it starts again at *Never used* after a restart.

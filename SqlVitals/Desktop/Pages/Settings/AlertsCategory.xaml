@@ -324,11 +324,11 @@
                             <StackPanel Grid.Row="7" Grid.Column="1" Margin="0,12,0,0">
                                 <!-- A secret too: out of every control until the webhook's Show is pressed, which shows both. -->
                                 <DockPanel Visibility="{Binding IsPingUrlShown, Converter={StaticResource Shown}, ConverterParameter=Not}">
-                                    <!-- An email channel has no webhook, so no Show above. -->
+                                    <!-- For when there's no Show above: an email channel, or a webhook typed or shown already. -->
                                     <Button x:Name="BtnShowPingUrl" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}"
                                             Padding="12,5" Margin="8,0,0,0" Command="{Binding ShowUrlCommand}" Content="Show"
                                             ToolTip="Show the whole ping URL, to check or change it"
-                                            Visibility="{Binding IsEmail, Converter={StaticResource Shown}}" />
+                                            Visibility="{Binding ShowsPingUrlButton, Converter={StaticResource Shown}}" />
                                     <TextBlock x:Name="TxtPingUrlMasked" Text="{Binding MaskedPingUrl}" VerticalAlignment="Center"
                                                Foreground="{DynamicResource TextPrimary}" FontSize="12" TextTrimming="CharacterEllipsis" />
                                 </DockPanel>

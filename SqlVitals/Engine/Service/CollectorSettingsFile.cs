@@ -180,6 +180,20 @@ public static class CollectorSettingsFile
     /// </summary>
     public static void Save(string path, CollectorSettings settings, ISecretProtector protector)
     {
+        var channels = settings.ChatChannels.Select(c =>
+        {
+            var channel = c.Clone();
+            channel.WebhookUrl       = channel.Service == ChatService.Email
+                ? string.Empty
+                : ProtectedPrefix + protector.Protect(channel.WebhookUrl.Trim());
+            if (channel.Email is { Password.Length: > 0 } email)
+                email.Password = ProtectedPrefix + protector.Protect(email.Password);
+            channel.HeartbeatPingUrl = string.IsNullOrWhiteSpace(channel.HeartbeatPingUrl)
+                ? string.Empty
+                : ProtectedPrefix + protector.Protect(channel.HeartbeatPingUrl.Trim());
+            return channel;
+        }).Concat(settings.UnreadableChannels).ToLookup(c => c.Service == ChatService.Email);
+
         var copy = new CollectorSettings
         {
             Version                = settings.Version,
@@ -203,19 +217,9 @@ public static class CollectorSettingsFile
                     : server.KeptPassword ?? string.Empty;
                 return server;
             }).ToList(),
-            ChatChannels           = settings.ChatChannels.Select(c =>
-            {
-                var channel = c.Clone();
-                channel.WebhookUrl       = channel.Service == ChatService.Email
-                    ? string.Empty
-                    : ProtectedPrefix + protector.Protect(channel.WebhookUrl.Trim());
-                if (channel.Email is { Password.Length: > 0 } email)
-                    email.Password = ProtectedPrefix + protector.Protect(email.Password);
-                channel.HeartbeatPingUrl = string.IsNullOrWhiteSpace(channel.HeartbeatPingUrl)
-                    ? string.Empty
-                    : ProtectedPrefix + protector.Protect(channel.HeartbeatPingUrl.Trim());
-                return channel;
-            }).Concat(settings.UnreadableChannels).ToList(),
+            ChatChannels           = channels[false].ToList(),
+            // Apart, so a collector from before email still reads the file.
+            EmailChannels          = channels[true].Any() ? channels[true].ToList() : null,
         };
 
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);

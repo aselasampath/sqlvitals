@@ -158,6 +158,55 @@ public sealed class SmtpEmailSenderTests
     }
 
     [Theory]
+    [InlineData("454 4.7.0 Temporary authentication failure for vitals")]
+    [InlineData("421 4.3.2 closing for vitals")]
+    public async Task ASignInTheServerCantCheckNow_IsTriedAgain(string answer)
+    {
+        using var server = new FakeSmtpServer(EmailEncryption.StartTls) { Answers = { ["AUTH"] = answer } };
+
+        var result = await Trusting().SendAsync(SignedIn(server), Message);
+
+        Assert.Equal(WebhookOutcome.ServerError, result.Outcome);
+        Assert.Contains("can't check the sign-in for now", result.Describe(ChatService.Email));
+        Assert.DoesNotContain("vitals", result.ToString());
+        Assert.NotNull(RetryPolicy.Decide(result, 0, 0));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ARecipientRefusedForNow_IsTheOnlyOneToTryAgain(bool permanentFirst)
+    {
+        using var server = new FakeSmtpServer { Answers =
+        {
+            ["RCPT TO:<gone@"] = "550 5.1.1 no such user",
+            ["RCPT TO:<later@"] = "451 4.7.1 greylisted",
+        } };
+        string[] to = permanentFirst ? ["gone@example.test", "dba@example.test", "later@example.test"]
+                                     : ["later@example.test", "dba@example.test", "gone@example.test"];
+
+        var result = await Trusting().SendAsync(server.Settings(to), Message);
+
+        Assert.Single(server.Emails);
+        Assert.Equal((WebhookOutcome.ServerError, 451), (result.Outcome, result.StatusCode));
+        Assert.Contains("it took the others, but it refused gone@example.test, and it refused later@example.test for now", result.Describe(ChatService.Email));
+        Assert.Equal(["dba@example.test", "gone@example.test"], result.Settled.Order());
+        Assert.NotNull(RetryPolicy.Decide(result, 0, 0));
+    }
+
+    [Fact]
+    public async Task EveryRecipientRefused_OneForNow_IsTriedAgainForThatOne()
+    {
+        using var server = new FakeSmtpServer { Answers = { ["RCPT TO:<gone@"] = "550 no such user", ["RCPT TO:<later@"] = "451 greylisted" } };
+
+        var result = await Trusting().SendAsync(server.Settings("gone@example.test", "later@example.test"), Message);
+
+        Assert.Equal(WebhookOutcome.ServerError, result.Outcome);
+        Assert.Equal(["gone@example.test"], result.Settled);
+        Assert.Empty(server.Emails);
+    }
+
+    [Theory]
     [InlineData("550 5.1.1 no such user", WebhookOutcome.RecipientRejected, false)]
     [InlineData("451 4.7.1 greylisted, try again", WebhookOutcome.ServerError, true)]
     public async Task EveryRecipientRefused_SaysWhy_AndIsRetriedOnlyWhenTheServerSaysLater(string answer, WebhookOutcome outcome, bool retried)

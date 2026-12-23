@@ -56,6 +56,32 @@ public sealed class CollectorSettingsFileTests : IDisposable
     }
 
     [Fact]
+    public void EmailChannels_AreKeptApart_SoAnOlderCollectorStillReadsTheFile()
+    {
+        var settings = Settings();
+        static ChatChannel Mail(string name, string password) => new()
+        {
+            Name = name, Service = ChatService.Email,
+            Email = new EmailSettings { Host = "smtp.example.com", From = "a@example.com", To = ["b@example.com"], UserName = "u", Password = password },
+        };
+        settings.ChatChannels.Add(Mail("On call", "S3cret-p4ss"));
+        settings.UnreadableChannels.Add(Mail("Night", "typed-in"));
+
+        CollectorSettingsFile.Save(FilePath, settings, new Reverser());
+
+        // An older one refuses a service it doesn't know, but passes over a list it doesn't know.
+        var file = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(FilePath))!;
+        Assert.Equal(["DBA team"], file["chatChannels"]!.AsArray().Select(c => (string)c!["name"]!));
+        Assert.Equal(["On call", "Night"], file["emailChannels"]!.AsArray().Select(c => (string)c!["name"]!));
+
+        var read = CollectorSettingsFile.Load(FilePath, new Reverser()).Settings;
+        Assert.Equal(["DBA team", "On call"], read.ChatChannels.Select(c => c.Name));
+        Assert.Equal("S3cret-p4ss", read.ChatChannels[1].Email!.Password);
+        Assert.Equal("Night", Assert.Single(read.UnreadableChannels).Name);
+        Assert.Null(read.EmailChannels);
+    }
+
+    [Fact]
     public void Saved_ThenLoaded_GivesTheSameSettings_WithEverySecretProtectedOnDisk()
     {
         var saved = Settings();

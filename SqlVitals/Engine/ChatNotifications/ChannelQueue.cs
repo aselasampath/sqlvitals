@@ -23,6 +23,16 @@ public sealed class ChannelTarget
     /// <summary>Null for a webhook.</summary>
     public EmailSettings? Email   { get; }
 
+    /// <summary>The same channel without these recipients of its email; null when none is left.</summary>
+    internal ChannelTarget? Without(IReadOnlySet<string> settled)
+    {
+        if (Email is null || settled.Count == 0)
+            return this;
+        var left = Email.Clone();
+        left.To.RemoveAll(settled.Contains);
+        return left.To.Count == 0 ? null : new ChannelTarget(Name, left);
+    }
+
     /// <summary>Sends one message there, once.</summary>
     public Task<WebhookResult> SendAsync(ChatMessage message, IWebhookSender webhooks, IEmailSender emails, CancellationToken cancel) =>
         Email is not null
@@ -244,10 +254,12 @@ public sealed class ChannelQueue : IDisposable
     private async Task DeliverAsync(ChatMessage message)
     {
         int retries = 0, rateLimited = 0, attempt = 0;
+        // An email's recipients who have it, or can't: a retry is for the others only.
+        var settled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         while (true)
         {
             await PaceAsync().ConfigureAwait(false);
-            if (_cancel.IsCancellationRequested || _target() is not { } target)
+            if (_cancel.IsCancellationRequested || _target()?.Without(settled) is not { } target)
                 return;
 
             attempt++;
@@ -255,6 +267,8 @@ public sealed class ChannelQueue : IDisposable
             var result = await SendAsync(target, message).ConfigureAwait(false);
             // Stopped while it was in flight: whoever stopped the queue counts it as not sent.
             _cancel.ThrowIfCancellationRequested();
+
+            settled.UnionWith(result.Settled);
 
             // Exiting: no time left to wait for a retry.
             var next = result.IsSuccess || _draining ? null : RetryPolicy.Decide(result, retries, rateLimited, _grace?.IsSettling == true);
@@ -266,14 +280,15 @@ public sealed class ChannelQueue : IDisposable
             if (retry.Number > 0)
                 retries = retry.Number;
             rateLimited = result.Outcome == WebhookOutcome.RateLimited ? rateLimited + 1 : 0;
-            await WaitToRetryAsync(retry.Wait).ConfigureAwait(false);
+            // Hurried: the message is tried once straight away.
+            await WaitUnlessHurriedAsync(retry.Wait).ConfigureAwait(false);
         }
     }
 
-    // Waits to retry, unless Hurry cuts it short: then the message is tried once straight away.
-    private async Task WaitToRetryAsync(TimeSpan wait)
+    // Waits, unless Hurry cuts it short.
+    private async Task WaitUnlessHurriedAsync(TimeSpan wait)
     {
-        if (_draining)
+        if (_draining || wait <= TimeSpan.Zero)
             return;
         using var either = CancellationTokenSource.CreateLinkedTokenSource(_cancel, _hurried);
         try
@@ -289,7 +304,7 @@ public sealed class ChannelQueue : IDisposable
     /// <summary>
     /// SqlVitals is exiting (#123): a message waiting to retry is tried once straight away, and
     /// nothing is retried after this, so what's waiting fits in the seconds left. The pacing stays
-    /// (Slack's limit still applies). Safe from any thread.
+    /// at one a second (Slack's limit still applies), for email too. Safe from any thread.
     /// </summary>
     public void Hurry()
     {
@@ -301,9 +316,10 @@ public sealed class ChannelQueue : IDisposable
     {
         if (_lastStart is not { } last)
             return;
+        if (!_draining && _target()?.Service == ChatService.Email)
+            await WaitUnlessHurriedAsync(EmailPace - _time.GetElapsedTime(last)).ConfigureAwait(false);
         // Exiting: only a few seconds are left, so what's waiting goes as fast as it may.
-        var pace = !_draining && _target()?.Service == ChatService.Email ? EmailPace : Pace;
-        var wait = pace - _time.GetElapsedTime(last);
+        var wait = Pace - _time.GetElapsedTime(last);
         if (wait > TimeSpan.Zero)
             await Task.Delay(wait, _time, _cancel).ConfigureAwait(false);
     }

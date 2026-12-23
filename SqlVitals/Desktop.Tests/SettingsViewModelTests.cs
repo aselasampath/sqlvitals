@@ -367,6 +367,54 @@ public sealed class SettingsViewModelTests : IDisposable
         Assert.DoesNotContain("p4ss", string.Join("|", logged));
     }
 
+    [Theory]
+    [InlineData("smtp.other.example", "vitals", false)]
+    [InlineData("smtp.example.com", "someone", false)]
+    [InlineData(" SMTP.example.com", "vitals ", true)]
+    public void ASavedEmailPassword_IsNeverUsedForAnotherServerOrUser(string host, string user, bool kept)
+    {
+        _settings.SaveChatChannel(new ChatChannel
+        {
+            Name = "On call", Service = ChatService.Email,
+            Email = new EmailSettings { Host = "smtp.example.com", From = "a@example.com", To = ["b@example.com"], UserName = "vitals", Password = "S3cret-p4ss" },
+        });
+        var alerts = new AlertsCategoryViewModel(Context());
+        alerts.Channels.Single().EditCommand!.Execute(null);
+        var form = alerts.Form!;
+
+        (form.SmtpHost, form.UserName) = (host, user);
+
+        Assert.Equal(kept, form.PasswordHint.Contains("A password is saved", StringComparison.Ordinal));
+        Assert.Equal(!kept, form.PasswordHint.Contains("has changed", StringComparison.Ordinal));
+        alerts.SaveChannelCommand.Execute(null);
+        Assert.Equal(!kept, form.Message.Text.Contains("Enter the password", StringComparison.Ordinal));
+        Assert.Equal((kept ? host.Trim() : "smtp.example.com", "S3cret-p4ss"),
+                     (_settings.Load().ChatChannels.Single().Email!.Host, _settings.Load().ChatChannels.Single().Email!.Password));
+    }
+
+    [Fact]
+    public void ThePingUrl_CanBeShown_AfterAnEmailChannelBecomesASlackOne()
+    {
+        const string ping = "https://hc-ping.com/5f0c7a3e-1b2d-4c5e-9f00-123456789abc";
+        _settings.SaveChatChannel(new ChatChannel
+        {
+            Name = "On call", Service = ChatService.Email, HeartbeatPingUrl = ping,
+            Email = new EmailSettings { Host = "smtp.example.com", From = "a@example.com", To = ["b@example.com"] },
+        });
+        var alerts = new AlertsCategoryViewModel(Context());
+        alerts.Channels.Single().EditCommand!.Execute(null);
+        var form = alerts.Form!;
+
+        form.Service = ChatService.Slack;
+
+        Assert.True(form.ShowsPingUrlButton);
+        Assert.DoesNotContain("Show above", form.MaskedPingUrl);
+        string? focused = null;
+        form.FocusRequested += f => focused = f;
+        form.ShowUrlCommand.Execute(null);
+        Assert.Equal((ping, "PingUrl"), (form.PingUrl, focused));
+    }
+
     [Fact]
     public void AnEmailChannelMadeATeamsOne_KeepsNothingOfTheEmail()
     {

@@ -23,6 +23,8 @@ public sealed partial class ChatChannelForm : ObservableObject
     private readonly string? _savedUrl;
     private readonly string? _savedPingUrl;
     private readonly string  _savedPassword;
+    private readonly string  _savedHost;
+    private readonly string  _savedUserName;
 
     // Set while the URL is filled in code, so the service the user picked stays as it is.
     private bool _fillingUrl;
@@ -42,6 +44,8 @@ public sealed partial class ChatChannelForm : ObservableObject
         _isUrlShown    = string.IsNullOrEmpty(_savedUrl);
         var email      = channel?.Email ?? new EmailSettings();
         _savedPassword = email.Password;
+        _savedHost     = email.Host;
+        _savedUserName = email.UserName;
         _smtpHost      = email.Host;
         _smtpPort      = email.Port.ToString(CultureInfo.InvariantCulture);
         _encryption    = email.Encryption;
@@ -86,13 +90,14 @@ public sealed partial class ChatChannelForm : ObservableObject
     private string _url = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsPingUrlButton), nameof(MaskedPingUrl))]
     private bool _isUrlShown;
 
     /// <summary>"hooks.slack.com/…/abcd": the saved URL, masked, until Show.</summary>
     public string MaskedUrl { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HeartbeatSteps), nameof(IsEmail), nameof(MaskedPingUrl))]
+    [NotifyPropertyChangedFor(nameof(HeartbeatSteps), nameof(IsEmail), nameof(ShowsPingUrlButton), nameof(MaskedPingUrl))]
     private ChatService _service;
 
     public IReadOnlyList<Choice<ChatService>> ServiceChoices { get; } =
@@ -104,6 +109,7 @@ public sealed partial class ChatChannelForm : ObservableObject
     public bool IsEmail => Service == ChatService.Email;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PasswordHint))]
     private string _smtpHost;
 
     [ObservableProperty]
@@ -133,9 +139,14 @@ public sealed partial class ChatChannelForm : ObservableObject
     /// <summary>Typed in a PasswordBox, whose code-behind copies it here: a password isn't bound.</summary>
     public string Password { get; set; } = string.Empty;
 
-    public string PasswordHint => _savedPassword.Length > 0 && UserName.Trim().Length > 0
-        ? "A password is saved. Leave the box empty to keep it, or type a new one."
-        : "Leave both empty for a server that asks for no sign-in.";
+    public string PasswordHint =>
+        _savedPassword.Length == 0 || UserName.Trim().Length == 0 ? "Leave both empty for a server that asks for no sign-in."
+        : KeepsPassword ? "A password is saved. Leave the box empty to keep it, or type a new one."
+                        : "The server or the user name has changed. Type the password for it.";
+
+    // A saved password is for the server and the user it was typed for: it's never sent to another.
+    private bool KeepsPassword =>
+        string.Equals(SmtpHost.Trim(), _savedHost, StringComparison.OrdinalIgnoreCase) && UserName.Trim() == _savedUserName;
 
     /// <summary>The email settings as typed, with the saved password when no other was.</summary>
     internal EmailSettings EmailToSave()
@@ -148,8 +159,7 @@ public sealed partial class ChatChannelForm : ObservableObject
             From       = EmailFrom,
             To         = EmailSettings.ParseRecipients(EmailTo),
             UserName   = UserName,
-            // Clearing the user name takes the saved password with it.
-            Password   = Password.Length > 0 || UserName.Trim().Length == 0 ? Password : _savedPassword,
+            Password   = Password.Length == 0 && KeepsPassword ? _savedPassword : Password,
         };
         email.Normalize();
         return email;
@@ -204,7 +214,10 @@ public sealed partial class ChatChannelForm : ObservableObject
     [ObservableProperty]
     private bool _isPingUrlShown;
 
-    public string MaskedPingUrl => $"{WebhookUrl.Mask(_savedPingUrl)}{(IsEmail ? "" : " · press Show above to see or change it")}";
+    /// <summary>The ping URL's own Show, when the webhook's isn't there to press: for email, or once its URL is shown.</summary>
+    public bool ShowsPingUrlButton => IsEmail || IsUrlShown;
+
+    public string MaskedPingUrl => $"{WebhookUrl.Mask(_savedPingUrl)}{(ShowsPingUrlButton ? "" : " · press Show above to see or change it")}";
 
     /// <summary>Show how to get an alert when a heartbeat is missing: view only.</summary>
     [ObservableProperty]
@@ -240,6 +253,7 @@ public sealed partial class ChatChannelForm : ObservableObject
     [RelayCommand]
     public void ShowUrl()
     {
+        var forPing = ShowsPingUrlButton;
         if (!IsUrlShown)
         {
             _fillingUrl = true;
@@ -252,7 +266,7 @@ public sealed partial class ChatChannelForm : ObservableObject
             PingUrl = _savedPingUrl ?? string.Empty;
             IsPingUrlShown = true;
         }
-        Focus(IsEmail ? "PingUrl" : "Url");
+        Focus(forPing ? "PingUrl" : "Url");
     }
 
     [RelayCommand]

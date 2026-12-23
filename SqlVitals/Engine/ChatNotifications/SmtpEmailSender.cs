@@ -39,14 +39,10 @@ public sealed class SmtpEmailSender : IEmailSender
     // One address the server refuses mustn't keep the alert from the others.
     private sealed class Request(MimeMessage message) : SmtpSendRequest(message)
     {
-        public List<string> Refused { get; } = [];
-        public SmtpResponse? Why { get; private set; }
+        public List<(string Address, SmtpResponse Why)> Refused { get; } = [];
 
-        public override void OnRecipientNotAccepted(MailboxAddress recipient, SmtpResponse response)
-        {
-            Refused.Add(recipient.Address);
-            Why ??= response;
-        }
+        public override void OnRecipientNotAccepted(MailboxAddress recipient, SmtpResponse response) =>
+            Refused.Add((recipient.Address, response));
     }
 
     public async Task<WebhookResult> SendAsync(EmailSettings email, ChatMessage message, CancellationToken cancel = default)
@@ -93,8 +89,7 @@ public sealed class SmtpEmailSender : IEmailSender
             }
 
             await client.SendAsync(FormatOptions.Default, request, timeout.Token).ConfigureAwait(false);
-            var sent = new WebhookResult(WebhookOutcome.Posted, null,
-                                         request.Refused.Count == 0 ? null : $"the server refused {string.Join(", ", request.Refused)}", Elapsed());
+            var sent = Sent(request.Refused, email.To, Elapsed());
             try { await client.DisconnectAsync(quit: true, timeout.Token).ConfigureAwait(false); }
             catch { /* it has the email */ }
             return sent;
@@ -103,9 +98,9 @@ public sealed class SmtpEmailSender : IEmailSender
         {
             return new WebhookResult(cancel.IsCancellationRequested ? WebhookOutcome.Cancelled : WebhookOutcome.TimedOut, null, null, Elapsed());
         }
-        catch (SmtpCommandException) when (request.Refused.Count >= email.To.Count && request.Why is not null)
+        catch (SmtpCommandException) when (request.Refused.Count >= email.To.Count)
         {
-            return RecipientsRefused(request, request.Why, Elapsed());
+            return Sent(request.Refused, email.To, Elapsed());
         }
         catch (Exception ex)
         {
@@ -113,10 +108,29 @@ public sealed class SmtpEmailSender : IEmailSender
         }
     }
 
-    private static WebhookResult RecipientsRefused(Request request, SmtpResponse why, TimeSpan elapsed) =>
-        // 4xx is "not now" (greylisting asks for a second try), 5xx is "no".
-        new((int)why.StatusCode < 500 ? WebhookOutcome.ServerError : WebhookOutcome.RecipientRejected, (int)why.StatusCode,
-            Join($"it refused {string.Join(", ", request.Refused)}", why.ResponseText), elapsed);
+    /// <summary>
+    /// How it went for the recipients. 4xx is "not now" (greylisting asks for a second try), 5xx
+    /// is "no": any "not now" makes it a failure to retry, for those recipients only.
+    /// </summary>
+    private static WebhookResult Sent(List<(string Address, SmtpResponse Why)> refused, List<string> to, TimeSpan elapsed)
+    {
+        var later  = refused.Where(r => (int)r.Why.StatusCode < 500).ToList();
+        var never  = refused.Except(later).ToList();
+        var others = refused.Count < to.Count;
+        static string Names(List<(string Address, SmtpResponse Why)> some) => string.Join(", ", some.Select(r => r.Address));
+
+        if (later.Count > 0)
+            return new WebhookResult(WebhookOutcome.ServerError, (int)later[0].Why.StatusCode,
+                Join((others ? "it took the others, but " : "") + (never.Count > 0 ? $"it refused {Names(never)}, and " : "") +
+                     $"it refused {Names(later)} for now", later[0].Why.ResponseText), elapsed)
+            {
+                Settled = to.Except(later.Select(r => r.Address), StringComparer.OrdinalIgnoreCase).ToList(),
+            };
+        if (others)
+            return new WebhookResult(WebhookOutcome.Posted, null, never.Count == 0 ? null : $"the server refused {Names(never)}", elapsed);
+        return new WebhookResult(WebhookOutcome.RecipientRejected, (int)never[0].Why.StatusCode,
+                                 Join($"it refused {Names(never)}", never[0].Why.ResponseText), elapsed);
+    }
 
     /// <summary>What went wrong, from the exception's type; its text only where it's the server's answer to the email itself.</summary>
     internal static WebhookResult FromException(Exception ex, SslPolicyErrors? certificate, bool signingIn, TimeSpan elapsed)
@@ -139,7 +153,10 @@ public sealed class SmtpEmailSender : IEmailSender
             // Never with the server's words: some repeat what was sent.
             case AuthenticationException:
             case SmtpCommandException when signingIn:
-                return Result(WebhookOutcome.SignInFailed, null);
+                // 4xx is "not now": the password may be right, so it's tried again.
+                return (ex as SmtpCommandException ?? ex.InnerException as SmtpCommandException) is { } answer && (int)answer.StatusCode is >= 400 and < 500 and var later
+                    ? Result(WebhookOutcome.ServerError, "it can't check the sign-in for now", later)
+                    : Result(WebhookOutcome.SignInFailed, null);
             case ServiceNotAuthenticatedException:
                 return Result(WebhookOutcome.SignInFailed, "it asks for a user name and password");
             case SmtpCommandException command:
