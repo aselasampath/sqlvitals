@@ -234,10 +234,18 @@ public sealed partial class TableStatisticsViewModel : PageViewModel
     /// filter that hides the row, which clears the grid's selection, doesn't change it.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(SelectedText))]
+    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(SelectedText), nameof(IdentityLine), nameof(IdentityNote), nameof(IdentityLevel))]
     private TableSizeRow? _selectedTable;
 
     public bool HasSelection => SelectedTable is not null;
+
+    /// <summary>The selected table's identity column and how much is left (#291).</summary>
+    public string? IdentityLine => SelectedTable?.IdentityLine;
+
+    /// <summary>The same, and what to do when that's little.</summary>
+    public string? IdentityNote => SelectedTable?.IdentityNote;
+
+    public IdentityLevel IdentityLevel => SelectedTable?.IdentityLevel ?? IdentityLevel.Fine;
 
     /// <summary>The Statistics tab: what it holds, for the table selected.</summary>
     public TableStatisticsDetailsViewModel Statistics { get; }
@@ -804,14 +812,21 @@ public sealed partial class TableStatisticsViewModel : PageViewModel
     private static string Count(long? value) =>
         value is { } known ? known.ToString("N0", CultureInfo.CurrentCulture) : TableSpace.Unknown;
 
-    // The verdict's Show it: the largest table, past any filter that hides it.
+    // The verdict's Show it: the largest table, or the one running out of identity numbers, past any filter that hides it.
     protected override void OnAction(VerdictAction action)
     {
-        if (action.Key != TableStatisticsVerdict.ShowLargest)
+        var tables = Tables.Select(t => t.Table);
+        var wanted = action.Key switch
+        {
+            TableStatisticsVerdict.ShowLargest => TableStatisticsVerdict.Largest(tables),
+            TableStatisticsVerdict.ShowFullest => IdentityRange.Fullest(tables)?.Table,
+            _ => null,
+        };
+        if (wanted is null || Tables.FirstOrDefault(t => ReferenceEquals(t.Table, wanted)) is not { } row)
             return;
-        var largest = TableStatisticsVerdict.Largest(Tables.Select(t => t.Table));
-        if (Tables.FirstOrDefault(t => ReferenceEquals(t.Table, largest)) is not { } row)
-            return;
+        // Its identity column is on the Sizes tab.
+        if (action.Key == TableStatisticsVerdict.ShowFullest)
+            DetailTab = 0;
         SelectedTable = row;
         ShowRow?.Invoke(row);
     }

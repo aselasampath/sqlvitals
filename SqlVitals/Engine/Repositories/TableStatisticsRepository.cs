@@ -51,9 +51,13 @@ public sealed class TableStatisticsRepository(SqlTarget target, ServerCapabiliti
         var sizeRows = await PartlyAsync(conn, database, SqlScripts.Get("TableStatistics/TableSizes"), null, SizeList, DatabaseState, failures, cancellationToken);
         var lockRows = await PartlyAsync(conn, database, SqlScripts.Get("TableStatistics/LockedTables"), null, LockedList, ServerState, failures, cancellationToken);
 
+        var identityRows = await PartlyAsync(conn, database, SqlScripts.Get("TableStatistics/IdentityColumns"), null, TableReadFailure.Identities, DatabaseDefinition, failures, cancellationToken);
+
         var sizes = sizeRows?.ToDictionary(r => (int)r.ObjectId, r => ((long)r.RowsInTable, (long)r.DataPages, (long)r.IndexPages));
         var locked = (lockRows ?? []).Select(r => (int)r.ObjectId).ToHashSet();
-        return new TableSizeList(TableSpace.Merge(tables, sizes, locked), failures);
+        var identities = identityRows?.ToDictionary(r => (int)r.ObjectId, r => new IdentityColumn((string)r.ColumnName, (string)r.TypeName, (int)r.TypePrecision,
+                                                                                                  (string?)r.Seed, (string?)r.Increment, (string?)r.LastValue));
+        return new TableSizeList(TableSpace.Merge(tables, sizes, locked, identities), failures);
     }
 
     public async Task<TableIndexList> GetTableIndexesAsync(string? database, int objectId, CancellationToken cancellationToken = default)
@@ -341,6 +345,9 @@ public sealed class TableStatisticsRepository(SqlTarget target, ServerCapabiliti
 
     private static PermissionNeeded DatabaseState(string? database, ServerCapabilities server) =>
         new("VIEW DATABASE STATE", PermissionScope.Database, database);
+
+    private static PermissionNeeded DatabaseDefinition(string? database, ServerCapabilities server) =>
+        new("VIEW DEFINITION", PermissionScope.Database, database);
 
     // What SqlVitals asks of the server: on Azure SQL Database, the database holds it.
     private static PermissionNeeded ServerState(string? database, ServerCapabilities server) =>

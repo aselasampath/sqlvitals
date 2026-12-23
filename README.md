@@ -48,9 +48,9 @@ monitoring platform first.
   orphaned users.
 - 📉 **Query performance.** The busiest queries, Query Store, query regressions with before and after plans,
   graphical execution plans, implicit conversions and a live stored-procedure trace.
-- 📏 **Where the space goes.** Table Statistics lists a database's tables with table and index sizes, then the
-  health of each statistics object, its histogram and density, with findings. Open it straight from Stale Stats,
-  Index Health or an execution plan.
+- 📏 **Where the space goes.** Table Statistics lists a database's tables with table and index sizes, identity
+  columns running out of numbers, then the health of each statistics object, its histogram and density, with
+  findings. Open it straight from Stale Stats, Index Health or an execution plan.
 - 🛠️ **Fix, not just find.** Scripts for missing and unused indexes, fragmentation, stale statistics,
   misconfigured settings and security risks. You review and run them; SqlVitals never does.
 - ⚡ **Opens fast.** Slow, rarely changing results (server info, Index Health, Stale Stats, Query Store's past

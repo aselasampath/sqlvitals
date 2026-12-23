@@ -189,6 +189,7 @@ public sealed class CachingTableStatisticsRepositoryTests : IDisposable
 
         Assert.Equal(1, _server.SizeReads);
         Assert.Equal(first.Tables, again.Tables);
+        Assert.Equal(_server.OrdersIdentity, again.Tables.Single(t => t.ObjectId == Orders).Identity);
         Assert.Equal(CacheSource.Verified, Assert.Single(scope.Summary.Reads).Source);
     }
 
@@ -233,6 +234,19 @@ public sealed class CachingTableStatisticsRepositoryTests : IDisposable
         await Session().GetTableSizesAsync(Db);
         await Session().GetTableSizesAsync(Db);
 
+        Assert.Equal(2, _server.SizeReads);
+    }
+
+    [Fact]
+    public async Task AListWithAnIdentityColumnItCouldntRead_IsShown_ButNotKept()
+    {
+        // A schema change that ended before the locked tables were listed, or that this login can't see (#291).
+        var read = _server.OrdersIdentity;
+        _server.OrdersIdentity = read with { Seed = null, Increment = null, LastValue = null };
+        await Session().GetTableSizesAsync(Db);
+
+        _server.OrdersIdentity = read;
+        Assert.Equal(read, (await Session().GetTableSizesAsync(Db)).Tables.Single(t => t.ObjectId == Orders).Identity);
         Assert.Equal(2, _server.SizeReads);
     }
 
@@ -449,6 +463,9 @@ public sealed class CachingTableStatisticsRepositoryTests : IDisposable
         public TableCacheState State = new(5, new DateTime(2025, 3, 14), 2, new DateTime(2026, 11, 1), new HashSet<int>(),
                                            new DateTime(2026, 10, 1), 3, 42, new DateTime(2026, 11, 1, 8, 0, 0));
 
+        /// <summary>Larger than a .NET decimal, to be kept as it is.</summary>
+        public IdentityColumn OrdersIdentity = new("OrderID", "decimal", 38, "1", "1", "99999999999999999999999999999999999999");
+
         public Task<TableDatabases> GetTableDatabasesAsync(CancellationToken cancellationToken = default)
         {
             DatabaseReads++;
@@ -460,7 +477,7 @@ public sealed class CachingTableStatisticsRepositoryTests : IDisposable
             SizeReads++;
             var tables = new List<(int, string, string)> { (Orders, "dbo", "Orders"), (Customers, "dbo", "Customers") };
             var sizes = new Dictionary<int, (long, long, long)> { [Orders] = (1_000, 800, 200), [Customers] = (50, 10, 0) };
-            return Task.FromResult(new TableSizeList(TableSpace.Merge(tables, sizes, LockedTables), []));
+            return Task.FromResult(new TableSizeList(TableSpace.Merge(tables, sizes, LockedTables, new Dictionary<int, IdentityColumn> { [Orders] = OrdersIdentity }), []));
         }
 
         public Task<TableIndexList> GetTableIndexesAsync(string? database, int objectId, CancellationToken cancellationToken = default)

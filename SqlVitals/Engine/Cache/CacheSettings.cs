@@ -147,9 +147,10 @@ public sealed record CacheKind(string Name, int SchemaVersion, CacheAgeClass Age
     /// Table Statistics' table list and sizes, per database (#260): checked against the database's
     /// create date and its user tables (how many, and the last one created or altered), and shown
     /// past its maximum age while it is read again. A list with a locked table or a failure isn't kept.
+    /// Version 2 has the identity columns (#291).
     /// </summary>
     public static CacheKind TableSizes { get; } =
-        new("table-sizes", 1, CacheAgeClass.CatalogSnapshot) { Title = "Table sizes", RefreshedInBackground = true };
+        new("table-sizes", 2, CacheAgeClass.CatalogSnapshot) { Title = "Table sizes", RefreshedInBackground = true };
 
     /// <summary>
     /// One table's index sizes and usage (#260): checked against the server's start time (usage
