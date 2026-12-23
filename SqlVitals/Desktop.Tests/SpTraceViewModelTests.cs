@@ -581,14 +581,14 @@ public sealed class SpTraceViewModelTests
         Assert.Equal("Capturing: 1 call so far", model.Verdict!.Headline);
         Assert.Contains("dbo.usp_GetOrderHistory", model.Verdict.Why);
         await model.ActCommand.ExecuteAsync(new VerdictAction(SpTraceVerdict.ShowSlowest, "Show the slowest"));
-        Assert.Same(Calls[0], model.SelectedCall?.Event);
+        Assert.Same(Calls[0], model.SelectedCall?.Sources[0]);
         Assert.Equal("OrderService", model.ClientApp.Summary);   // shown already: the ticks stay
 
         // Shown: the verdict counts them, and the slowest is SqlVitals's own.
         model.HideSqlVitals = false;
         Assert.Equal("Capturing: 2 calls so far", model.Verdict!.Headline);
         await model.ActCommand.ExecuteAsync(new VerdictAction(SpTraceVerdict.ShowSlowest, "Show the slowest"));
-        Assert.Same(ours, model.SelectedCall?.Event);
+        Assert.Same(ours, model.SelectedCall?.Sources[0]);
         Assert.False(model.HideSqlVitals);
         model.OnNavigatedFrom();
     }
@@ -604,12 +604,12 @@ public sealed class SpTraceViewModelTests
         await model.OnNavigatedToAsync();
         await model.ToggleTraceCommand.ExecuteAsync(null);
         Tick(2);
-        Assert.DoesNotContain(reset, model.Calls.Select(c => c.Event));
+        Assert.DoesNotContain(reset, model.Calls.Select(c => c.Sources[0]));
 
         await model.ActCommand.ExecuteAsync(new VerdictAction(SpTraceVerdict.ShowSlowest, "Show the slowest"));
 
-        Assert.Same(reset, model.SelectedCall?.Event);
-        Assert.Contains(reset, model.Calls.Select(c => c.Event));
+        Assert.Same(reset, model.SelectedCall?.Sources[0]);
+        Assert.Contains(reset, model.Calls.Select(c => c.Sources[0]));
         Assert.False(model.HideResets);
         model.OnNavigatedFrom();
     }
@@ -630,7 +630,7 @@ public sealed class SpTraceViewModelTests
     private static readonly SpTraceEvent Place  = Nested("module_end", "usp_PlaceOrder", 0.1, 20, 3);
     private static readonly SpTraceEvent Client = Nested("rpc_completed", "dbo.usp_PlaceOrder", 0, 20.3, 4);
 
-    private static SpTraceCall Row(SpTraceViewModel model, SpTraceEvent call) => model.AllCalls.Single(c => ReferenceEquals(c.Event, call));
+    private static SpTraceCall Row(SpTraceViewModel model, SpTraceEvent call) => model.AllCalls.Single(c => c.Sources.Any(s => ReferenceEquals(s, call)));
 
     [Fact]
     public async Task EachCall_SaysWhatCalledIt_AndItsLevel()
@@ -644,7 +644,7 @@ public sealed class SpTraceViewModelTests
         Tick(2);
 
         Assert.Equal(("usp_PriceBasket", 3), (Row(model, Tax).CalledBy, Row(model, Tax).Level));
-        Assert.Equal(("usp_PlaceOrder", 2), (Row(model, Price).CalledBy, Row(model, Price).Level));
+        Assert.Equal(("dbo.usp_PlaceOrder", 2), (Row(model, Price).CalledBy, Row(model, Price).Level));
         Assert.Equal(("(client)", 1), (Row(model, Place).CalledBy, Row(model, Place).Level));
         Assert.Equal(("(client)", 1), (Row(model, Client).CalledBy, Row(model, Client).Level));
         model.OnNavigatedFrom();
@@ -669,11 +669,51 @@ public sealed class SpTraceViewModelTests
         Tick(2);
 
         Assert.Same(price, Row(model, Price));
-        Assert.Equal(("usp_PlaceOrder", 2), (price.CalledBy, price.Level));
-        Assert.Contains(nameof(SpTraceCall.CalledBy), changed);
-        Assert.Contains(nameof(SpTraceCall.Level), changed);
+        Assert.Equal(("dbo.usp_PlaceOrder", 2), (price.CalledBy, price.Level));
+        Assert.Equal([string.Empty], changed);   // every property, once
         Assert.Same(price, model.SelectedCall);
         model.OnNavigatedFrom();
+    }
+
+    // #308: the client's event has the figures and the result, and comes in last.
+    [Fact]
+    public async Task ACallWhoseClientEventComesLater_IsTheSameRow_WithItsFiguresAndResult()
+    {
+        var repo   = Repo();
+        var module = Place with { CpuTimeMs = null, LogicalReads = null, Writes = null };
+        var polls  = new Queue<IReadOnlyList<SpTraceEvent>>([[module], [Client with { Result = "Error" }]]);
+        repo.PollTraceEventsAsync = () => Task.FromResult(polls.Count > 0 ? polls.Dequeue() : []);
+        var (model, _) = Connected(repo);
+        await model.OnNavigatedToAsync();
+        await model.ToggleTraceCommand.ExecuteAsync(null);
+        Tick(2);
+        var row = Assert.Single(model.Calls);
+        model.SelectedCall = row;
+        Assert.Null(row.Event.LogicalReads);
+
+        Tick(2);
+
+        Assert.Same(row, Assert.Single(model.Calls));
+        Assert.Same(row, model.SelectedCall);
+        Assert.Equal((10L, "Error"), (row.Event.LogicalReads, row.Event.Result));
+        Assert.Equal(["Error"], model.Result.Items.Select(i => i.Value));
+        Assert.Contains("1 failed.", model.Verdict!.Why);
+        model.OnNavigatedFrom();
+    }
+
+    [Fact]
+    public void TheOldestCallsGo_WithTheirEvents()
+    {
+        var list = new SpTraceCallList(maxRows: 3);
+        list.Add([Tax, Price]);
+        list.Add([Calls[0], Calls[1], Calls[2]]);   // Tax and Price go
+
+        list.Add([Place, Client]);
+
+        Assert.Equal(3, list.Rows.Count);
+        Assert.Equal(["dbo.usp_PriceBasket", "dbo.usp_BillOrder", "dbo.usp_PlaceOrder"], list.Rows.Select(r => r.Event.ObjectName));
+        list.Clear();
+        Assert.Empty(list.Rows);
     }
 
     [Fact]
@@ -687,14 +727,14 @@ public sealed class SpTraceViewModelTests
         await model.ToggleTraceCommand.ExecuteAsync(null);
         Tick(2);
         Assert.False(model.TopLevelOnly);
-        Assert.Equal(5, model.Calls.Count);
+        Assert.Equal(4, model.Calls.Count);
 
         model.TopLevelOnly = true;
 
-        // The client's two calls, once each: usp_PlaceOrder's module_end repeats its rpc_completed row.
+        // The client's two calls, once each: usp_PlaceOrder's module_end is in its row (#308).
         Assert.Equal(new[] { "dbo.usp_PlaceOrder", "dbo.usp_GetOrderHistory" }.Order(StringComparer.Ordinal),
                      model.Calls.Select(c => c.Event.ObjectName).Order(StringComparer.Ordinal));
-        Assert.Equal("Showing 2 of 5", model.FilterCount);
+        Assert.Equal("Showing 2 of 4", model.FilterCount);
 
         model.ClearFiltersCommand.Execute(null);
 

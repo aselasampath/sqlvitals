@@ -101,10 +101,10 @@ public static partial class SpTraceXmlParser
         }
 
         var statement = Get(fields, "statement") ?? Get(fields, "batch_text");
-        var objectName = Get(fields, "object_name") ?? ExtractProcedureName(statement);
+        // A batch has no procedure's name of its own: what it calls is read from its text (CallTextReader).
+        var objectName = Get(fields, "object_name") ?? (eventName == SpTraceEvent.Batch ? null : ExtractProcedureName(statement));
 
-        // module_end does not expose logical_reads / writes at all; missing means zero.
-        var durationUs = ReadLong(fields, "duration");
+        var durationUs = ReadLong(fields, "duration") ?? 0;
         return new SpTraceEvent(
             EventTime:      ReadTimestamp(el),
             EventName:      eventName,
@@ -112,19 +112,23 @@ public static partial class SpTraceXmlParser
             ObjectType:     Get(texts, "object_type") ?? Get(fields, "object_type"),
             DatabaseName:   Get(fields, "database_name"),
             DurationMs:     MicrosecondsToMilliseconds(durationUs),
-            CpuTimeMs:      MicrosecondsToMilliseconds(ReadLong(fields, "cpu_time")),
+            CpuTimeMs:      ReadLong(fields, "cpu_time") is { } cpuUs ? MicrosecondsToMilliseconds(cpuUs) : null,
             LogicalReads:   ReadLong(fields, "logical_reads"),
             PhysicalReads:  ReadLong(fields, "physical_reads"),
             Writes:         ReadLong(fields, "writes"),
             RowsReturned:   ReadLong(fields, "row_count"),
-            SessionId:      (int)ReadLong(fields, "session_id"),
+            SessionId:      (int)(ReadLong(fields, "session_id") ?? 0),
             LoginName:      Get(fields, "username"),
             ClientAppName:  Get(fields, "client_app_name"),
             ClientHostName: Get(fields, "client_hostname"),
             Statement:      statement,
             ActivityId:     Get(fields, "attach_activity_id"))
         {
-            DurationUs = durationUs,
+            DurationUs  = durationUs,
+            Result      = Get(texts, "result"),
+            ErrorNumber = (int?)ReadLong(fields, "error_number"),
+            Error       = Get(fields, "message"),
+            IsCaught    = string.Equals(Get(fields, "is_intercepted"), "true", StringComparison.OrdinalIgnoreCase),
         };
     }
 
@@ -133,11 +137,12 @@ public static partial class SpTraceXmlParser
     private static string? Get(Dictionary<string, string> fields, string key) =>
         fields.TryGetValue(key, out var v) && !string.IsNullOrWhiteSpace(v) ? v : null;
 
-    private static long ReadLong(Dictionary<string, string> fields, string key) =>
+    // Null when the event doesn't have it: module_end reports no CPU, reads or writes (#308).
+    private static long? ReadLong(Dictionary<string, string> fields, string key) =>
         fields.TryGetValue(key, out var v)
         && long.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
             ? parsed
-            : 0L;
+            : null;
 
     private static long ReadLongAttribute(XElement el, string name) =>
         long.TryParse((string?)el.Attribute(name), NumberStyles.Integer,

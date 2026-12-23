@@ -6,6 +6,7 @@ using SqlVitals.Engine.Models;
 using SqlVitals.Engine.Monitoring;
 using SqlVitals.Engine.Repositories;
 using SqlVitals.Engine.Service;
+using SqlVitals.Engine.Tracing;
 using SqlVitals.Engine.Verdicts;
 
 namespace SqlVitals.Desktop.ViewModels.Pages;
@@ -16,7 +17,7 @@ namespace SqlVitals.Desktop.ViewModels.Pages;
 /// (<see cref="ISpTraceRepository"/>). Opening the page or Refresh never starts a trace: that runs
 /// a session on the server, so only Start Trace does, and leaving the page drops it. While it runs,
 /// the timer polls it. The verdict says what the capture is doing. Each call says what called it
-/// (<see cref="SpTraceNesting"/>), worked out again as calls arrive.
+/// and with which values, one row a call whichever events told of it (#308, <see cref="TraceCalls"/>).
 /// </summary>
 public sealed partial class SpTraceViewModel : PageViewModel
 {
@@ -31,7 +32,7 @@ public sealed partial class SpTraceViewModel : PageViewModel
     private readonly IDialogService _dialogs;
 
     // Every call kept, oldest first; the grid shows those the filters let through, newest first.
-    private readonly List<SpTraceCall> _allCalls = [];
+    private readonly SpTraceCallList _calls = new(MaxRowsRetained);
 
     private TraceSessionStatus _status = TraceSessionStatus.Stopped("SqlVitals_SpTrace");
 
@@ -227,11 +228,7 @@ public sealed partial class SpTraceViewModel : PageViewModel
             var fresh = await _trace.PollTraceEventsAsync(cancel);
             if (fresh.Count > 0)
             {
-                _allCalls.AddRange(fresh.Select(call => new SpTraceCall(call)));
-                var excess = _allCalls.Count - MaxRowsRetained;
-                if (excess > 0)
-                    _allCalls.RemoveRange(0, excess);
-                ResolveCallers();
+                _calls.Add(fresh);
                 RefreshFilterChoices();   // and filters them again
                 UpdateVerdict();
             }
@@ -291,21 +288,12 @@ public sealed partial class SpTraceViewModel : PageViewModel
     private string _filterCount = "";
 
     /// <summary>Every call kept; for tests.</summary>
-    internal IReadOnlyList<SpTraceCall> AllCalls => _allCalls;
-
-    // What called each call (#238). A caller ends after the calls it made, so a call read before
-    // its caller gets it on a later poll: all of them are worked out again, each row changed in place.
-    private void ResolveCallers()
-    {
-        var nesting = SpTraceNesting.Resolve(_allCalls.ConvertAll(c => c.Event));
-        for (int i = 0; i < _allCalls.Count; i++)
-            _allCalls[i].Nesting = nesting[i];
-    }
+    internal IReadOnlyList<SpTraceCall> AllCalls => _calls.Rows;
 
     [RelayCommand]
     private void Clear()
     {
-        _allCalls.Clear();
+        _calls.Clear();
         RefreshFilterChoices();   // and filters them again
         Cleared?.Invoke();
         UpdateVerdict();
@@ -332,11 +320,14 @@ public sealed partial class SpTraceViewModel : PageViewModel
     public MultiFilterChoices Host { get; } = new();
     public MultiFilterChoices Event { get; } = new();
 
+    /// <summary>OK, Error or Abort (#308); a call whose event doesn't say has none.</summary>
+    public MultiFilterChoices Result { get; } = new();
+
     // Each box, and the value of a call it filters on.
     private (MultiFilterChoices Box, Func<SpTraceEvent, string?> Value)[] FilterFields =>
     [
         (Database, c => c.DatabaseName), (Login, c => c.LoginName), (ClientApp, c => c.ClientAppName),
-        (Host, c => c.ClientHostName), (Event, c => c.EventName),
+        (Host, c => c.ClientHostName), (Event, c => c.EventName), (Result, c => c.Result),
     ];
 
     private IEnumerable<MultiFilterChoices> FilterBoxes => FilterFields.Select(f => f.Box);
@@ -370,9 +361,8 @@ public sealed partial class SpTraceViewModel : PageViewModel
     private bool _hideSqlVitals = true;
 
     /// <summary>
-    /// Only the calls the client made, once each (#238): a nested call's time is in its caller's
-    /// too, and so is the module_end that repeats an rpc_completed row, so totals over the grid
-    /// aren't counted twice. A call whose level isn't known stays.
+    /// Only the calls the client made (#238): a nested call's time is in its caller's too, so totals
+    /// over the grid aren't counted twice. A call whose level isn't known stays.
     /// </summary>
     [ObservableProperty]
     private bool _topLevelOnly;
@@ -438,7 +428,7 @@ public sealed partial class SpTraceViewModel : PageViewModel
     private void RefreshFilterChoices() => HoldingFilters(() =>
     {
         foreach (var (box, value) in FilterFields)
-            box.Replace(_allCalls.Select(c => value(c.Event)));
+            box.Replace(AllCalls.Select(c => value(c.Event)));
     });
 
     private static long? ReadLong(string text) => long.TryParse(text.Trim(), out var n) && n >= 0 ? n : null;
@@ -456,7 +446,7 @@ public sealed partial class SpTraceViewModel : PageViewModel
         var minCpu   = ReadLong(MinCpuText);
         var minReads = ReadLong(MinReadsText);
 
-        IEnumerable<SpTraceCall> query = _allCalls;
+        IEnumerable<SpTraceCall> query = AllCalls;
         if (search.Length > 0)
             query = query.Where(c => c.Event.ObjectName?.Contains(search, StringComparison.OrdinalIgnoreCase) == true ||
                                      c.Event.Statement?.Contains(search, StringComparison.OrdinalIgnoreCase) == true);
@@ -473,7 +463,7 @@ public sealed partial class SpTraceViewModel : PageViewModel
         if (HideSqlVitals)
             query = query.Where(c => !IsSqlVitals(c.Event.ClientAppName));
         if (TopLevelOnly)
-            query = query.Where(c => c.Nesting.IsTopLevel);
+            query = query.Where(c => !c.Nesting.IsNested);
 
         // Newest first: the interesting row on a live trace is the one that just arrived.
         var filtered = query.OrderByDescending(c => c.Event.EventTime).ToList();
@@ -481,8 +471,8 @@ public sealed partial class SpTraceViewModel : PageViewModel
         Calls.Replace(filtered);
         SelectedCall = selected is not null && filtered.Contains(selected) ? selected : null;
 
-        NoCalls     = filtered.Count > 0 ? null : _allCalls.Count == 0 ? "No calls captured yet." : "No captured calls match the current filters.";
-        FilterCount = filtered.Count == _allCalls.Count ? $"{_allCalls.Count:N0} calls" : $"Showing {filtered.Count:N0} of {_allCalls.Count:N0}";
+        NoCalls     = filtered.Count > 0 ? null : AllCalls.Count == 0 ? "No calls captured yet." : "No captured calls match the current filters.";
+        FilterCount = filtered.Count == AllCalls.Count ? $"{AllCalls.Count:N0} calls" : $"Showing {filtered.Count:N0} of {AllCalls.Count:N0}";
 
         if (AutoScroll && filtered.Count > 0)
             ScrollTo?.Invoke(filtered[0]);
@@ -544,7 +534,7 @@ public sealed partial class SpTraceViewModel : PageViewModel
     // own while they're hidden (#237), or its ring-buffer read would often be the slowest.
     private IReadOnlyList<SpTraceEvent> VerdictCalls => [.. VerdictRows.Select(c => c.Event)];
 
-    private IEnumerable<SpTraceCall> VerdictRows => _allCalls.Where(c => !HideSqlVitals || !IsSqlVitals(c.Event.ClientAppName));
+    private IEnumerable<SpTraceCall> VerdictRows => AllCalls.Where(c => !HideSqlVitals || !IsSqlVitals(c.Event.ClientAppName));
 
     protected override Task OnActionAsync(VerdictAction action) => action.Key switch
     {

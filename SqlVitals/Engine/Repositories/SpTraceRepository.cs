@@ -43,7 +43,6 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
     // made it on the server. Read by StopTraceAsync before it has the gate, as _starting is.
     private volatile bool _sessionCreated;
     private volatile bool _starting;
-    private bool      _filterModulesClientSide;  // server rejected the object_type predicate
     private bool      _isAzureSqlDb;
     private TraceMode _mode = TraceMode.DmvFallback;
     private string?   _modeReason;
@@ -229,8 +228,9 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
             {
                 // When the server would not take the object_type predicate, module_end is
                 // also carrying functions and triggers. Drop them here.
-                if (_filterModulesClientSide && !ev.IsStoredProcedure) continue;
+                if (!ev.IsStoredProcedure) continue;
                 if (!MarkSeen(ev.DedupKey)) continue;
+                _ = ev.Text;   // parsed here, off the window's thread (#308)
                 fresh.Add(ev);
             }
 
@@ -336,22 +336,24 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
             "sqlserver.client_app_name, sqlserver.client_hostname";
 
         // module_end fires for every module type — functions and triggers on a busy OLTP
-        // server would swamp the buffer, so restrict it to stored procedures where the
-        // server allows it. 8272 is the object_type map value for a stored procedure, but
-        // not every edition and build accepts that predicate (Azure SQL Database rejects
-        // it outright), so fall back to a session without it and filter client-side
-        // instead. Losing the predicate costs bandwidth, not correctness.
-        string BuildDdl(bool withObjectTypePredicate)
+        // server would swamp the buffer, so restrict it to stored procedures ("P ", or "PC" for a
+        // CLR one). A batch is captured for the EXEC it holds, which has the call's CPU, reads and
+        // result (#308). SQL Server 2017-2025 take both filters; a build that refuses one gets a
+        // session without them, and the app drops the rest itself. That costs bandwidth, not
+        // correctness.
+        string BuildDdl(bool withTextPredicates)
         {
-            var modulePredicate = withObjectTypePredicate
-                ? $"duration >= {minDurationUs} AND object_type = 8272{dbPredicate}"
-                : $"duration >= {minDurationUs}{dbPredicate}";
+            var filters         = $"duration >= {minDurationUs}{dbPredicate}";
+            var modulePredicate = withTextPredicates ? $"{filters} AND sqlserver.like_i_sql_ansi_string(object_type, 'P%')" : filters;
+            var batchPredicate  = withTextPredicates ? $"{filters} AND sqlserver.like_i_sql_unicode_string(batch_text, N'%EXEC%')" : filters;
 
             return SqlScripts.Get("SpTrace/CreateSession")
                 .Replace("/*SESSION*/", _sessionName)
                 .Replace("/*SCOPE*/", scope)
                 .Replace("/*ACTIONS*/", actions)
-                .Replace("/*RPC_PREDICATE*/", $"duration >= {minDurationUs}{dbPredicate}")
+                .Replace("/*RPC_PREDICATE*/", filters)
+                .Replace("/*BATCH_PREDICATE*/", batchPredicate)
+                .Replace("/*ERROR_PREDICATE*/", $"severity > 10{dbPredicate}")
                 .Replace("/*MODULE_PREDICATE*/", modulePredicate)
                 .Replace("/*MAX_MEMORY_KB*/", maxMemoryKb.ToString(CultureInfo.InvariantCulture))
                 .Replace("/*MAX_EVENTS*/", maxEvents.ToString(CultureInfo.InvariantCulture));
@@ -359,16 +361,14 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
 
         try
         {
-            await Exec(conn, BuildDdl(withObjectTypePredicate: true), cancellationToken);
-            _filterModulesClientSide = false;
+            await Exec(conn, BuildDdl(withTextPredicates: true), cancellationToken);
         }
         catch (WaitStatsException)
         {
             // A failed CREATE leaves nothing behind, but drop defensively in case the
             // statement partially applied before erroring.
             await DropSessionAsync(conn, _sessionName, cancellationToken);
-            await Exec(conn, BuildDdl(withObjectTypePredicate: false), cancellationToken);
-            _filterModulesClientSide = true;
+            await Exec(conn, BuildDdl(withTextPredicates: false), cancellationToken);
         }
 
         await Exec(conn, SqlScripts.Get("SpTrace/StartSession").Replace("/*SESSION*/", _sessionName).Replace("/*SCOPE*/", scope), cancellationToken);
@@ -458,7 +458,6 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
         _seenEventKeys.Clear();
         _seenEventOrder.Clear();
         _previousStats   = [];
-        _filterModulesClientSide = false;
         _eventsCaptured  = 0;
         _eventsDropped   = 0;
         _targetTruncated = false;

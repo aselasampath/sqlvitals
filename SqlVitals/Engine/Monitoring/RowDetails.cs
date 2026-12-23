@@ -73,7 +73,11 @@ public static class RowDetails
     public static IReadOnlyList<DetailRow> Rows(SpTraceEvent call, CallNesting nesting = default) =>
     [
         new("Time", call.EventTime.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.CurrentCulture)),
-        new("Procedure", string.IsNullOrWhiteSpace(call.ObjectName) ? "—" : call.ObjectName),
+        new("Procedure", string.IsNullOrWhiteSpace(call.ProcedureText) ? "—" : call.ProcedureText),
+        .. Parameters(call.Text),
+        new("Result", call.Result is null ? "— (not reported for this event)"
+            : call.Error is null ? call.Result
+            : $"{call.Result} {call.ErrorNumber}: {call.Error}", call.Failed),
         new("Called by", nesting.CalledBy ?? "— (not known)"),
         new("Level", nesting.Level is { } level
             ? level.ToString(CultureInfo.CurrentCulture) + (level > 1 ? ": its time is in its caller's too" : "")
@@ -81,15 +85,25 @@ public static class RowDetails
         new("Event", call.EventName),
         new("Database", call.DatabaseName ?? "—"),
         new("Duration", $"{N(call.DurationMs)} ms"),
-        new("CPU", $"{N(call.CpuTimeMs)} ms"),
-        new("Reads", $"{N(call.LogicalReads)} logical, {N(call.PhysicalReads)} physical"),
-        new("Writes", N(call.Writes)),
-        new("Rows", N(call.RowsReturned)),
+        new("CPU", Known(call.CpuTimeMs, " ms")),
+        new("Reads", call.LogicalReads is null ? NotReported : $"{Known(call.LogicalReads)} logical, {Known(call.PhysicalReads)} physical"),
+        new("Writes", Known(call.Writes)),
+        new("Rows", Known(call.RowsReturned)),
         new("Session", call.SessionId.ToString(CultureInfo.CurrentCulture)),
         new("Login", call.LoginName ?? "—"),
         new("Application", call.ClientAppName ?? "—"),
         new("Host", call.ClientHostName ?? "—"),
     ];
+
+    private const string NotReported = "— (not reported for this event)";
+
+    private static string Known(long? figure, string unit = "") => figure is { } known ? N(known) + unit : NotReported;
+
+    // Each parameter with its whole value (#308); one passed by position by its number.
+    private static IEnumerable<DetailRow> Parameters(Tracing.CallText? text) =>
+        (text?.Parameters ?? []).Select((p, i) => new DetailRow(
+            p.Name ?? string.Create(CultureInfo.CurrentCulture, $"Parameter {i + 1}"),
+            p.Text + (p.IsOutput ? " (output)" : "") + (p.IsValue ? "" : " (a variable: the trace doesn't have its value)")));
 
     // ── #150: the Resources, Maintenance, Configuration and global pages ─────
 

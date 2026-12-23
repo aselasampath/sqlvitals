@@ -267,6 +267,46 @@ public sealed partial class SqlServerFixture : IAsyncLifetime
         await cmd.ExecuteNonQueryAsync();
     }
 
+    /// <summary>The batch <see cref="RunCallsAsync"/> ends with.</summary>
+    public const string LastCall = "EXEC trace.[Inner] 1; EXEC trace.[Inner] 2";
+
+    /// <summary>
+    /// Calls the trace schema's procedures each way an application does (#308), as
+    /// <paramref name="application"/>; the calls that are meant to fail do.
+    /// </summary>
+    public async Task RunCallsAsync(string application)
+    {
+        await using var conn = await OpenAsync(new SqlConnectionStringBuilder(Target.ConnectionString) { ApplicationName = application, Pooling = false }.ConnectionString);
+
+        async Task Run(string sql, CommandType type, int timeout, params SqlParameter[] parameters)
+        {
+            await using var cmd = new SqlCommand(sql, conn) { CommandType = type, CommandTimeout = timeout };
+            cmd.Parameters.AddRange(parameters);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        Task Procedure(string name, params SqlParameter[] parameters) => Run(name, CommandType.StoredProcedure, 60, parameters);
+        Task Text(string sql, params SqlParameter[] parameters) => Run(sql, CommandType.Text, 60, parameters);
+
+        await Procedure("trace.Typed", new("@I", 8812), new("@S", "O'Brien, é中"), new("@V", SqlDbType.VarChar, 20) { Value = "a,b" },
+            new("@D", SqlDbType.Date) { Value = new DateTime(2026, 1, 2) }, new("@B", new byte[] { 1, 0xAB }),
+            new("@M", SqlDbType.Decimal) { Precision = 12, Scale = 2, Value = 12.5m }, new("@N", DBNull.Value),
+            new("@O", SqlDbType.Int) { Direction = ParameterDirection.Output });
+        var ids = new DataTable();
+        ids.Columns.Add("Id", typeof(int));
+        ids.Rows.Add(1);
+        ids.Rows.Add(2);
+        await Procedure("trace.TableOf", new SqlParameter("@T", SqlDbType.Structured) { TypeName = "trace.Ids", Value = ids });
+        await Text("EXEC trace.[Outer] 7");
+        await Text("EXEC trace.[Outer] @CustId = @p0", new SqlParameter("@p0", 77));
+        await Assert.ThrowsAsync<SqlException>(() => Text("EXEC trace.Fails 1"));
+        await Assert.ThrowsAsync<SqlException>(() => Procedure("trace.Fails", new SqlParameter("@How", 2)));
+        await Procedure("trace.Fails", new SqlParameter("@How", 3));
+        await Assert.ThrowsAsync<SqlException>(() => Run("trace.Slow", CommandType.StoredProcedure, 1));
+        await Text("SELECT Name FROM dbo.Customers WHERE Code = @p0", new SqlParameter("@p0", "C00017"));
+        await Text("SELECT 1 -- EXEC trace.[Inner]");
+        await Text(LastCall);
+    }
+
     /// <summary>A query's rows as text, for a failed assertion's message: what the server holds.</summary>
     public async Task<string> DescribeAsync(string sql)
     {

@@ -221,11 +221,12 @@ public sealed class Wave4PagesTests : IDisposable
         UiThread.Wait(page.ViewModel.RefreshAsync());
 
         Assert.Equal("usp_PriceBasket", ((SpTraceCall)page.CallsGrid.SelectedItem).Event.ObjectName);
-        Assert.Contains("Called by: usp_PlaceOrder", view.RowTexts);
+        Assert.Contains("Called by: dbo.usp_PlaceOrder", view.RowTexts);
         Assert.Contains("Level: 2: its time is in its caller's too", view.RowTexts);
         Assert.Equal(0, drawn);   // the rows only: the statement and the plan stay as they were
 
-        // Top-level only: the client's call once, its rpc_completed row.
+        // The client's call is one row (#308), which Top-level only keeps.
+        Assert.Equal(2, page.CallsGrid.Items.Count);
         page.ChkTopLevelOnly.IsChecked = true;
         var top = Assert.Single(page.CallsGrid.Items.Cast<SpTraceCall>());
         Assert.Equal(("rpc_completed", 1), (top.Event.EventName, top.Level));

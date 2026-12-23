@@ -124,6 +124,43 @@ BEGIN
     EXEC dbo.NestMiddle;
 END
 GO
+-- SP Trace's values, figures and results (#308): each way a call can be made, and can fail.
+CREATE SCHEMA trace;
+GO
+CREATE TYPE trace.Ids AS TABLE (Id int NOT NULL);
+GO
+CREATE PROCEDURE trace.Typed @I int, @S nvarchar(100), @V varchar(20), @D date, @B varbinary(20), @M decimal(12, 2), @N nvarchar(20), @O int OUTPUT
+AS
+SET @O = 42;
+GO
+CREATE PROCEDURE trace.TableOf @T trace.Ids READONLY
+AS
+SELECT COUNT(*) AS Ids FROM @T;
+GO
+CREATE PROCEDURE trace.[Inner] @Id int
+AS
+SELECT COUNT(*) AS Orders FROM dbo.Orders WHERE OrderId > @Id;
+GO
+CREATE PROCEDURE trace.[Outer] @CustId int
+AS
+EXEC trace.[Inner] @Id = @CustId;
+GO
+CREATE PROCEDURE trace.Fails @How int
+AS
+IF @How = 1 RAISERROR('boom', 16, 1);
+IF @How = 2 SELECT 1 / 0 AS Fails;
+IF @How = 3
+BEGIN TRY
+    SELECT 1 / 0 AS Fails;
+END TRY
+BEGIN CATCH
+    SELECT 'caught' AS Fine;
+END CATCH
+GO
+CREATE PROCEDURE trace.Slow
+AS
+WAITFOR DELAY '00:00:10';
+GO
 EXEC sp_create_plan_guide
     @name = N'PG_Orders_MaxDop1',
     @stmt = N'SELECT COUNT(*) FROM dbo.Orders WHERE Amount > 100',

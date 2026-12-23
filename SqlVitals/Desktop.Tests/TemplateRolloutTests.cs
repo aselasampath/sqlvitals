@@ -697,6 +697,7 @@ public sealed class TemplateRolloutTests : IDisposable
                 page.CallsGrid.Columns.Single(c => Equals(c.Header, header)).OnCopyingCellClipboardContent(page.CallsGrid.SelectedItem);
             Assert.Equal("(client)", Copied("Called by"));
             Assert.Equal(1, Copied("Level"));
+            Assert.Equal("@CustomerId=1042", Copied("Parameters / SQL"));
 
             // The labels as drawn: an underscore not doubled would be taken for an access key.
             Assert.Equal("Hide sp_reset_connection", Shown(page.ChkHideResets));
@@ -712,7 +713,8 @@ public sealed class TemplateRolloutTests : IDisposable
         Assert.Equal(["Cached plan of the procedure"], view.PlanHeadings);
         Assert.Contains("Called by: (client)", view.RowTexts);   // an RPC: the client's (#238)
         Assert.Contains("Level: 1", view.RowTexts);
-        Assert.Equal(14, page.CallsGrid.Columns.Count);   // with Called by and Level (#238)
+        Assert.Equal(17, page.CallsGrid.Columns.Count);   // with Parameters / SQL, Physical and Result (#308)
+        Assert.Contains("@CustomerId: 1042", view.RowTexts);
         Assert.Equal(9, page.AggregateGrid.Columns.Count);
     });
 

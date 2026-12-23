@@ -20,7 +20,7 @@ public partial class SpTracePage : Page, IPageContext, IDetailsSource
     // ── The details drawer (#149): the selected call ─────────────────────────
     // Its figures, its statement with Copy, and its procedure's cached plan, drawn here or in a
     // window as View Plan opened it. The pane below the calls moved here.
-    private const string SelectHint = "Select a call to see its statement, its figures and its procedure's plan.";
+    private const string SelectHint = "Select a call to see its parameters, its figures, its statement and its procedure's plan.";
 
     private RowDetailsView? _detailsView;
 
@@ -43,12 +43,12 @@ public partial class SpTracePage : Page, IPageContext, IDetailsSource
         Follow(shown);
         var call = shown.Event;
         List<DrawerPlan> plans = [];
-        if (call.ObjectName is { Length: > 0 } objectName)
+        if (call is { IsQuery: false, ObjectName: { Length: > 0 } objectName })
             plans.Add(new("Cached plan of the procedure", () => ViewModel.PlanOfAsync(objectName), $"Execution plan · {objectName}"));
         _detailsView ??= new RowDetailsView();
-        _detailsView.Show(RowDetails.Rows(call, shown.Nesting), string.IsNullOrEmpty(call.ObjectName) ? "Statement" : $"Statement — {call.ObjectName}",
+        _detailsView.Show(RowDetails.Rows(call, shown.Nesting), string.IsNullOrEmpty(call.ProcedureText) ? "Statement" : $"Statement — {call.ProcedureText}",
                           call.Statement, plans, isQuery: true);
-        Details = new(string.IsNullOrEmpty(call.ObjectName) ? "Call" : call.ObjectName, _detailsView, SelectHint);
+        Details = new(string.IsNullOrEmpty(call.ProcedureText) ? "Call" : call.ProcedureText, _detailsView, SelectHint);
         DetailsChanged?.Invoke(open);
     }
 
@@ -63,7 +63,7 @@ public partial class SpTracePage : Page, IPageContext, IDetailsSource
 
     private void OnShownChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(SpTraceCall.Nesting) && _shown is { } call)
+        if (_shown is { } call)
             _detailsView?.ShowRows(RowDetails.Rows(call.Event, call.Nesting));
     }
 

@@ -1,10 +1,13 @@
 using SqlVitals.Engine.Models;
-using SqlVitals.Engine.Repositories;
+using SqlVitals.Engine.Tracing;
 
-namespace SqlVitals.Engine.Tests.Repositories;
+namespace SqlVitals.Engine.Tests.Tracing;
 
-/// <summary>Live Calls' Called by and Level (#238): each call's caller, from its request's activity id and its span.</summary>
-public class SpTraceNestingTests
+/// <summary>
+/// The captured events as calls: each call's caller and level (#238), from its request's activity id and
+/// its span, and one row a call whichever events told of it (#308).
+/// </summary>
+public class TraceCallsTests
 {
     private const string Request = "5A4D5C9E-1B2C-4D3E-8F90-0A1B2C3D4E5F";
 
@@ -23,7 +26,22 @@ public class SpTraceNestingTests
     private static SpTraceEvent Rpc(string name, double startMs, double durationMs, int seq, string? request = Request) =>
         Call(name, startMs, durationMs, seq, "rpc_completed", request);
 
-    private static IReadOnlyList<CallNesting> Resolve(params SpTraceEvent[] events) => SpTraceNesting.Resolve(events);
+    // Each event's nesting: that of the row it is in.
+    private static IReadOnlyList<CallNesting> Resolve(params SpTraceEvent[] events)
+    {
+        var rows = TraceCalls.Resolve(events);
+        return events.Select(e => rows.Single(r => r.Sources.Any(s => ReferenceEquals(s, e))).Nesting).ToList();
+    }
+
+    private static SpTraceEvent Batch(string sql, double startMs, double durationMs, int seq, string result = "OK") =>
+        Call(null, startMs, durationMs, seq, "sql_batch_completed") with { Statement = sql, CpuTimeMs = 7, LogicalReads = 90, Result = result };
+
+    // module_end, as SQL Server writes it: no CPU, reads or writes, and the EXEC that called it.
+    private static SpTraceEvent Module(string name, double startMs, double durationMs, int seq, string? exec = null) =>
+        Call(name, startMs, durationMs, seq) with { Statement = exec, CpuTimeMs = null, LogicalReads = null, PhysicalReads = null, Writes = null };
+
+    private static SpTraceEvent Error(int number, double atMs, int seq, bool caught = false) =>
+        Call(null, atMs, 0, seq, "error_reported") with { ErrorNumber = number, Error = "boom", IsCaught = caught };
 
     [Fact]
     public void AToBToC_EachIsCalledByTheOneAbove_OneLevelDeeper()
@@ -37,10 +55,10 @@ public class SpTraceNestingTests
         var nesting = Resolve(rpc, a, b, c);
 
         Assert.Equal(new CallNesting(CallNesting.Client, 1), nesting[0]);
-        Assert.Equal(new CallNesting(CallNesting.Client, 1, RepeatsRpc: true), nesting[1]);
-        Assert.Equal(new CallNesting("A", 2), nesting[2]);
+        Assert.Equal(new CallNesting(CallNesting.Client, 1), nesting[1]);
+        Assert.Equal(new CallNesting("dbo.A", 2), nesting[2]);
         Assert.Equal(new CallNesting("B", 3), nesting[3]);
-        Assert.Equal([true, false, false, false], nesting.Select(n => n.IsTopLevel));
+        Assert.Equal(3, TraceCalls.Resolve([rpc, a, b, c]).Count);   // the RPC and A's module_end are one
     }
 
     [Fact]
@@ -48,12 +66,13 @@ public class SpTraceNestingTests
     {
         var nesting = Resolve(Call("usp_GetOrders", 0.2, 40, 1), Rpc("dbo.usp_GetOrders", 0, 40.5, 2));
 
-        Assert.Equal(new CallNesting(CallNesting.Client, 1, RepeatsRpc: true), nesting[0]);
+        Assert.Equal(new CallNesting(CallNesting.Client, 1), nesting[0]);
         Assert.Equal(new CallNesting(CallNesting.Client, 1), nesting[1]);
         Assert.All(nesting, n => Assert.False(n.IsNested));
 
-        // Top-level only keeps one of them, the rpc_completed row: the same call isn't counted twice.
-        Assert.Equal([false, true], nesting.Select(n => n.IsTopLevel));
+        // One row, with the rpc_completed event's figures: the same call isn't counted twice.
+        var row = Assert.Single(TraceCalls.Resolve([Module("usp_GetOrders", 0.2, 40, 1), Rpc("dbo.usp_GetOrders", 0, 40.5, 2) with { LogicalReads = 90 }]));
+        Assert.Equal(("rpc_completed", 90L, 2), (row.Event.EventName, row.Event.LogicalReads, row.Sources.Count));
     }
 
     [Fact]
@@ -62,7 +81,7 @@ public class SpTraceNestingTests
         var nesting = Resolve(Call("B", 5, 3, 1), Call("usp_A", 0.2, 20, 2), Call(null!, 0, 20.4, 3, "rpc_completed"));
 
         Assert.Equal(new CallNesting("usp_A", 2), nesting[0]);
-        Assert.Equal(new CallNesting(CallNesting.Client, 1, RepeatsRpc: true), nesting[1]);
+        Assert.Equal(new CallNesting(CallNesting.Client, 1), nesting[1]);
         Assert.Equal(new CallNesting(CallNesting.Client, 1), nesting[2]);
     }
 
@@ -117,9 +136,9 @@ public class SpTraceNestingTests
         // A calls B twice: two rows of B, both A's.
         var nesting = Resolve(Call("B", 1, 3, 1), Call("B", 5, 3, 2), Call("A", 0.2, 10, 3), Rpc("dbo.A", 0, 10.4, 4));
 
-        Assert.Equal(new CallNesting("A", 2), nesting[0]);
-        Assert.Equal(new CallNesting("A", 2), nesting[1]);
-        Assert.Equal(new CallNesting(CallNesting.Client, 1, RepeatsRpc: true), nesting[2]);
+        Assert.Equal(new CallNesting("dbo.A", 2), nesting[0]);
+        Assert.Equal(new CallNesting("dbo.A", 2), nesting[1]);
+        Assert.Equal(new CallNesting(CallNesting.Client, 1), nesting[2]);
     }
 
     [Fact]
@@ -128,8 +147,8 @@ public class SpTraceNestingTests
         // The client calls dbo.A, which calls itself: the outer module_end is the RPC's.
         var nesting = Resolve(Call("A", 2, 3, 1), Call("A", 0.2, 8, 2), Rpc("dbo.A", 0, 8.4, 3));
 
-        Assert.Equal(new CallNesting("A", 2), nesting[0]);
-        Assert.Equal(new CallNesting(CallNesting.Client, 1, RepeatsRpc: true), nesting[1]);
+        Assert.Equal(new CallNesting("dbo.A", 2), nesting[0]);
+        Assert.Equal(new CallNesting(CallNesting.Client, 1), nesting[1]);
         Assert.Equal(new CallNesting(CallNesting.Client, 1), nesting[2]);
     }
 
@@ -162,7 +181,7 @@ public class SpTraceNestingTests
 
         var nesting = Resolve(b, Call("A", 0.2, 900, 2), Rpc("dbo.A", 0, 900.4, 3));
 
-        Assert.Equal(new CallNesting("A", 2), nesting[0]);
+        Assert.Equal(new CallNesting("dbo.A", 2), nesting[0]);
     }
 
     [Fact]
@@ -175,12 +194,11 @@ public class SpTraceNestingTests
     }
 
     [Fact]
-    public void ProceduresUnderSpExecutesql_AreCalledByIt()
+    public void ProceduresUnderSpExecutesql_AreCalledByTheQuery()
     {
-        // sp_executesql's own module_end isn't captured (it isn't a stored procedure): the RPC row is the caller.
         var nesting = Resolve(Call("usp_Inner", 1, 5, 1), Rpc("sp_executesql", 0, 7, 2));
 
-        Assert.Equal(new CallNesting("sp_executesql", 2), nesting[0]);
+        Assert.Equal(new CallNesting(CallNesting.Query, 2), nesting[0]);
     }
 
     [Fact]
@@ -192,8 +210,8 @@ public class SpTraceNestingTests
 
         Assert.Equal(new CallNesting(CallNesting.Client, 1), nesting[0]);
         Assert.Equal(new CallNesting("B", 3), nesting[1]);
-        Assert.Equal(new CallNesting(CallNesting.Client, 1, RepeatsRpc: true), nesting[2]);
-        Assert.Equal(new CallNesting("A", 2), nesting[3]);
+        Assert.Equal(new CallNesting(CallNesting.Client, 1), nesting[2]);
+        Assert.Equal(new CallNesting("dbo.A", 2), nesting[3]);
     }
 
     [Theory]
@@ -204,13 +222,13 @@ public class SpTraceNestingTests
     [InlineData("{5A4D5C9E-1B2C-4D3E-8F90-0A1B2C3D4E5F}", "5A4D5C9E-1B2C-4D3E-8F90-0A1B2C3D4E5F", null)]   // one request, with or without braces
     [InlineData("A1B2C3D4-0001", "A1B2C3D4", 1L)]
     public void TheActivityId_IsReadAsRequestAndSequence(string id, string request, long? sequence) =>
-        Assert.Equal((request, sequence), SpTraceNesting.ReadActivity(id));
+        Assert.Equal((request, sequence), TraceCalls.ReadActivity(id));
 
     [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("  ")]
-    public void NoActivityId_IsNoRequest(string? id) => Assert.Null(SpTraceNesting.ReadActivity(id));
+    public void NoActivityId_IsNoRequest(string? id) => Assert.Null(TraceCalls.ReadActivity(id));
 
     [Fact]
     public void FiveThousandCalls_InOneRequest_AreEachTiedToTheirOwnCaller()
@@ -223,9 +241,81 @@ public class SpTraceNestingTests
             events.Add(Call("Outer", i * 10, 5, i * 2 + 2));
         }
 
-        var nesting = SpTraceNesting.Resolve(events);
+        var nesting = TraceCalls.Resolve(events).Select(r => r.Nesting).ToList();
 
         Assert.All(nesting.Where((_, i) => i % 2 == 0), n => Assert.Equal(new CallNesting("Outer", 2), n));
         Assert.All(nesting.Where((_, i) => i % 2 == 1), n => Assert.Equal(new CallNesting(null, 1), n));
     }
+
+    // ── One row a call (#308) ────────────────────────────────────────────
+
+    [Fact]
+    public void ExecSentAsText_IsOneRow_WithTheBatchsFigures_AndTheProceduresName()
+    {
+        var row = Assert.Single(TraceCalls.Resolve([Module("usp_X", 0.1, 20, 1, "EXEC dbo.usp_X 8812"), Batch("EXEC dbo.usp_X 8812", 0, 20.4, 2)]));
+
+        Assert.Equal(("dbo.usp_X", "8812", 7L, 90L, "OK"),
+                     (row.Event.ProcedureText, row.Event.ParametersText, row.Event.CpuTimeMs, row.Event.LogicalReads, row.Event.Result));
+        Assert.Equal(new CallNesting(CallNesting.Client, 1), row.Nesting);
+    }
+
+    [Fact]
+    public void ExecInsideSpExecutesql_IsOneRow_TheProcedures()
+    {
+        var rpc = Rpc("sp_executesql", 0, 7, 2) with { Statement = "exec sp_executesql N'EXEC dbo.usp_X @p0',N'@p0 int',@p0=77", Result = "OK" };
+
+        var row = Assert.Single(TraceCalls.Resolve([Module("usp_X", 1, 5, 1, "EXEC dbo.usp_X @p0"), rpc]));
+
+        Assert.Equal(("dbo.usp_X", "77", false), (row.Event.ProcedureText, row.Event.ParametersText, row.Event.IsQuery));
+    }
+
+    [Fact]
+    public void ABatchRunningSeveralProcedures_IsARow_AndTheirCaller_AndGivesThemItsValues()
+    {
+        var rows = TraceCalls.Resolve(
+        [
+            Module("A", 1, 5, 1, "EXEC dbo.A @i"), Module("B", 7, 5, 2, "EXEC dbo.B @i"),
+            Batch("DECLARE @i int = 5; EXEC dbo.A @i; EXEC dbo.B @i", 0, 13, 3),
+        ]);
+
+        Assert.Equal(["dbo.A", "dbo.B", "(T-SQL)"], rows.Select(r => r.Event.ProcedureText));
+        Assert.Equal(["5", "5"], rows.Take(2).Select(r => r.Event.ParametersText));
+        Assert.All(rows.Take(2), r => Assert.Equal(new CallNesting(CallNesting.Query, 2), r.Nesting));
+        Assert.All(rows.Take(2), r => Assert.Null(r.Event.LogicalReads));   // not known, not 0
+    }
+
+    [Theory]
+    [InlineData("SELECT 1 -- EXEC dbo.A", 0)]
+    [InlineData("EXEC('SELECT 5')", 0)]
+    [InlineData("EXEC dbo.Fast; EXEC dbo.Fast", 1)]        // each under Min duration: the batch still says what was slow
+    [InlineData("EXEC dbo.usp_X N'cut off", 1)]            // can't be parsed: as captured
+    public void ABatchThatRanNoProcedure_IsLeftOut(string sql, int rows) =>
+        Assert.Equal(rows, TraceCalls.Resolve([Batch(sql, 0, 5, 1)]).Count);
+
+    [Fact]
+    public void ANestedCall_ShowsTheVariable_AsNotAValue() =>
+        Assert.Equal("@Id=@CustId (variable)",
+                     TraceCalls.Resolve([Module("B", 1, 3, 1, "EXEC dbo.B @Id = @CustId"), Rpc("A", 0, 5, 2)])[0].Event.ParametersText);
+
+    // rpc_completed's result says OK after RAISERROR and after a statement that failed (SQL Server 2017-2025).
+    [Fact]
+    public void AnError_FailsTheCallItWasRaisedIn_AndItsCallers_NotTheOthers()
+    {
+        var rows = TraceCalls.Resolve(
+        [
+            Module("Fine", 0.5, 1, 1), Error(8134, 4, 2), Module("Fails", 2, 5, 3), Module("After", 8, 1, 4),
+            Module("A", 0.2, 10, 5), Rpc("dbo.A", 0, 10.4, 6) with { Result = "OK" },
+        ]);
+
+        Assert.Equal([null, "Error", null, "Error"], rows.Select(r => r.Event.Result));
+        Assert.Equal((8134, "boom"), (rows[3].Event.ErrorNumber, rows[3].Event.Error));
+    }
+
+    [Fact]
+    public void ACaughtError_FailsNothing() =>
+        Assert.False(Assert.Single(TraceCalls.Resolve([Error(8134, 2, 1, caught: true), Rpc("A", 0, 5, 2) with { Result = "OK" }])).Event.Failed);
+
+    [Fact]
+    public void ACancelledCall_KeepsItsAbort() =>
+        Assert.Equal("Abort", Assert.Single(TraceCalls.Resolve([Rpc("A", 0, 1000, 1) with { Result = "Abort" }])).Event.Result);
 }

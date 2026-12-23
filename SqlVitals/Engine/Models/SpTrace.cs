@@ -1,3 +1,6 @@
+using SqlVitals.Engine.Scripting;
+using SqlVitals.Engine.Tracing;
+
 namespace SqlVitals.Engine.Models;
 
 // ── Live stored-procedure trace ───────────────────────────────────────
@@ -28,19 +31,23 @@ public record SpTraceOptions(
     public static SpTraceOptions Default { get; } = new();
 }
 
-/// <summary>A single captured stored-procedure / RPC completion.</summary>
+/// <summary>
+/// A captured event, and the row of the call it tells of (<see cref="TraceCalls"/>). A figure is null
+/// when the event doesn't report it (#308): module_end has no CPU, reads or writes, and 0 would read
+/// as a call that did no work.
+/// </summary>
 public record SpTraceEvent(
     DateTime EventTime,        // converted to local time for display
-    string   EventName,        // rpc_completed | module_end | sp_statement_completed
+    string   EventName,        // rpc_completed | sql_batch_completed | module_end | error_reported
     string?  ObjectName,       // schema-qualified procedure name where resolvable
     string?  ObjectType,       // module_end only: "P" for a stored procedure, "TR", "FN", …
     string?  DatabaseName,
     long     DurationMs,       // XE reports microseconds — converted here
-    long     CpuTimeMs,
-    long     LogicalReads,
-    long     PhysicalReads,
-    long     Writes,
-    long     RowsReturned,     // "RowCount" is a reserved word — see README
+    long?    CpuTimeMs,
+    long?    LogicalReads,
+    long?    PhysicalReads,
+    long?    Writes,
+    long?    RowsReturned,     // "RowCount" is a reserved word — see README
     int      SessionId,
     string?  LoginName,
     string?  ClientAppName,
@@ -48,6 +55,50 @@ public record SpTraceEvent(
     string?  Statement,
     string?  ActivityId)       // dedup key, present when TRACK_CAUSALITY = ON
 {
+    public const string Rpc = "rpc_completed", Batch = "sql_batch_completed", Module = "module_end", ErrorReported = "error_reported";
+
+    private CallText? _text;
+    private bool _textRead;
+
+    /// <summary>
+    /// What the statement calls and with which values, or the query it runs (#308); null when it can't
+    /// be parsed. Read once, when first asked for: the repository asks as it polls, off the window's thread.
+    /// </summary>
+    public CallText? Text
+    {
+        get
+        {
+            if (!_textRead)
+                (_text, _textRead) = (CallTextReader.Read(Statement), true);
+            return _text;
+        }
+        init => (_text, _textRead) = (value, true);
+    }
+
+    /// <summary>OK, Error or Abort (#308); null when the event doesn't say, as module_end.</summary>
+    public string? Result { get; init; }
+
+    /// <summary>The error raised in the call, or an error_reported event's own.</summary>
+    public int? ErrorNumber { get; init; }
+
+    /// <summary>The error's message.</summary>
+    public string? Error { get; init; }
+
+    /// <summary>An error_reported event a TRY … CATCH took: the call went on.</summary>
+    public bool IsCaught { get; init; }
+
+    /// <summary>SQL sent as text that does more than call one procedure: a query, not a procedure's call.</summary>
+    public bool IsQuery { get; init; }
+
+    /// <summary>It raised an error nothing caught, or was cancelled.</summary>
+    public bool Failed => Result is not null && !Result.Equals("OK", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The Procedure column: its name, or (T-SQL).</summary>
+    public string? ProcedureText => IsQuery ? CallNesting.Query : ObjectName;
+
+    /// <summary>The Parameters / SQL column: the values, or the query and its values; as captured when it can't be parsed.</summary>
+    public string ParametersText => Text?.Line ?? SqlPreview.Line(Statement);
+
     /// <summary>
     /// The duration as XE reports it, in microseconds (#238); 0 when it wasn't read, as for an event
     /// made in a test, and <see cref="DurationMs"/> stands in. Spans are worked out from it: in
@@ -81,28 +132,23 @@ public record SpTraceEvent(
 
 /// <summary>
 /// What called a captured call, and how deep it ran (#238), worked out by
-/// <see cref="Repositories.SpTraceNesting"/>.
+/// <see cref="TraceCalls"/>.
 /// </summary>
 /// <param name="CalledBy">The calling procedure's name; <see cref="Client"/> for a call the client
 /// made; null when the caller isn't known.</param>
 /// <param name="Level">1 for a call the client made, 2 for a procedure that one called, and so on,
 /// counting the callers captured (a call whose caller isn't known is 1); null when the call can't
 /// be tied to its request.</param>
-/// <param name="RepeatsRpc">The module_end of the procedure the client called: the same call as its
-/// rpc_completed row, so its time is in that row's.</param>
-public readonly record struct CallNesting(string? CalledBy, int? Level, bool RepeatsRpc = false)
+public readonly record struct CallNesting(string? CalledBy, int? Level)
 {
-    /// <summary>Called by for a call the client made: the rpc_completed row, and its own module_end.</summary>
+    /// <summary>Called by for a call the client made.</summary>
     public const string Client = "(client)";
+
+    /// <summary>Called by for a procedure that SQL sent as text ran, and that row's own name (#308).</summary>
+    public const string Query = "(T-SQL)";
 
     /// <summary>A call another procedure made: its time is in its caller's too.</summary>
     public bool IsNested => Level > 1;
-
-    /// <summary>
-    /// The client's call, read once (Top-level only): not nested, and not the module_end that
-    /// repeats an rpc_completed row.
-    /// </summary>
-    public bool IsTopLevel => !IsNested && !RepeatsRpc;
 }
 
 /// <summary>Per-procedure rollup — populated by both capture modes.</summary>
