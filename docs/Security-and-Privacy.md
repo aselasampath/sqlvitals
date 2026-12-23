@@ -92,6 +92,10 @@ Every snapshot saves the numbers of the busiest queries (CPU, reads, executions)
 - **The collector service** keeps its own setting: the app passes its choice on when it hands a server over and whenever you change it, and `SqlVitals.Collector set --query-text full|without-literals|off` sets it by hand. A service set up before 0.77.0 keeps Full until then.
 - **Not covered:** the pages read query text live from the server and show it in full, and **Export for AI** writes it as the server has it (with secrets masked, below). Read an export before pasting it into an external service. **Clear history** deletes the history but keeps the activity log (with your Windows user and PC names); delete the file itself, with SqlVitals closed, to remove that too.
 
+## Values captured by SP Trace
+
+From 0.102.0 [SP Trace](SP-Trace.md#live-calls-tab) shows the parameter values and the SQL text other users send, which can hold personal data. They are kept in memory only while the page has them: never in the history, the cache, the log or an Export / AI report. **Copy**, **Copy All** and **Export to CSV** write them where you choose, so treat those like the data itself.
+
 ## Cached results
 
 From 0.90.0 ([#257](https://github.com/aselasampath/sqlvitals/issues/257)) SqlVitals can keep slow, rarely changing results in `%LocalAppData%\SqlVitals\cache.db`, apart from the history. What it holds, and how to turn it off, is on [Cache](Cache.md); here is how it's protected.

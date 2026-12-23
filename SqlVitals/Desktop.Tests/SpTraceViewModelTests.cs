@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using SqlVitals.Desktop.Services;
 using SqlVitals.Desktop.Tests.Fakes;
@@ -434,8 +435,8 @@ public sealed class SpTraceViewModelTests
         Tick(2);
 
         Assert.Equal("dbo.usp_BillOrder", model.SelectedCall!.Event.ObjectName);
-        Assert.Same(later, model.Calls[0].Event);
-        Assert.Same(later, scrolled?.Event);
+        Assert.Same(later, model.Calls[0].Sources[0]);
+        Assert.Same(later, scrolled?.Sources[0]);
 
         // Auto-scroll off: the grid stays where it is.
         model.AutoScroll = false;
@@ -739,7 +740,79 @@ public sealed class SpTraceViewModelTests
         model.ClearFiltersCommand.Execute(null);
 
         Assert.False(model.TopLevelOnly);
-        Assert.Equal(5, model.Calls.Count);
+        Assert.Equal(4, model.Calls.Count);
         model.OnNavigatedFrom();
+    }
+
+    // ── Privacy ──────────────────────────────────────────────────────────
+
+    private sealed class CapturingLogs : ILoggerProvider, ILogger
+    {
+        public List<string> Lines { get; } = [];
+
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            lock (Lines)
+                Lines.Add(formatter(state, exception) + exception);
+        }
+
+        public void Dispose() { }
+    }
+
+    [Fact]
+    public async Task AValueCaptured_ReachesOnlyTheGrid()
+    {
+        const string sentinel = "patient-7713-private";
+        var logs = new CapturingLogs();
+        AppLog.Factory.AddProvider(logs);
+        var repo  = Repo();
+        var polls = new Queue<IReadOnlyList<SpTraceEvent>>([[Calls[0] with { Statement = $"EXEC dbo.usp_GetOrderHistory @Name = N'{sentinel}'" }]]);
+        repo.PollTraceEventsAsync = () => polls.Count > 0 ? Task.FromResult(polls.Dequeue())
+            : Task.FromException<IReadOnlyList<SpTraceEvent>>(new InvalidOperationException("The server said no."));
+        var (model, shell) = Connected(repo);
+        await model.OnNavigatedToAsync();
+        await model.ToggleTraceCommand.ExecuteAsync(null);
+        Tick(2);
+        Assert.Contains(sentinel, Assert.Single(model.Calls).Event.ParametersText, StringComparison.Ordinal);   // the test is about something
+
+        // A poll that then fails, a stop that fails, and leaving, with the value on screen.
+        Tick(2);
+        repo.StopTraceAsync = () => Task.FromException<TraceSessionStatus>(new InvalidOperationException("The server said no."));
+        var said = new List<string?> { model.Verdict!.Headline, model.Verdict.Why, model.ModeText, model.SaveState()?.ToString() };
+        model.OnNavigatedFrom();
+        said.AddRange(shell.Reports);
+        said.AddRange(shell.Readings);
+        said.AddRange(_dialogs.Shown);
+
+        Assert.All(said, text => Assert.DoesNotContain(sentinel, text ?? "", StringComparison.OrdinalIgnoreCase));
+        lock (logs.Lines)
+        {
+            Assert.Contains(logs.Lines, l => l.Contains("SP Trace", StringComparison.Ordinal));
+            Assert.All(logs.Lines, l => Assert.DoesNotContain(sentinel, l, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    [Fact]
+    public void TheCapturedCalls_HaveNoWayToTheHistoryTheCacheOrTheExport()
+    {
+        var needs = typeof(SpTraceViewModel).GetConstructors().SelectMany(c => c.GetParameters()).Select(p => p.ParameterType.Name).ToList();
+        Assert.DoesNotContain(needs, name => new[] { "History", "Cache", "Activity", "Log", "Notif", "Chat" }.Any(w => name.Contains(w, StringComparison.Ordinal) && name != nameof(IDialogService)));
+
+        // Only the trace's own code knows a captured call.
+        var root = System.IO.Path.GetDirectoryName(DesktopSource.Dir)!;
+        var knows = new[] { "Engine", "Desktop" }
+            .SelectMany(d => System.IO.Directory.EnumerateFiles(System.IO.Path.Combine(root, d), "*.cs", System.IO.SearchOption.AllDirectories))
+            .Where(f => !f.Contains($"{System.IO.Path.DirectorySeparatorChar}obj{System.IO.Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .Where(f => System.IO.File.ReadAllText(f) is var code && (code.Contains("SpTraceEvent", StringComparison.Ordinal)
+                                                                   || code.Contains("PollTraceEventsAsync", StringComparison.Ordinal)))
+            .Select(f => System.IO.Path.GetFileName(f)).Order(StringComparer.Ordinal);
+        Assert.Equal(["ISpTraceRepository.cs", "LifetimeRepository.cs", "QueriesVerdicts.cs", "RowDetails.cs", "SpTrace.cs", "SpTraceCall.cs", "SpTraceCallList.cs", "SpTraceRepository.cs",
+                      "SpTraceViewModel.cs", "SpTraceXmlParser.cs", "TraceCalls.cs", "WaitStatsRepository.cs"], knows);
     }
 }

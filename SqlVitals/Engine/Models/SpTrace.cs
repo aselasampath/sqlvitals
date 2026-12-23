@@ -57,8 +57,16 @@ public record SpTraceEvent(
 {
     public const string Rpc = "rpc_completed", Batch = "sql_batch_completed", Module = "module_end", ErrorReported = "error_reported";
 
-    private CallText? _text;
-    private bool _textRead;
+    // The text, and the statement it was read from: a copy given another statement reads its own.
+    // Always equal, so reading an event's text doesn't make it another event.
+    private sealed record TextRead(string? Statement, CallText? Text)
+    {
+        public bool Equals(TextRead? other) => true;
+
+        public override int GetHashCode() => 0;
+    }
+
+    private TextRead _text = new(null, null);   // no statement has no text
 
     /// <summary>
     /// What the statement calls and with which values, or the query it runs (#308); null when it can't
@@ -68,11 +76,12 @@ public record SpTraceEvent(
     {
         get
         {
-            if (!_textRead)
-                (_text, _textRead) = (CallTextReader.Read(Statement), true);
-            return _text;
+            var read = _text;
+            if (!ReferenceEquals(read.Statement, Statement))
+                _text = read = new TextRead(Statement, CallTextReader.Read(Statement));
+            return read.Text;
         }
-        init => (_text, _textRead) = (value, true);
+        init => _text = new TextRead(Statement, value);
     }
 
     /// <summary>OK, Error or Abort (#308); null when the event doesn't say, as module_end.</summary>

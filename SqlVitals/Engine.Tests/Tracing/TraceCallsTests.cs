@@ -312,6 +312,19 @@ public class TraceCallsTests
     }
 
     [Fact]
+    public void ACopyWithAnotherStatement_ReadsItsOwnValues_AndReadingThemLeavesAnEventEqual()
+    {
+        var one = Rpc("A", 0, 5, 1) with { Statement = "EXEC dbo.A @Id = 1" };
+        var same = one with { };
+        Assert.Equal("@Id=1", one.ParametersText);
+
+        Assert.Equal(same, one);
+        Assert.Equal(same.GetHashCode(), one.GetHashCode());
+        Assert.Equal("@Id=2", (one with { Statement = "EXEC dbo.A @Id = 2" }).ParametersText);
+        Assert.Equal("", (one with { Statement = null }).ParametersText);
+    }
+
+    [Fact]
     public void ACaughtError_FailsNothing() =>
         Assert.False(Assert.Single(TraceCalls.Resolve([Error(8134, 2, 1, caught: true), Rpc("A", 0, 5, 2) with { Result = "OK" }])).Event.Failed);
 
