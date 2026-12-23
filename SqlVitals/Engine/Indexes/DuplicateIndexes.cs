@@ -18,7 +18,7 @@ public enum IndexRedundancy
 /// <param name="Index">A clustered or nonclustered rowstore index, neither disabled nor hypothetical.</param>
 /// <param name="Descending">Which of its key columns are DESC.</param>
 /// <param name="Filter">The filter as SQL Server writes it back; null for none.</param>
-/// <param name="Storage">Its compression and filegroup or partition scheme: the same text when both are the same.</param>
+/// <param name="Storage">Its compression, filegroup or partition scheme, and partitioning column: the same text when both are the same.</param>
 public sealed record ComparedIndex(
     ExistingIndex Index, IReadOnlySet<string> Descending, bool IsPrimaryKey, string? Filter, string Storage,
     long SizeKb, long Reads, long Writes)
@@ -76,15 +76,18 @@ public static class DuplicateIndexes
         var offered = coveredBy.Select(c => c.Index).ToHashSet(ReferenceEqualityComparer.Instance);
         foreach (var (index, by) in coveredBy)
         {
-            // The narrowest that stays. With none, dropping this one would rest on another that is offered too.
+            // The narrowest that stays, one that is read if it can be. With none, dropping this one would rest on another that is offered too.
             var keep = by.Where(k => !offered.Contains(k))
-                         .OrderBy(k => k.Index.IsClustered).ThenBy(k => k.Index.KeyColumns.Count + k.Index.OtherColumns.Count)
+                         .OrderBy(k => k.Index.IsClustered).ThenBy(k => NotReadUnlike(k, index)).ThenBy(k => k.Index.KeyColumns.Count + k.Index.OtherColumns.Count)
                          .ThenBy(k => k, WorthKeeping).FirstOrDefault();
             if (keep is not null)
                 result.Add(new Pair(index, keep, IndexRedundancy.Overlapping));
         }
         return result;
     }
+
+    // Never read, while the other is: Unused Indexes may offer it, so dropping both is one click away.
+    private static bool NotReadUnlike(ComparedIndex keep, ComparedIndex extra) => keep.Reads == 0 && extra.Reads > 0 && !keep.IsProtected;
 
     // What makes two indexes the same: everything DROP INDEX would lose, apart from the name.
     private static string Definition(ComparedIndex i) => string.Join("\n",
@@ -150,6 +153,10 @@ public static class DuplicateIndexes
 
         if (keep.Index.IsClustered)
             return $"{keep.Name}, the clustered index, starts with the same key and holds every column. This one is narrower, so a query that reads much of it may still be cheaper with it.";
+
+        if (NotReadUnlike(keep, extra))
+            return $"Remove one of the two, never both. {keep.Name} has every column this one has, but it hasn't been read since SQL Server started, so it may be on Unused Indexes too. "
+                 + "Dropping that one instead keeps the index queries use now.";
 
         var same = extra.Index.KeyColumns.Count == keep.Index.KeyColumns.Count;
         return $"Keep {keep.Name}: its key {(same ? "is the same" : "starts with this one's")} and it has every column this one has"

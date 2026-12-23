@@ -1,7 +1,9 @@
 -- The rowstore indexes of the connection's database that could duplicate each other (#292): those of user
 -- tables with a nonclustered index and at least one more, each with its size, use and options. Disabled,
 -- hypothetical, columnstore, XML, spatial and hash indexes are never compared. A memory-optimized table's
--- indexes aren't either: they take no pages, and are dropped by ALTER TABLE.
+-- indexes aren't either: they take no pages, and are dropped by ALTER TABLE. A table under a schema change
+-- holds this up, so it gives up after 2 s: the page's other lists don't need it.
+SET LOCK_TIMEOUT 2000;
 SELECT DB_NAME() AS DatabaseName,
     OBJECT_SCHEMA_NAME(ix.object_id) AS SchemaName,
     OBJECT_NAME(ix.object_id) AS TableName,
@@ -13,8 +15,12 @@ SELECT DB_NAME() AS DatabaseName,
     ix.filter_definition AS FilterDefinition,
     ix.data_space_id AS DataSpaceId,
     ISNULL(sz.ReservedKb,0) AS SizeKb,
-    ISNULL(sz.LowestCompression,0) AS LowestCompression,
-    ISNULL(sz.HighestCompression,0) AS HighestCompression,
+    -- One setting for the whole index, or each partition's when they differ.
+    CASE WHEN sz.LowestCompression=sz.HighestCompression THEN CAST(sz.LowestCompression AS NVARCHAR(MAX))
+         ELSE (SELECT CONCAT(pn.partition_number,':',pn.data_compression,' ')
+               FROM sys.partitions pn
+               WHERE pn.object_id=ix.object_id AND pn.index_id=ix.index_id
+               ORDER BY pn.partition_number FOR XML PATH('')) END AS Compression,
     ISNULL(ius.user_seeks+ius.user_scans+ius.user_lookups,0) AS Reads,
     ISNULL(ius.user_updates,0) AS Writes,
     GETDATE() AS CaptureTime

@@ -1,4 +1,7 @@
+using System.Diagnostics;
 using System.Text.RegularExpressions;
+using Microsoft.Data.SqlClient;
+using SqlVitals.Engine.Errors;
 using SqlVitals.Engine.Indexes;
 using SqlVitals.Engine.Models;
 using SqlVitals.Engine.Repositories;
@@ -93,14 +96,60 @@ public class WorkloadTests(SqlServerFixture server)
             Assert.Contains("[D]", exact.IncludedColumns);
             Assert.True(exact.SizeKb > 0 && exact.KeepSizeKb > 0);
 
+            var before = await _repo.GetDatabaseIdentityAsync();
             foreach (var batch in Regex.Split(DuplicateIndexDropScript.Build(found, DateTime.Now), @"^\s*GO\s*$", RegexOptions.Multiline).Where(b => b.Trim().Length > 0))
                 await server.RunAsync(batch);
             Assert.Equal(["IX_Twice_C", "IX_Twice_Dp"], (await Read()).Select(d => d.IndexName).Order());
+            // The cached list is read again after the script: a dropped index moves the validator on.
+            Assert.NotEqual(before.Validator, (await _repo.GetDatabaseIdentityAsync()).Validator);
         }
         finally
         {
             await server.RunAsync("DROP TABLE IF EXISTS dbo.Twice;");
         }
+    }
+
+    [SqlServerFact]
+    public async Task IndexesPartitionedOrCompressedDifferently_AreForReview()
+    {
+        await server.RunAsync("CREATE PARTITION FUNCTION PF_Twice (int) AS RANGE RIGHT FOR VALUES (10, 20); CREATE PARTITION SCHEME PS_Twice AS PARTITION PF_Twice ALL TO ([PRIMARY]);");
+        await server.RunAsync("""
+            CREATE TABLE dbo.TwiceParts (A int NOT NULL, B int NOT NULL, C int NOT NULL, D int NOT NULL);
+            CREATE INDEX IX_ByA ON dbo.TwiceParts (A, B) ON PS_Twice (A);
+            CREATE INDEX IX_ByB ON dbo.TwiceParts (A, B) ON PS_Twice (B);
+            CREATE INDEX IX_C1  ON dbo.TwiceParts (C) WITH (DATA_COMPRESSION = PAGE ON PARTITIONS (1)) ON PS_Twice (C);
+            CREATE INDEX IX_C2  ON dbo.TwiceParts (C) WITH (DATA_COMPRESSION = PAGE ON PARTITIONS (1 TO 2)) ON PS_Twice (C);
+            CREATE INDEX IX_D1  ON dbo.TwiceParts (D) WITH (DATA_COMPRESSION = PAGE ON PARTITIONS (3)) ON PS_Twice (D);
+            CREATE INDEX IX_D2  ON dbo.TwiceParts (D) WITH (DATA_COMPRESSION = PAGE ON PARTITIONS (3)) ON PS_Twice (D);
+            """);
+        try
+        {
+            var found = (await _repo.GetDuplicateIndexesAsync()).Where(d => d.TableName == "TwiceParts");
+            Assert.Equal([("IX_ByB", IndexRedundancy.Overlapping, false), ("IX_C2", IndexRedundancy.Overlapping, false), ("IX_D2", IndexRedundancy.Duplicate, true)],
+                         found.Select(d => (d.IndexName, d.Redundancy, d.CanDrop)).OrderBy(d => d.IndexName, StringComparer.Ordinal));
+        }
+        finally
+        {
+            await server.RunAsync("DROP TABLE IF EXISTS dbo.TwiceParts; DROP PARTITION SCHEME PS_Twice; DROP PARTITION FUNCTION PF_Twice;");
+        }
+    }
+
+    [SqlServerFact]
+    public async Task ATableUnderASchemaChange_HoldsTheDuplicatesUp_ForTwoSecondsAtMost()
+    {
+        await using var holder = new SqlConnection(server.Target.ConnectionString);
+        await holder.OpenAsync();
+        await using var transaction = (SqlTransaction)await holder.BeginTransactionAsync();
+        await using (var hold = new SqlCommand("ALTER TABLE sizes.LockedTable ADD Extra int NULL", holder, transaction))
+            await hold.ExecuteNonQueryAsync();
+
+        var clock = Stopwatch.StartNew();
+        var error = await Record.ExceptionAsync(() => _repo.GetDuplicateIndexesAsync());
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"Took {clock.Elapsed}");
+        Assert.True(error is null or WaitStatsException, error?.ToString());
+
+        await transaction.RollbackAsync();
+        Assert.NotNull(await _repo.GetDuplicateIndexesAsync());
     }
 
     [SqlServerFact]

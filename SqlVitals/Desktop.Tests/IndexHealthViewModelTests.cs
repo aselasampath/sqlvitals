@@ -359,6 +359,27 @@ public sealed class IndexHealthViewModelTests
     }
 
     [Fact]
+    public async Task TheMissingAndUnusedIndexes_DontWaitForTheDuplicates()
+    {
+        var reading = new TaskCompletionSource<IEnumerable<DuplicateIndex>>();
+        var repo    = Repo();
+        repo.GetDuplicateIndexesAsync = () => reading.Task;
+        var (model, _, _) = Connected(repo);
+
+        var shown = model.OnNavigatedToAsync();
+        Assert.Equal((3, 2, 0), (model.Missing.Count, model.Unused.Count, model.Duplicates.Count));
+        Assert.StartsWith("3 missing indexes suggested", model.Verdict!.Headline);
+        Assert.DoesNotContain("uplicate", model.Verdict.Why);
+
+        // Stopped there: what was read stays.
+        var token = repo.Tokens[nameof(FakeRepository.GetDuplicateIndexesAsync)];
+        model.OnNavigatedFrom();
+        reading.SetCanceled(token);
+        await shown;
+        Assert.Equal((3, 2, ""), (model.Missing.Count, model.Unused.Count, model.DuplicatesError));
+    }
+
+    [Fact]
     public async Task DuplicatesThatCantBeRead_SaySo_AndTheRestIsShown()
     {
         var repo   = Repo();

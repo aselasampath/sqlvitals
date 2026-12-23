@@ -79,19 +79,20 @@ public class IndexRepository(SqlTarget target, ServerCapabilitiesCache? capabili
 
         var columns = (await Q(conn, SqlScripts.Get("Index/DuplicateCandidateColumns"), cancellationToken))
             .ToLookup(r => ((int)r.ObjectId, (int)r.IndexId),
-                      r => (Name: (string)r.ColumnName, Ordinal: (int)r.KeyOrdinal, Descending: (bool)r.IsDescending));
+                      r => (Name: (string)r.ColumnName, Ordinal: (int)r.KeyOrdinal, Partition: (int)r.PartitionOrdinal, Descending: (bool)r.IsDescending));
 
         var compared = indexes.Select(r =>
         {
             var own  = columns[((int)r.ObjectId, (int)r.IndexId)].ToList();
             var keys = own.Where(c => c.Ordinal > 0).OrderBy(c => c.Ordinal).ToList();
+            var partitionedBy = string.Join(",", own.Where(c => c.Partition > 0).OrderBy(c => c.Partition).Select(c => UnusedIndexDropScript.QuoteName(c.Name)));
             return new ComparedIndex(
                 new ExistingIndex((string)r.SchemaName, (string)r.TableName, (string)r.IndexName, (int)r.IndexType, (bool)r.IsUnique,
                                   (bool)r.IsPrimaryKey || (bool)r.IsUniqueConstraint, r.FilterDefinition is string, IsDisabled: false, IsHypothetical: false,
                                   keys.Select(c => c.Name).ToList(), own.Where(c => c.Ordinal == 0).Select(c => c.Name).ToList()),
                 keys.Where(c => c.Descending).Select(c => c.Name).ToHashSet(StringComparer.Ordinal),
                 (bool)r.IsPrimaryKey, (string?)r.FilterDefinition,
-                string.Create(CultureInfo.InvariantCulture, $"{(int)r.DataSpaceId}|{(int)r.LowestCompression}|{(int)r.HighestCompression}"),
+                string.Create(CultureInfo.InvariantCulture, $"{(int)r.DataSpaceId}|{partitionedBy}|{(string?)r.Compression}"),
                 (long)r.SizeKb, (long)r.Reads, (long)r.Writes);
         });
         return DuplicateIndexes.Find((string)indexes[0].DatabaseName, compared, (DateTime)indexes[0].CaptureTime);

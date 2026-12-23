@@ -101,8 +101,7 @@ public sealed partial class IndexHealthViewModel(IIndexRepository repo, IServerR
         var (missing, unused) = await repo.GetIndexHealthAsync(cancel);
         var missingList = missing.ToList();
         var unusedList  = unused.ToList();
-        var duplicates  = await ReadDuplicatesAsync(cancel);
-        Verdict = IndexHealthVerdict.From(missingList, unusedList, duplicates);
+        Verdict = IndexHealthVerdict.From(missingList, unusedList, []);
         _judged = true;
 
         // A refresh keeps each grid's column sort and filter; the order below is only the default.
@@ -112,6 +111,9 @@ public sealed partial class IndexHealthViewModel(IIndexRepository repo, IServerR
         SelectedMissing = Missing.FirstOrDefault(m => keptMissing is not null && Key(m) == Key(keptMissing));
         SelectedUnused  = Unused.FirstOrDefault(u => keptUnused is not null && Key(u) == Key(keptUnused));
 
+        // On their own, after the two lists above are shown: a verdict without them until they are read.
+        var duplicates = await ReadDuplicatesAsync(cancel);
+        Verdict = IndexHealthVerdict.From(missingList, unusedList, duplicates);
         var keptDuplicate = SelectedDuplicate;
         Duplicates.Replace(duplicates ?? []);
         SelectedDuplicate = Duplicates.FirstOrDefault(d => keptDuplicate is not null && Key(d) == Key(keptDuplicate));

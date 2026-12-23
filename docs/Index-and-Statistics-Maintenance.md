@@ -91,7 +91,7 @@ Each row is one index that could go, with **the one to keep**, why, and both ind
 | **Duplicate** | The same key columns in the same order and direction, the same included columns, and the same filter, compression and storage (filegroup or partitioning) | Dropped, but only while the index to keep still exists. Commented out if both are unique |
 | **Overlapping** | Its key columns are the leading key columns of the other index, which also holds its included columns: `(Customer)` beside `(Customer, OrderDate)`. Also the same columns with another compression or storage | Commented out, for review. The other index is usually wider, so a query that reads much of this one may read more pages without it |
 
-**Which one is kept:** the primary key, then a `UNIQUE` constraint, then a unique index, then the one read most since SQL Server started, then the narrower. The clustered index is always kept.
+**Which one is kept:** the primary key, then a `UNIQUE` constraint, then a unique index, then the one read most since SQL Server started, then the narrower. The clustered index is always kept. When only the narrower of two overlapping indexes is read, the row says so: the wider one may be on **Unused Indexes** too, and you should drop one of them, not both.
 
 - **Primary keys, `UNIQUE` constraints, unique indexes and the clustered index are never offered for removal.** Two unique indexes on the same columns are listed, but the script leaves both alone.
 - **A different order, direction or filter** makes it a different index: `(A, B)` and `(B, A)` are never listed together, nor is a filtered index beside an unfiltered one.
@@ -190,7 +190,7 @@ Below level 130 it is `500 + 20 % of rows` at any size. If the compatibility lev
 
 - **Impact Score** = `(user_seeks + user_scans) × avg_total_user_cost × avg_user_impact / 100`.
 - **Severity** and the comparison with existing indexes are worked out in `Engine/Indexes/MissingIndexAdvice.cs`, from `sys.indexes` and `sys.index_columns` of the tables with a suggestion.
-- **Duplicate and overlapping indexes** are found in `Engine/Indexes/DuplicateIndexes.cs`. What an index holds, the clustered key included, is in `Engine/Indexes/IndexColumns.cs`, which both comparisons use. If this read fails, its tab says why and the other tabs are still shown.
+- **Duplicate and overlapping indexes** are found in `Engine/Indexes/DuplicateIndexes.cs`. What an index holds, the clustered key included, is in `Engine/Indexes/IndexColumns.cs`, which both comparisons use. A table under a schema change holds the read up for 2 seconds at most. If it fails, its tab says why and the other tabs are still shown.
 - **ONLINE = ON** is offered only when `SERVERPROPERTY('EngineEdition')` is 3 (Enterprise/Developer), 5 (Azure SQL Database) or 8 (Managed Instance). Even then it's left off index types that reject it (columnstore, XML, spatial), with a note in the script.
 - `dm_db_index_physical_stats` returns one row per partition. The maintenance script **collapses** them into one statement per index.
 - Script generators are pure functions (rows + options → text) with unit tests in `SqlVitals.Engine.Tests`. The preview is `Desktop/Windows/SqlScriptWindow`.

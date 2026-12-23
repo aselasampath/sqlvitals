@@ -63,7 +63,7 @@ public class DuplicateIndexesTests
     public void FewerIncludedColumns_Overlap_AndDifferentOnesDoNot()
     {
         Assert.Equal([("IX_Narrow", IndexRedundancy.Overlapping, "IX_Wide", false)],
-                     Found(Pk, Index("IX_Narrow", "Customer", "Total", reads: 900), Index("IX_Wide", "Customer", "Total, Notes")));
+                     Found(Pk, Index("IX_Narrow", "Customer", "Total", reads: 900), Index("IX_Wide", "Customer", "Total, Notes", reads: 1)));
         Assert.Empty(Find(Pk, Index("IX_A", "Customer", "Total"), Index("IX_B", "Customer", "Notes")));
     }
 
@@ -77,6 +77,18 @@ public class DuplicateIndexesTests
         // An included column can be in the other's key.
         Assert.Single(Find(Pk, Index("IX_A", "Customer", "Date"), Index("IX_AB", "Customer, Date")));
         Assert.Empty(Find(Pk, Index("IX_A", "Customer", "Total"), Index("IX_AB", "Customer, Date")));
+    }
+
+    [Fact]
+    public void AWiderIndexNobodyReads_IsNotSimplyTheOneToKeep()
+    {
+        // It is on Unused Indexes too: following both tabs would leave neither.
+        var row = Assert.Single(Find(Pk, Index("IX_A", "Customer", reads: 50_000), Index("IX_AB", "Customer, Date")));
+        Assert.StartsWith("Remove one of the two, never both. IX_AB has every column this one has, but it hasn't been read", row.Why);
+
+        // One that is read is preferred, though wider.
+        Assert.Equal("IX_ACD", Find(Pk, Index("IX_A", "Customer", reads: 9), Index("IX_AB", "Customer, Date"), Index("IX_ACD", "Customer, City, Day", reads: 1)).Single().KeepIndex);
+        Assert.StartsWith("Keep IX_AB", Find(Pk, Index("IX_A", "Customer"), Index("IX_AB", "Customer, Date")).Single().Why);
     }
 
     [Fact]
