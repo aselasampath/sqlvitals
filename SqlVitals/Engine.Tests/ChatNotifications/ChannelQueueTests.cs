@@ -107,17 +107,19 @@ public sealed class ChannelQueueTests
     [Fact]
     public async Task ABurstOfEmails_IsAFew_TenSecondsApart_TheRestCombined()
     {
-        var emails = new FakeEmails(_time);
+        // A clock that stands still until all are queued, however slow this PC is.
+        var still  = new FakeTimeProvider(SteppingTime.T0);
+        var emails = new FakeEmails(still);
         var target = new ChannelTarget("On call", new EmailSettings { Host = "smtp.example.com" });
         using var queue = new ChannelQueue(() => target, Answer(_ => NotFound),
-                                           _reports.Enqueue, _time, emails: emails);
+                                           _reports.Enqueue, still, emails: emails);
 
         foreach (var i in Enumerable.Range(1, 200))
             queue.Enqueue(Message($"m{i}"));
-        await queue.WhenIdleAsync().WaitAsync(Wait);
+        await Drive(still, queue);
 
         var sent = emails.Sent.ToList();
-        Assert.InRange(sent.Count, 2, 8);   // the first ones may go while the rest are queued
+        Assert.InRange(sent.Count, 6, 7);   // the first one may go while the rest are queued
         Assert.Equal("m1", sent[0].Title);
         Assert.Contains("combined", sent[^1].Title);
         Assert.All(sent.Zip(sent.Skip(1)), pair => Assert.True(pair.Second.At - pair.First.At >= 10));
