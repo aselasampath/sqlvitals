@@ -11,6 +11,9 @@
 
   <ItemGroup>
     <PackageReference Include="Dapper" Version="2.1.100" />
+    <!-- Only SqlClient uses it. Pinned because SqlClient 8.0.0 asks for 10.0.15, which has
+         CVE-2026-128145 (denial of service); drop it once SqlClient asks for 10.0.16 or later. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
     <PackageReference Include="Microsoft.Data.SqlClient.Extensions.Azure" Version="8.0.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
