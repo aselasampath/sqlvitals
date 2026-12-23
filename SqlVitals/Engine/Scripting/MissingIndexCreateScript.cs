@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using SqlVitals.Engine.Indexes;
 using SqlVitals.Engine.Models;
 
 namespace SqlVitals.Engine.Scripting;
@@ -24,9 +25,12 @@ public static class MissingIndexCreateScript
         sb.AppendLine(CultureInfo.InvariantCulture, $"  Indexes:   {list.Count}");
         sb.AppendLine();
         sb.AppendLine("  REVIEW BEFORE RUNNING:");
-        sb.AppendLine("  - These come from the optimizer's missing-index DMVs. SQL Server does not compare them");
-        sb.AppendLine("    with existing indexes, so a suggestion may duplicate or overlap one you already have.");
-        sb.AppendLine("    Widening an existing index is often better than adding a new one.");
+        sb.AppendLine("  - These come from the optimizer's missing-index DMVs. SqlVitals compared them with the");
+        sb.AppendLine("    table's indexes when it read them: one an index already covers is commented out, and");
+        sb.AppendLine("    where widening an index would do instead, a comment names it and the columns to add.");
+        sb.AppendLine("    Nothing here changes an existing index. Those marked NOT COMPARED: check by hand.");
+        sb.AppendLine("  - A suggestion marked OVERLAPS could share one index with another for its table. Compare");
+        sb.AppendLine("    them before creating both; one index can't always serve all that overlap it.");
         sb.AppendLine("  - Key columns are listed equality first, then inequality, in table column order —");
         sb.AppendLine("    not by selectivity. Put the most selective equality column first.");
         sb.AppendLine("  - Every index slows INSERT, UPDATE and DELETE and takes space. Wide INCLUDE lists");
@@ -71,18 +75,24 @@ public static class MissingIndexCreateScript
 
                 sb.AppendLine(ScriptText.Comment($"{table}  ({ix.Severity})"));
                 sb.AppendLine(CultureInfo.InvariantCulture, $"-- Impact score: {ix.ImpactScore:N1}  Avg impact: {ix.AvgUserImpact:N1}%  Seeks: {ix.UserSeeks:N0}  Scans: {ix.UserScans:N0}");
-                sb.AppendLine(CultureInfo.InvariantCulture, $"IF OBJECT_ID({Literal(table)}) IS NOT NULL");
-                sb.AppendLine(CultureInfo.InvariantCulture, $"   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID({Literal(table)}) AND name = {Literal(name)})");
-                var create = $"    CREATE NONCLUSTERED INDEX {UnusedIndexDropScript.QuoteName(name)} ON {table} ({keyColumns})";
+                if (Advice(ix) is { } advice)
+                    sb.AppendLine(ScriptText.Comment(advice));
+                if (ix.OverlappingOthers > 0)
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"-- OVERLAPS {ix.OverlappingOthers} other suggestion(s) for this table: one index could serve this one and any one of those.");
+
+                List<string> create =
+                [
+                    $"IF OBJECT_ID({Literal(table)}) IS NOT NULL",
+                    $"   AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID({Literal(table)}) AND name = {Literal(name)})",
+                    $"    CREATE NONCLUSTERED INDEX {UnusedIndexDropScript.QuoteName(name)} ON {table} ({keyColumns})",
+                ];
                 if (string.IsNullOrWhiteSpace(ix.IncludedColumns))
-                {
-                    sb.AppendLine(create + ";");
-                }
+                    create[^1] += ";";
                 else
-                {
-                    sb.AppendLine(create);
-                    sb.AppendLine(CultureInfo.InvariantCulture, $"    INCLUDE ({ix.IncludedColumns.Trim()});");
-                }
+                    create.Add($"    INCLUDE ({ix.IncludedColumns.Trim()});");
+
+                foreach (var line in create)
+                    sb.AppendLine(ix.Match == MissingIndexMatch.Covered ? ScriptText.Comment(line) : line);
             }
 
             sb.AppendLine("GO");
@@ -90,6 +100,15 @@ public static class MissingIndexCreateScript
 
         return sb.ToString();
     }
+
+    // What the comparison with the table's indexes (#285) means for creating this one; null for a new one.
+    private static string? Advice(MissingIndex ix) => ix.Match switch
+    {
+        MissingIndexMatch.Covered => $"SKIPPED: {UnusedIndexDropScript.QuoteName(ix.ExistingIndex ?? "?")} already has the key and columns this one needs.",
+        MissingIndexMatch.Extend  => $"CONSIDER WIDENING {UnusedIndexDropScript.QuoteName(ix.ExistingIndex ?? "?")} instead: add {ix.ColumnsToAdd}.",
+        MissingIndexMatch.New     => null,
+        _                         => "NOT COMPARED with the table's existing indexes, which couldn't be read: check for a similar one first.",
+    };
 
     /// <summary>
     /// IX_&lt;Table&gt;_&lt;key columns&gt;, e.g. IX_Orders_CustomerId_OrderDate. Characters that

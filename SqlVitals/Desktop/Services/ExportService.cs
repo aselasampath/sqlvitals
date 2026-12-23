@@ -404,6 +404,7 @@ public class ExportService(IWaitStatsRepository repo)
                     ("Impact Score", m => m.ImpactScore.ToString("N0", CultureInfo.InvariantCulture)),
                     ("Seeks",        m => m.UserSeeks),
                     ("Severity",     m => m.Severity),
+                    ("Existing",     m => m.Comparison),
                     ("Eq Cols",      m => m.EqualityColumns),
                     ("Include Cols", m => m.IncludedColumns)));
             }
@@ -545,6 +546,8 @@ public class ExportService(IWaitStatsRepository repo)
                 ("Days Old",      r => r.DaysOld),
                 ("Rows",          r => r.RowsInTable),
                 ("Modifications", r => r.ModificationsSinceLastUpdate),
+                ("Threshold",     r => r.Threshold?.ToString("N0", CultureInfo.InvariantCulture)),
+                ("Past It",       r => r.IsPastThreshold ? "Yes" : "No"),
                 ("Sample %",      r => r.SamplePct.ToString("F1", CultureInfo.InvariantCulture))));
         }
         catch (Exception ex) { sb.AppendLine(CultureInfo.InvariantCulture, $"  ERROR: {ex.Message}"); }

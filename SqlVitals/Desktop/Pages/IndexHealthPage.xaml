@@ -68,7 +68,10 @@
                                     <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Columns suggested as INCLUDE columns to make the index covering — i.e., all columns needed by the SELECT are in the index, eliminating key lookups."/></Style></DataGridTextColumn.HeaderStyle>
                                 </DataGridTextColumn>
                                 <DataGridTextColumn Header="Severity"       Binding="{Binding Severity}"                      Width="80">
-                                    <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Derived priority: Critical = Impact Score > 100,000; Warning = > 10,000; Info = lower impact. Focus on Critical first."/></Style></DataGridTextColumn.HeaderStyle>
+                                    <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Critical = impact score of 100,000 or more and wanted 100 times or more; Warning = 10,000 or more and wanted 10 times or more; Info = the rest."/></Style></DataGridTextColumn.HeaderStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Existing Indexes" Binding="{Binding Comparison}" Width="220">
+                                    <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="How it compares with the table's indexes. Covered: one already has the key and columns it needs. Extend: one has a matching leading key and lacks only the columns named. New: nothing similar. Overlaps: other suggestions for this table could share one index with it."/></Style></DataGridTextColumn.HeaderStyle>
                                 </DataGridTextColumn>
                                 <DataGridTextColumn Header="CREATE Statement" Binding="{Binding CreateIndexStatement}"        Width="*">
                                     <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Ready-to-run CREATE INDEX statement generated from the DMV data. Review before executing: validate column order, consider existing indexes, and test on a non-production environment first."/></Style></DataGridTextColumn.HeaderStyle>
@@ -95,7 +98,7 @@
                                     ToolTip="See this table's size, its indexes' sizes and its statistics. Double-clicking a row does the same." />
                             <controls:GridFilterBox x:Name="UnusedFilter" DockPanel.Dock="Right" Margin="0,0,10,0"
                                                     Target="{Binding ElementName=UnusedGrid}" />
-                            <TextBlock Text="Unused Indexes (zero reads since last restart)" Style="{StaticResource SectionHeader}"
+                            <TextBlock Text="Unused Nonclustered Indexes (zero reads since last restart)" Style="{StaticResource SectionHeader}"
                                        VerticalAlignment="Center" />
                         </DockPanel>
                         <DataGrid x:Name="UnusedGrid" ItemsSource="{Binding Unused}" SelectedItem="{Binding SelectedUnused}" MouseDoubleClick="Grid_MouseDoubleClick"
@@ -168,7 +171,7 @@
                                     <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Write operations (INSERT/UPDATE/DELETE) that maintained this index. High updates with zero reads = pure overhead — strong DROP candidate."/></Style></DataGridTextColumn.HeaderStyle>
                                 </DataGridTextColumn>
                                 <DataGridTextColumn Header="Health"     Binding="{Binding IndexHealth}"                  Width="170">
-                                    <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Health: Healthy = seeks dominate; Mostly Scanned - Review = scans exceed seeks, may not be selective enough; Unused = zero reads, drop candidate."/></Style></DataGridTextColumn.HeaderStyle>
+                                    <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Health: Healthy = seeks dominate; Mostly Scanned - Review = scans exceed seeks, may not be selective enough; Unused = zero reads: a drop candidate, unless it is clustered, which holds the table's rows."/></Style></DataGridTextColumn.HeaderStyle>
                                 </DataGridTextColumn>
                                 <DataGridTextColumn Header="Last Seek"  Binding="{Binding LastUserSeek, StringFormat='yyyy-MM-dd'}" Width="100"/>
                                 <DataGridTextColumn Header="Last Scan"  Binding="{Binding LastUserScan, StringFormat='yyyy-MM-dd'}" Width="100"/>

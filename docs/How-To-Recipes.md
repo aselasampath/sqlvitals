@@ -259,7 +259,7 @@ An application that opens connections and doesn't close them fills its pool with
 1. **🔍 Index Health → Fragmentation**. Keep *Min Page Count* at 1000, then **Generate Maintenance Script**.
 2. **📉 Stale Stats**. Sampling *Default*, then **Generate UPDATE STATISTICS Script**.
 3. **🔍 Index Health → Unused Indexes**. Check how long the server has been up **first**. Review candidates with the application team before you **Generate DROP Script**.
-4. **🔍 Index Health → Missing Indexes**. Filter by table, and review overlapping suggestions before you **Generate CREATE Script**.
+4. **🔍 Index Health → Missing Indexes**. Filter by table, skip those **Covered by** an index you have, and review the ones that overlap before you **Generate CREATE Script**.
 5. **Save as .sql**, test on a non-production copy, and run in a maintenance window. SqlVitals never runs scripts for you.
 
 ## Why did this query get a bad row estimate?

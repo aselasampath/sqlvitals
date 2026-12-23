@@ -165,7 +165,7 @@ public class TableStatisticsDetailsTests(SqlServerFixture server)
         Assert.Equal("PK_Orders", list.Statistics[0].Name);
         Assert.True(list.Statistics[0].IsClustered);
         Assert.Equal("OrderId", list.Statistics[0].LeadingColumn);
-        Assert.Equal(["IX_Orders_CustomerCode", "IX_Orders_Unused", "ST_Orders_Amount"], list.Statistics.Select(s => s.Name).Where(n => !n.StartsWith("_WA_Sys", StringComparison.Ordinal)).Skip(1));
+        Assert.Equal(["IX_Orders_CustomerCode", "IX_Orders_Filtered", "IX_Orders_Unused", "ST_Orders_Amount"], list.Statistics.Select(s => s.Name).Where(n => !n.StartsWith("_WA_Sys", StringComparison.Ordinal)).Skip(1));
 
         var column = list.Statistics.Single(s => s.Name == "ST_Orders_Amount");
         Assert.False(column.IsIndex);

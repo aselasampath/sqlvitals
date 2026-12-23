@@ -104,8 +104,11 @@ public sealed record CacheKind(string Name, int SchemaVersion, CacheAgeClass Age
     /// <summary>The server's edition, version, Azure flag and the login's permissions (<c>ServerCapabilities</c>).</summary>
     public static CacheKind ServerInfo { get; } = new("server-info", 1, CacheAgeClass.ServerInfo, Shown: false) { Title = "Server info" };
 
-    /// <summary>Index Health's missing and unused indexes (#258): the DMVs reset when the server restarts.</summary>
-    public static CacheKind IndexHealth { get; } = new("index-health", 1, CacheAgeClass.UsageStats) { Title = "Missing and unused indexes" };
+    /// <summary>
+    /// Index Health's missing and unused indexes (#258): the DMVs reset when the server restarts. Version 2
+    /// has the severity by use and the comparison with existing indexes (#285), and no clustered index (#284).
+    /// </summary>
+    public static CacheKind IndexHealth { get; } = new("index-health", 2, CacheAgeClass.UsageStats) { Title = "Missing and unused indexes" };
 
     /// <summary>Index Health's usage patterns (#258): sys.dm_db_index_usage_stats resets when the server restarts.</summary>
     public static CacheKind IndexUsage { get; } = new("index-usage", 1, CacheAgeClass.UsageStats) { Title = "Index usage" };
@@ -116,8 +119,8 @@ public sealed record CacheKind(string Name, int SchemaVersion, CacheAgeClass Age
     /// </summary>
     public static CacheKind IndexFragmentation { get; } = new("index-fragmentation", 1, CacheAgeClass.FragmentationScan) { Title = "Index fragmentation" };
 
-    /// <summary>Stale Statistics (#258), checked against the server's start time.</summary>
-    public static CacheKind StaleStatistics { get; } = new("stale-statistics", 1, CacheAgeClass.UsageStats) { Title = "Stale statistics" };
+    /// <summary>Stale Statistics (#258), checked against the server's start time. Version 2 has what decides an automatic update (#286).</summary>
+    public static CacheKind StaleStatistics { get; } = new("stale-statistics", 2, CacheAgeClass.UsageStats) { Title = "Stale statistics" };
 
     /// <summary>
     /// Query Store's Over Time (#259): the database's totals per interval, for the intervals that had

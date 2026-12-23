@@ -1,4 +1,5 @@
 using System.Globalization;
+using SqlVitals.Engine.Indexes;
 using SqlVitals.Engine.Models;
 using SqlVitals.Engine.Repositories;
 
@@ -12,7 +13,8 @@ namespace SqlVitals.Engine.Cache;
 /// is kept per pair of criteria and checked against that alone: a restart doesn't change
 /// fragmentation. Missing and unused indexes and usage patterns are checked against the server's
 /// version and start time too, since the index DMVs reset when it restarts; stale statistics also
-/// against the newest statistics update, so an UPDATE STATISTICS is seen.
+/// against the newest statistics update, so an UPDATE STATISTICS is seen, and the database's
+/// compatibility level and AUTO_UPDATE_STATISTICS, which they are judged by (#286).
 /// </summary>
 /// <remarks>
 /// Each call checks its validator with one or two cheap queries, and reads the server only when it
@@ -47,7 +49,9 @@ public sealed class CachingIndexRepository : IIndexRepository
                                          var (missing, unused) = await _inner.GetIndexHealthAsync(c);
                                          return new IndexHealthResult(missing.ToList(), unused.ToList());
                                      },
-                                     cancellationToken);
+                                     cancellationToken,
+                                     // Suggestions not compared with the existing indexes (#285: a lock, say) are read again next time.
+                                     keep: h => h.Missing.All(m => m.Match != MissingIndexMatch.NotCompared));
         return (health.Missing, health.Unused);
     }
 
@@ -82,7 +86,7 @@ public sealed class CachingIndexRepository : IIndexRepository
 
     // With the cache off for the kind, the server is read as without it, and no validator is asked.
     private async Task<T> ReadAsync<T>(CacheKey key, ValidatorRead validator, Func<CancellationToken, Task<T>> read,
-                                       CancellationToken cancellationToken)
+                                       CancellationToken cancellationToken, Func<T, bool>? keep = null)
     {
         if (!_cache.Settings.Allows(key.Kind))
             return await read(cancellationToken);
@@ -93,7 +97,8 @@ public sealed class CachingIndexRepository : IIndexRepository
                                       readLive: async c =>
                                       {
                                           var now = await validator.ValidatorAsync(c);
-                                          return new Fresh<T>(await read(c), now);
+                                          var value = await read(c);
+                                          return new Fresh<T>(value, now, keep?.Invoke(value) ?? true);
                                       },
                                       readValidator: validator.ValidatorAsync,
                                       cancellationToken);

@@ -28,6 +28,8 @@ public static class UnusedIndexDropScript
         sb.AppendLine("    it is dropped.");
         sb.AppendLine("  - UNIQUE indexes enforce data rules and may back foreign keys, so they are left");
         sb.AppendLine("    commented out. Uncomment one only if you are sure it is safe to remove.");
+        sb.AppendLine("  - A clustered index is the table itself, not a copy: dropping it would rewrite the table");
+        sb.AppendLine("    as a heap and rebuild every other index. One is always left commented out.");
         sb.AppendLine("  - A DROP loses the index definition. Script it out first, or use");
         sb.AppendLine("    ALTER INDEX ... DISABLE instead to keep it for an easy ALTER INDEX ... REBUILD.");
         sb.AppendLine("*/");
@@ -62,9 +64,11 @@ public static class UnusedIndexDropScript
                 sb.AppendLine(ScriptText.Comment($"{table}.{QuoteName(ix.IndexName)}  ({ix.IndexType}{(ix.IsUnique ? ", UNIQUE" : "")})"));
                 sb.AppendLine(CultureInfo.InvariantCulture, $"-- Reads: {ix.TotalReads:N0}  Writes: {ix.UserUpdates:N0}  Rows: {ix.TableRows:N0}");
 
-                if (ix.IsUnique)
+                if (IsClustered(ix) || ix.IsUnique)
                 {
-                    sb.AppendLine("-- SKIPPED: unique index — may enforce a business rule or back a foreign key.");
+                    sb.AppendLine(IsClustered(ix)
+                        ? "-- SKIPPED: clustered index — it holds the table's rows; dropping it turns the table into a heap."
+                        : "-- SKIPPED: unique index — may enforce a business rule or back a foreign key.");
                     foreach (var line in guardAndDrop)
                         sb.AppendLine(ScriptText.Comment(line));
                 }
@@ -80,6 +84,12 @@ public static class UnusedIndexDropScript
 
         return sb.ToString();
     }
+
+    /// <summary>
+    /// A clustered or clustered columnstore index (#284), which holds the table's rows. The query leaves
+    /// them out; the script checks again, since running one would turn the table into a heap.
+    /// </summary>
+    public static bool IsClustered(UnusedIndex index) => index.IndexType.StartsWith("CLUSTERED", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>T-SQL QUOTENAME equivalent: wraps in brackets and escapes closing brackets.</summary>
     public static string QuoteName(string name) => "[" + name.Replace("]", "]]") + "]";
