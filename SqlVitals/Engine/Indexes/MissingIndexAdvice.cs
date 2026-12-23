@@ -123,17 +123,9 @@ public static class MissingIndexAdvice
 
     private static bool Covers(ExistingIndex index, IReadOnlyList<string> clusteredKey, Need need)
     {
-        // In a non-unique nonclustered index the clustered key's columns follow its own, as key columns.
-        var keys = index is { IsClustered: false, IsUnique: false }
-            ? index.KeyColumns.Concat(clusteredKey).Distinct(StringComparer.Ordinal).ToList()
-            : index.KeyColumns;
-        if (keys.Count < need.Keys.Count || !need.Leads(keys))
-            return false;
-        return index.IsClustered || need.All.All(Holds(index, clusteredKey).Contains);
+        var keys = IndexColumns.EffectiveKeys(index, clusteredKey);
+        return keys.Count >= need.Keys.Count && need.Leads(keys) && IndexColumns.HoldsAll(index, clusteredKey, need.All);
     }
-
-    private static HashSet<string> Holds(ExistingIndex index, IReadOnlyList<string> clusteredKey) =>
-        index.KeyColumns.Concat(index.OtherColumns).Concat(clusteredKey).ToHashSet(StringComparer.Ordinal);
 
     // The columns that would make the index serve the suggestion, null when its key doesn't lead that way.
     private static Extension? Extend(ExistingIndex index, IReadOnlyList<string> clusteredKey, Need need)
@@ -146,7 +138,7 @@ public static class MissingIndexAdvice
         if (keys.Count > 0 && index.IsUnique)
             return null;
 
-        var holds = Holds(index, clusteredKey);
+        var holds = IndexColumns.Holds(index, clusteredKey);
         return new Extension(index, keys, need.All.Except(keys, StringComparer.Ordinal).Where(c => !holds.Contains(c)).ToList());
     }
 

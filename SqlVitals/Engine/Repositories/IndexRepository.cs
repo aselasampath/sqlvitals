@@ -67,6 +67,36 @@ public class IndexRepository(SqlTarget target, ServerCapabilitiesCache? capabili
         }
     }
 
+    // ── Duplicate and overlapping indexes (#292) ──────────────────────
+    public async Task<IEnumerable<DuplicateIndex>> GetDuplicateIndexesAsync(CancellationToken cancellationToken = default)
+    {
+        using var conn = CreateConnection();
+        var indexes = (await Q(conn, SqlScripts.Get("Index/DuplicateCandidates"), cancellationToken))
+            // A table the login can't name can't be compared, or scripted.
+            .Where(r => r.SchemaName is string && r.TableName is string && r.IndexName is string).ToList();
+        if (indexes.Count == 0)
+            return [];
+
+        var columns = (await Q(conn, SqlScripts.Get("Index/DuplicateCandidateColumns"), cancellationToken))
+            .ToLookup(r => ((int)r.ObjectId, (int)r.IndexId),
+                      r => (Name: (string)r.ColumnName, Ordinal: (int)r.KeyOrdinal, Descending: (bool)r.IsDescending));
+
+        var compared = indexes.Select(r =>
+        {
+            var own  = columns[((int)r.ObjectId, (int)r.IndexId)].ToList();
+            var keys = own.Where(c => c.Ordinal > 0).OrderBy(c => c.Ordinal).ToList();
+            return new ComparedIndex(
+                new ExistingIndex((string)r.SchemaName, (string)r.TableName, (string)r.IndexName, (int)r.IndexType, (bool)r.IsUnique,
+                                  (bool)r.IsPrimaryKey || (bool)r.IsUniqueConstraint, r.FilterDefinition is string, IsDisabled: false, IsHypothetical: false,
+                                  keys.Select(c => c.Name).ToList(), own.Where(c => c.Ordinal == 0).Select(c => c.Name).ToList()),
+                keys.Where(c => c.Descending).Select(c => c.Name).ToHashSet(StringComparer.Ordinal),
+                (bool)r.IsPrimaryKey, (string?)r.FilterDefinition,
+                string.Create(CultureInfo.InvariantCulture, $"{(int)r.DataSpaceId}|{(int)r.LowestCompression}|{(int)r.HighestCompression}"),
+                (long)r.SizeKb, (long)r.Reads, (long)r.Writes);
+        });
+        return DuplicateIndexes.Find((string)indexes[0].DatabaseName, compared, (DateTime)indexes[0].CaptureTime);
+    }
+
     // ── 15. Index usage patterns ──────────────────────────────────────
     public async Task<IEnumerable<IndexUsagePattern>> GetIndexUsagePatternsAsync(CancellationToken cancellationToken = default)
     {

@@ -43,6 +43,7 @@ public sealed class IndexCacheViewModelTests : IDisposable
                 throw new InvalidOperationException("Execution Timeout Expired.");
             return ([], []);
         };
+        _server.GetDuplicateIndexesAsync = () => Task.FromResult<IEnumerable<DuplicateIndex>>([]);
         _server.GetIndexUsagePatternsAsync = () => Task.FromResult<IEnumerable<IndexUsagePattern>>([]);
         _server.SupportsOnlineIndexRebuildAsync = () => Task.FromResult(true);
         _server.GetIndexFragmentationAsync = (minFrag, minPages) =>

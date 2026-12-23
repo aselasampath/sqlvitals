@@ -57,6 +57,9 @@ public sealed class LifetimeRepository(IWaitStatsRepository inner, Func<Cancella
     public Task<(IEnumerable<MissingIndex> Missing, IEnumerable<UnusedIndex> Unused)> GetIndexHealthAsync(CancellationToken cancellationToken = default) =>
         Run(c => inner.GetIndexHealthAsync(cancellationToken: c), cancellationToken);
 
+    public Task<IEnumerable<DuplicateIndex>> GetDuplicateIndexesAsync(CancellationToken cancellationToken = default) =>
+        Run(c => inner.GetDuplicateIndexesAsync(cancellationToken: c), cancellationToken);
+
     public Task<IEnumerable<IndexUsagePattern>> GetIndexUsagePatternsAsync(CancellationToken cancellationToken = default) =>
         Run(c => inner.GetIndexUsagePatternsAsync(cancellationToken: c), cancellationToken);
 

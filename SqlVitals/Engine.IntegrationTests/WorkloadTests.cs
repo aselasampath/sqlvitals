@@ -1,5 +1,8 @@
+using System.Text.RegularExpressions;
 using SqlVitals.Engine.Indexes;
+using SqlVitals.Engine.Models;
 using SqlVitals.Engine.Repositories;
+using SqlVitals.Engine.Scripting;
 
 namespace SqlVitals.Engine.IntegrationTests;
 
@@ -56,6 +59,48 @@ public class WorkloadTests(SqlServerFixture server)
         var (missing, _) = await _repo.GetIndexHealthAsync();
         Assert.All(missing, m => Assert.NotEqual(MissingIndexMatch.NotCompared, m.Match));
         Assert.All(missing, m => Assert.Contains(m.Severity, new[] { "CRITICAL", "WARNING", "INFO" }));
+    }
+
+    [SqlServerFact]
+    [Covers(nameof(IIndexRepository.GetDuplicateIndexesAsync))]
+    public async Task DuplicateIndexes_AreFound_AndTheScriptDropsOnlyTheExactOnes()
+    {
+        await server.RunAsync("""
+            CREATE TABLE dbo.Twice (Id int IDENTITY CONSTRAINT PK_Twice PRIMARY KEY, A int NOT NULL, B int NOT NULL, C int NOT NULL, D int NOT NULL, E int NOT NULL);
+            INSERT dbo.Twice (A, B, C, D, E) SELECT TOP (2000) object_id, column_id, 1, 1, 1 FROM sys.all_columns;
+            CREATE INDEX IX_Twice_AB   ON dbo.Twice (A, B DESC) INCLUDE (C, D);
+            CREATE INDEX IX_Twice_AB2  ON dbo.Twice (A, B DESC) INCLUDE (D, C);
+            CREATE INDEX IX_Twice_ABup ON dbo.Twice (A, B) INCLUDE (C, D);
+            CREATE INDEX IX_Twice_ABf  ON dbo.Twice (A, B DESC) INCLUDE (C, D) WHERE C = 1;
+            CREATE INDEX IX_Twice_C    ON dbo.Twice (C) INCLUDE (D);
+            CREATE INDEX IX_Twice_CD   ON dbo.Twice (C, D);
+            CREATE INDEX IX_Twice_D    ON dbo.Twice (D);
+            CREATE INDEX IX_Twice_Dp   ON dbo.Twice (D) WITH (DATA_COMPRESSION = PAGE);
+            CREATE INDEX IX_Twice_E    ON dbo.Twice (E);
+            CREATE INDEX IX_Twice_Eoff ON dbo.Twice (E);
+            ALTER INDEX IX_Twice_Eoff ON dbo.Twice DISABLE;
+            """);
+        try
+        {
+            async Task<List<DuplicateIndex>> Read() => (await _repo.GetDuplicateIndexesAsync()).Where(d => d.TableName == "Twice").ToList();
+            var found = await Read();
+
+            Assert.Equal([("IX_Twice_AB2", "IX_Twice_AB", IndexRedundancy.Duplicate, true), ("IX_Twice_C", "IX_Twice_CD", IndexRedundancy.Overlapping, false),
+                          ("IX_Twice_Dp", "IX_Twice_D", IndexRedundancy.Overlapping, false)],
+                         found.Select(d => (d.IndexName, d.KeepIndex, d.Redundancy, d.CanDrop)).OrderBy(d => d.IndexName));
+            var exact = found.Single(d => d.CanDrop);
+            Assert.Equal(("[A], [B] DESC", SqlServerFixture.Database), (exact.KeyColumns, exact.DatabaseName));
+            Assert.Contains("[D]", exact.IncludedColumns);
+            Assert.True(exact.SizeKb > 0 && exact.KeepSizeKb > 0);
+
+            foreach (var batch in Regex.Split(DuplicateIndexDropScript.Build(found, DateTime.Now), @"^\s*GO\s*$", RegexOptions.Multiline).Where(b => b.Trim().Length > 0))
+                await server.RunAsync(batch);
+            Assert.Equal(["IX_Twice_C", "IX_Twice_Dp"], (await Read()).Select(d => d.IndexName).Order());
+        }
+        finally
+        {
+            await server.RunAsync("DROP TABLE IF EXISTS dbo.Twice;");
+        }
     }
 
     [SqlServerFact]

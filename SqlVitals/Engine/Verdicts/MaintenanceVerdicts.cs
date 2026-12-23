@@ -17,6 +17,9 @@ public static class IndexHealthVerdict
     /// <summary>Opens the Unused Indexes tab.</summary>
     public const string ShowUnused = "show-unused";
 
+    /// <summary>Opens the Duplicate Indexes tab.</summary>
+    public const string ShowDuplicates = "show-duplicates";
+
     /// <summary>The suggestion the verdict names: the highest impact score, as the grid is ordered (#285).</summary>
     public static MissingIndex? Top(IEnumerable<MissingIndex> missing) => missing
         .OrderByDescending(m => m.ImpactScore).FirstOrDefault();
@@ -29,17 +32,39 @@ public static class IndexHealthVerdict
         _                         => "It couldn't be compared with the table's existing indexes: check them before creating it.",
     };
 
-    public static PageVerdict From(IReadOnlyList<MissingIndex> missing, IReadOnlyList<UnusedIndex> unused)
+    // "2 duplicate indexes take 1.2 GB; 3 more overlap another." Empty when there are none.
+    private static string Duplicated(IReadOnlyList<DuplicateIndex> duplicates)
     {
+        var exact    = duplicates.Where(d => d.Redundancy == IndexRedundancy.Duplicate).ToList();
+        var overlaps = duplicates.Count - exact.Count;
+        return (exact.Count, overlaps) switch
+        {
+            (0, 0) => "",
+            (0, _) => string.Format(CultureInfo.CurrentCulture, "{0} another", Sizes.Plural(overlaps, "index overlaps", "indexes overlap")),
+            _      => string.Format(CultureInfo.CurrentCulture, "{0} {1}{2}", Sizes.Plural(exact.Count, "duplicate index takes", "duplicate indexes take"),
+                                    Sizes.Kb(exact.Sum(d => d.SizeKb)), overlaps == 0 ? "" : string.Format(CultureInfo.CurrentCulture, "; {0:N0} more {1} another", overlaps, overlaps == 1 ? "overlaps" : "overlap")),
+        };
+    }
+
+    /// <param name="duplicates">The duplicate and overlapping indexes (#292); null when they couldn't be read.</param>
+    public static PageVerdict From(IReadOnlyList<MissingIndex> missing, IReadOnlyList<UnusedIndex> unused, IReadOnlyList<DuplicateIndex>? duplicates)
+    {
+        var duplicated = Duplicated(duplicates ?? []);
         var culture = CultureInfo.CurrentCulture;
         var unusedText = unused.Count == 0 ? "No index is maintained without being read."
             : string.Format(culture, "{0} only cost writes: not read since the server started, updated {1:N0} times.",
                             Sizes.Plural(unused.Count, "unused index", "unused indexes"), unused.Sum(u => u.UserUpdates));
-        List<VerdictAction> unusedAction = unused.Count == 0 ? [] : [new(ShowUnused, "Unused indexes")];
+        if (duplicates is null)
+            unusedText += " Duplicate indexes couldn't be checked.";
+        else if (duplicated.Length > 0)
+            unusedText += $" {duplicated}.";
+        List<VerdictAction> moreActions = unused.Count == 0 ? [] : [new(ShowUnused, "Unused indexes")];
+        if (duplicated.Length > 0)
+            moreActions.Add(new(ShowDuplicates, "Duplicate indexes"));
 
         if (Top(missing) is not { } top)
-            return new PageVerdict(unused.Count == 0 ? VerdictLevel.Ok : VerdictLevel.Info, "SQL Server suggests no missing index",
-                unusedText + " Both lists start again when SQL Server restarts.", unusedAction);
+            return new PageVerdict(moreActions.Count == 0 ? VerdictLevel.Ok : VerdictLevel.Info, "SQL Server suggests no missing index",
+                unusedText + " Both lists start again when SQL Server restarts.", moreActions);
 
         var critical = missing.Count(m => m.Severity.Equals("CRITICAL", StringComparison.OrdinalIgnoreCase));
         var headline = string.Format(culture, "{0} suggested{1}; the most valuable on {2}.{3}.{4}",
@@ -51,7 +76,7 @@ public static class IndexHealthVerdict
                                 top.UserSeeks, top.UserScans, top.ImpactScore, keys.Length == 0 ? "the columns listed" : keys, Compared(top))
                 + unusedText;
         return new PageVerdict(critical > 0 ? VerdictLevel.Warning : VerdictLevel.Info, headline, why,
-                               [new(ShowMissing, "Show it"), .. unusedAction]);
+                               [new(ShowMissing, "Show it"), .. moreActions]);
     }
 }
 
