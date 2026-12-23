@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using SqlVitals.Engine.Models;
 using SqlVitals.Engine.Repositories;
+using SqlVitals.Engine.Tracing;
 
 namespace SqlVitals.Engine.IntegrationTests;
 
@@ -114,13 +115,12 @@ public class SpTraceTests(SqlServerFixture server)
             Assert.True(rpc is not null, Describe(events));
 
             // The calls of that request, and what called each.
-            var request = SpTraceNesting.ReadActivity(rpc.ActivityId)?.Request;
+            var request = TraceCalls.ReadActivity(rpc.ActivityId)?.Request;
             Assert.True(request is not null, $"no activity id: {Describe(events)}");
             // The pool's sp_reset_connection comes in the same request, before the call: the client's too.
-            var calls = events.Where(e => SpTraceNesting.ReadActivity(e.ActivityId)?.Request == request).ToList();
-            Assert.All(calls, c => Assert.NotNull(SpTraceNesting.ReadActivity(c.ActivityId)?.Sequence));
-            var nesting = SpTraceNesting.Resolve(calls);
-            var rows = calls.Select((c, i) => (c.EventName, Name: Last(c.ObjectName), nesting[i].CalledBy, nesting[i].Level)).ToList();
+            var calls = events.Where(e => TraceCalls.ReadActivity(e.ActivityId)?.Request == request).ToList();
+            Assert.All(calls, c => Assert.NotNull(TraceCalls.ReadActivity(c.ActivityId)?.Sequence));
+            var rows = TraceCalls.Resolve(calls).Select(r => (r.Event.EventName, Name: Last(r.Event.ObjectName), CalledBy: Last(r.Nesting.CalledBy), r.Nesting.Level)).ToList();
             var described = string.Join(Environment.NewLine, rows) + Environment.NewLine + Describe(calls) + Environment.NewLine +
                 await server.DescribeAsync(
                     "SELECT e.name, e.predicate FROM sys.server_event_session_events e " +
@@ -134,13 +134,11 @@ public class SpTraceTests(SqlServerFixture server)
                     @"CAST(CAST(t.target_data AS xml).query('(/RingBufferTarget/event[@name=""module_end""]/data[@name=""object_type""])[1]') AS nvarchar(max)) AS ObjectTypeXml " +
                     "FROM sys.dm_xe_session_targets t JOIN sys.dm_xe_sessions s ON s.address = t.event_session_address WHERE s.name = N'" + started.SessionName + "'");
 
-            Assert.True(rows.Count(r => r.Name != "sp_reset_connection") == 6, described);
+            Assert.True(rows.Count(r => r.Name != "sp_reset_connection") == 5, described);
             Assert.All(rows.Where(r => r.Name == "sp_reset_connection"), r => Assert.True(r is { CalledBy: CallNesting.Client, Level: 1 }, described));
             Assert.True(rows.Count(r => r is { EventName: "rpc_completed", Name: "NestOuter", CalledBy: CallNesting.Client, Level: 1 }) == 1, described);
-            Assert.True(rows.Count(r => r is { EventName: "module_end", Name: "NestOuter", CalledBy: CallNesting.Client, Level: 1 }) == 1, described);
             Assert.True(rows.Count(r => r is { Name: "NestMiddle", CalledBy: "NestOuter", Level: 2 }) == 2, described);
             Assert.True(rows.Count(r => r is { Name: "NestInner", CalledBy: "NestMiddle", Level: 3 }) == 2, described);
-            Assert.True(rows.Where((r, i) => nesting[i].IsTopLevel && r.Name == "NestOuter").Count() == 1, described);   // Top-level only: the RPC, once
         }
         finally
         {
@@ -153,5 +151,67 @@ public class SpTraceTests(SqlServerFixture server)
 
         static string Describe(IEnumerable<SpTraceEvent> events) => string.Join(Environment.NewLine,
             events.Select(e => $"{e.EventName} {e.ObjectName} {e.EventTime:HH:mm:ss.fffffff} {e.DurationUs} us {e.ActivityId}"));
+    }
+
+    // #308: every way an application calls a procedure is one row, with its real values, cost and result.
+    [SqlServerFact]
+    public async Task EachCall_IsOneRow_WithItsValuesItsCostAndItsResult()
+    {
+        const string App = "SqlVitals call tests";
+        var repo = server.NewRepository();
+        var started = await repo.StartTraceAsync(SpTraceOptions.Default);
+        try
+        {
+            Assert.True(started.Mode == TraceMode.ExtendedEvents, started.Reason);
+            await server.RunCallsAsync(App);
+
+            // The last call the workload makes, once read, says the others were too.
+            var events = new List<SpTraceEvent>();
+            var clock = Stopwatch.StartNew();
+            while (!events.Exists(e => e.Statement == SqlServerFixture.LastCall && e.EventName == SpTraceEvent.Batch) && clock.Elapsed < TimeSpan.FromSeconds(40))
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1));
+                events.AddRange((await repo.PollTraceEventsAsync()).Where(e => e.ClientAppName == App));
+            }
+            var rows = TraceCalls.Resolve(events);
+            var all = string.Join(Environment.NewLine, rows.Select(r =>
+                $"{r.Event.EventName} | {r.Event.ProcedureText} | {r.Event.ParametersText} | {r.Event.Result} {r.Event.ErrorNumber} | {r.Event.CpuTimeMs} {r.Event.LogicalReads} {r.Event.PhysicalReads} {r.Event.Writes} {r.Event.RowsReturned} | {r.Nesting}"));
+
+            TraceCall One(string procedure, string parameters)
+            {
+                var found = rows.Where(r => r.Event.ProcedureText == procedure && r.Event.ParametersText == parameters).ToList();
+                Assert.True(found.Count == 1, $"{found.Count} rows of {procedure} {parameters} in:{Environment.NewLine}{all}");
+                return found[0];
+            }
+            void Whole(TraceCall row, string result = "OK")
+            {
+                Assert.True(row.Event.Result == result && row.Event is { CpuTimeMs: not null, LogicalReads: not null, PhysicalReads: not null, Writes: not null, RowsReturned: not null }, all);
+                Assert.True(row.Nesting == new CallNesting(CallNesting.Client, 1), all);
+            }
+
+            Whole(One("trace.Typed", "@I=8812, @S=N'O''Brien, é中', @V='a,b', @D='2026-01-02', @B=0x01AB, @M=12.50, @N=NULL, @O=42 OUTPUT"));
+            Whole(One("trace.TableOf", "@T=(table: 2 rows)"));
+            Whole(One("trace.Outer", "7"));                                   // EXEC sent as text
+            Whole(One("trace.Outer", "@CustId=77"));                          // EXEC inside sp_executesql
+            Whole(One("trace.Fails", "1"), "Error");
+            Whole(One("trace.Fails", "@How=2"), "Error");
+            Whole(One("trace.Fails", "@How=3"));                              // caught: the call was fine
+            Assert.True(One("trace.Slow", "").Event.Failed, all);             // the client's timeout: Abort, or Error on 2025
+            Assert.True(One("trace.Fails", "1").Event.ErrorNumber == 50000, all);
+            Assert.True(One("trace.Fails", "@How=2").Event.ErrorNumber == 8134, all);
+
+            // A nested call: the variable, marked, and no figures it doesn't have.
+            var inner = rows.Where(r => r.Event.ProcedureText == "trace.Inner" && r.Event.ParametersText == "@Id=@CustId (variable)").ToList();
+            Assert.True(inner.Count == 2 && inner.TrueForAll(r => r is { Nesting: { CalledBy: "trace.Outer", Level: 2 }, Event: { LogicalReads: null, CpuTimeMs: null } }), all);
+
+            // Two procedures in one batch: it is their caller. A batch that ran none isn't a row.
+            Assert.True(rows.Count(r => r.Event is { ProcedureText: "trace.Inner", ParametersText: "1" or "2" } && r.Nesting == new CallNesting(CallNesting.Query, 2)) == 2, all);
+            Assert.True(rows.Count(r => r.Event.EventName == SpTraceEvent.Batch && r.Event.IsQuery) == 1, all);
+            One(CallNesting.Query, "SELECT Name FROM dbo.Customers WHERE Code = @p0 · @p0=N'C00017'");
+        }
+        finally
+        {
+            await repo.StopTraceAsync();
+        }
     }
 }

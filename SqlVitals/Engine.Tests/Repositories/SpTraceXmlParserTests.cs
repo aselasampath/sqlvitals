@@ -74,7 +74,7 @@ public class SpTraceXmlParserTests
     }
 
     [Fact]
-    public void Parse_TreatsMissingNumericFieldsAsZero()
+    public void Parse_LeavesMissingFiguresUnknown()
     {
         // module_end does not expose logical_reads, physical_reads or writes at all.
         const string xml = """
@@ -89,10 +89,37 @@ public class SpTraceXmlParserTests
         var ev = Assert.Single(SpTraceXmlParser.Parse(xml).Events);
 
         Assert.Equal(5, ev.DurationMs);
-        Assert.Equal(0, ev.LogicalReads);
-        Assert.Equal(0, ev.Writes);
-        Assert.Equal(0, ev.CpuTimeMs);
+        Assert.Null(ev.LogicalReads);   // 0 would read as a call that did no work (#308)
+        Assert.Null(ev.Writes);
+        Assert.Null(ev.CpuTimeMs);
+        Assert.Null(ev.Result);
         Assert.Null(ev.ClientAppName);
+    }
+
+    [Fact]
+    public void Parse_ReadsTheResult_AndAnErrorsNumberAndMessage()
+    {
+        const string xml = """
+            <RingBufferTarget truncated="0" droppedCount="0">
+              <event name="error_reported" package="sqlserver" timestamp="2026-09-18T10:22:31.412Z">
+                <data name="error_number"><value>8134</value></data>
+                <data name="severity"><value>16</value></data>
+                <data name="is_intercepted"><value>true</value></data>
+                <data name="message"><value>Divide by zero error encountered.</value></data>
+              </event>
+              <event name="sql_batch_completed" package="sqlserver" timestamp="2026-09-18T10:22:31.413Z">
+                <data name="duration"><value>5000</value></data>
+                <data name="result"><value>2</value><text>Abort</text></data>
+                <data name="batch_text"><value>EXEC dbo.usp_X</value></data>
+              </event>
+            </RingBufferTarget>
+            """;
+
+        var events = SpTraceXmlParser.Parse(xml).Events;
+
+        Assert.Equal((8134, "Divide by zero error encountered.", true), (events[0].ErrorNumber, events[0].Error, events[0].IsCaught));
+        Assert.Equal(("Abort", true, "EXEC dbo.usp_X"), (events[1].Result, events[1].Failed, events[1].Statement));
+        Assert.Null(events[1].ObjectName);   // what a batch calls is read from its text
     }
 
     [Fact]

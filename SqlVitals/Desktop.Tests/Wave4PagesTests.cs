@@ -221,14 +221,47 @@ public sealed class Wave4PagesTests : IDisposable
         UiThread.Wait(page.ViewModel.RefreshAsync());
 
         Assert.Equal("usp_PriceBasket", ((SpTraceCall)page.CallsGrid.SelectedItem).Event.ObjectName);
-        Assert.Contains("Called by: usp_PlaceOrder", view.RowTexts);
+        Assert.Contains("Called by: dbo.usp_PlaceOrder", view.RowTexts);
         Assert.Contains("Level: 2: its time is in its caller's too", view.RowTexts);
         Assert.Equal(0, drawn);   // the rows only: the statement and the plan stay as they were
 
-        // Top-level only: the client's call once, its rpc_completed row.
+        // The client's call is one row (#308), which Top-level only keeps.
+        Assert.Equal(2, page.CallsGrid.Items.Count);
         page.ChkTopLevelOnly.IsChecked = true;
         var top = Assert.Single(page.CallsGrid.Items.Cast<SpTraceCall>());
         Assert.Equal(("rpc_completed", 1), (top.Event.EventName, top.Level));
+        page.ViewModel.OnNavigatedFrom();
+    });
+
+    [Fact]
+    public void SpTrace_TheDrawersStatement_IsTheClients_OnceItsEventIsRead() => UiThread.Run(() =>
+    {
+        var running = new TraceSessionStatus(true, TraceMode.ExtendedEvents, "SqlVitals_SpTrace", null, 3, 0, false);
+        const string sent = "exec sp_executesql N'EXEC dbo.usp_PlaceOrder @p0',N'@p0 int',@p0=77";
+        var polls = new Queue<IReadOnlyList<SpTraceEvent>>(
+        [
+            [Nested("module_end", "usp_PlaceOrder", 0.1, 20, 2) with { Statement = "EXEC dbo.usp_PlaceOrder @p0" }],
+            [Nested("rpc_completed", "sp_executesql", 0, 20.3, 3) with { Statement = sent }],
+        ]);
+        var page = Wave4Pages.SpTrace(new FakeRepository
+        {
+            StartTraceAsync         = _ => Task.FromResult(running),
+            StopTraceAsync          = () => Task.FromResult(TraceSessionStatus.Stopped("SqlVitals_SpTrace")),
+            GetTraceStatusAsync     = () => Task.FromResult(running),
+            PollTraceEventsAsync    = () => Task.FromResult(polls.Count > 0 ? polls.Dequeue() : []),
+            PollProcedureStatsAsync = () => Task.FromResult<IReadOnlyList<SpAggregateRow>>([]),
+        }, Settings());
+        UiThread.Wait(page.ViewModel.ToggleTraceCommand.ExecuteAsync(null));   // Start
+        page.ViewModel.PrepareForShutdown();   // no timed poll during the test
+        UiThread.Wait(page.ViewModel.RefreshAsync());
+        page.CallsGrid.SelectedItem = page.CallsGrid.Items[0];
+        var view = Assert.IsType<RowDetailsView>(((IDetailsSource)page).Details.Body);
+        Assert.DoesNotContain("77", view.Text, StringComparison.Ordinal);
+
+        UiThread.Wait(page.ViewModel.RefreshAsync());
+
+        Assert.Single(page.CallsGrid.Items);
+        Assert.Contains("@p0=77", view.Text, StringComparison.Ordinal);
         page.ViewModel.OnNavigatedFrom();
     });
 

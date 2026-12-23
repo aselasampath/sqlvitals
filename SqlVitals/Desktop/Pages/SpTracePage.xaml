@@ -5,6 +5,22 @@
       Background="{StaticResource BgDeep}" Title="SP Trace">
 
     <Page.Resources>
+        <!-- One line, cut with an ellipsis; the whole of it in the tooltip and the drawer (#308). -->
+        <Style x:Key="ParametersCell" TargetType="TextBlock">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="ToolTip" Value="{Binding Event.ParametersText}"/>
+        </Style>
+
+        <!-- A call that failed or was cancelled, with its error in the tooltip. -->
+        <Style x:Key="ResultCell" TargetType="TextBlock">
+            <Setter Property="ToolTip" Value="{Binding Event.Error}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Event.Failed}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource Danger}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
         <BooleanToVisibilityConverter x:Key="Visible"/>
 
         <Style x:Key="TraceFlatBtn" TargetType="Button">
@@ -175,6 +191,10 @@
                                 <controls:CheckListFilter x:Name="FilterEvent" Width="140" DataContext="{Binding Event}"
                                                           AutomationProperties.Name="Event filter"/>
 
+                                <TextBlock Text="Result:" Style="{StaticResource TraceLabel}"/>
+                                <controls:CheckListFilter x:Name="FilterResult" Width="80" DataContext="{Binding Result}"
+                                                          AutomationProperties.Name="Result filter"/>
+
                                 <TextBlock Text="SPID:" Style="{StaticResource TraceLabel}"/>
                                 <TextBox x:Name="TxtSpidFilter" Width="50"
                                          Style="{StaticResource TraceInput}"
@@ -221,7 +241,7 @@
                                           IsChecked="{Binding TopLevelOnly}" Margin="10,0,0,0" VerticalAlignment="Center"
                                           Foreground="{StaticResource TextMuted}"
                                           FontFamily="Segoe UI" FontSize="11"
-                                          ToolTip="Show only the calls the client made (Level 1), once each: the rpc_completed row, not its procedure's module_end row too. A procedure another one called is in its caller's time already, so totals over these rows aren't counted twice."/>
+                                          ToolTip="Show only the calls the client made (Level 1). A procedure another one called is in its caller's time already, so totals over these rows aren't counted twice."/>
                             </WrapPanel>
                         </DockPanel>
                     </Border>
@@ -232,14 +252,19 @@
                                       AutoGenerateColumns="False">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="Time"      Binding="{Binding Event.EventTime, StringFormat=HH:mm:ss.fff}" Width="92"/>
-                                    <DataGridTextColumn Header="Procedure" Binding="{Binding Event.ObjectName}"    Width="230"/>
-                                    <DataGridTextColumn Header="Called by" Binding="{Binding CalledBy}"           Width="170"/>
-                                    <DataGridTextColumn Header="Level"     Binding="{Binding Level}"              Width="50"/>
+                                    <DataGridTextColumn Header="Procedure" Binding="{Binding Event.ProcedureText}" Width="190"/>
+                                    <DataGridTextColumn Header="Parameters / SQL" Binding="{Binding Event.ParametersText}" Width="300"
+                                                        ElementStyle="{StaticResource ParametersCell}"/>
                                     <DataGridTextColumn Header="Dur (ms)"  Binding="{Binding Event.DurationMs, StringFormat=N0}"   Width="75"/>
                                     <DataGridTextColumn Header="CPU (ms)"  Binding="{Binding Event.CpuTimeMs, StringFormat=N0}"    Width="75"/>
                                     <DataGridTextColumn Header="Reads"     Binding="{Binding Event.LogicalReads, StringFormat=N0}" Width="85"/>
+                                    <DataGridTextColumn Header="Physical"  Binding="{Binding Event.PhysicalReads, StringFormat=N0}" Width="70"/>
                                     <DataGridTextColumn Header="Writes"    Binding="{Binding Event.Writes, StringFormat=N0}"       Width="70"/>
                                     <DataGridTextColumn Header="Rows"      Binding="{Binding Event.RowsReturned, StringFormat=N0}" Width="70"/>
+                                    <DataGridTextColumn Header="Result"    Binding="{Binding Event.Result}"         Width="60"
+                                                        ElementStyle="{StaticResource ResultCell}"/>
+                                    <DataGridTextColumn Header="Called by" Binding="{Binding CalledBy}"           Width="150"/>
+                                    <DataGridTextColumn Header="Level"     Binding="{Binding Level}"              Width="50"/>
                                     <DataGridTextColumn Header="SPID"      Binding="{Binding Event.SessionId}"      Width="55"/>
                                     <DataGridTextColumn Header="Login"     Binding="{Binding Event.LoginName}"      Width="110"/>
                                     <DataGridTextColumn Header="Application" Binding="{Binding Event.ClientAppName}" Width="140"/>

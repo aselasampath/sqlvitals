@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using SqlVitals.Desktop.Services;
 using SqlVitals.Desktop.Tests.Fakes;
@@ -434,8 +435,8 @@ public sealed class SpTraceViewModelTests
         Tick(2);
 
         Assert.Equal("dbo.usp_BillOrder", model.SelectedCall!.Event.ObjectName);
-        Assert.Same(later, model.Calls[0].Event);
-        Assert.Same(later, scrolled?.Event);
+        Assert.Same(later, model.Calls[0].Sources[0]);
+        Assert.Same(later, scrolled?.Sources[0]);
 
         // Auto-scroll off: the grid stays where it is.
         model.AutoScroll = false;
@@ -581,14 +582,14 @@ public sealed class SpTraceViewModelTests
         Assert.Equal("Capturing: 1 call so far", model.Verdict!.Headline);
         Assert.Contains("dbo.usp_GetOrderHistory", model.Verdict.Why);
         await model.ActCommand.ExecuteAsync(new VerdictAction(SpTraceVerdict.ShowSlowest, "Show the slowest"));
-        Assert.Same(Calls[0], model.SelectedCall?.Event);
+        Assert.Same(Calls[0], model.SelectedCall?.Sources[0]);
         Assert.Equal("OrderService", model.ClientApp.Summary);   // shown already: the ticks stay
 
         // Shown: the verdict counts them, and the slowest is SqlVitals's own.
         model.HideSqlVitals = false;
         Assert.Equal("Capturing: 2 calls so far", model.Verdict!.Headline);
         await model.ActCommand.ExecuteAsync(new VerdictAction(SpTraceVerdict.ShowSlowest, "Show the slowest"));
-        Assert.Same(ours, model.SelectedCall?.Event);
+        Assert.Same(ours, model.SelectedCall?.Sources[0]);
         Assert.False(model.HideSqlVitals);
         model.OnNavigatedFrom();
     }
@@ -604,12 +605,12 @@ public sealed class SpTraceViewModelTests
         await model.OnNavigatedToAsync();
         await model.ToggleTraceCommand.ExecuteAsync(null);
         Tick(2);
-        Assert.DoesNotContain(reset, model.Calls.Select(c => c.Event));
+        Assert.DoesNotContain(reset, model.Calls.Select(c => c.Sources[0]));
 
         await model.ActCommand.ExecuteAsync(new VerdictAction(SpTraceVerdict.ShowSlowest, "Show the slowest"));
 
-        Assert.Same(reset, model.SelectedCall?.Event);
-        Assert.Contains(reset, model.Calls.Select(c => c.Event));
+        Assert.Same(reset, model.SelectedCall?.Sources[0]);
+        Assert.Contains(reset, model.Calls.Select(c => c.Sources[0]));
         Assert.False(model.HideResets);
         model.OnNavigatedFrom();
     }
@@ -630,7 +631,7 @@ public sealed class SpTraceViewModelTests
     private static readonly SpTraceEvent Place  = Nested("module_end", "usp_PlaceOrder", 0.1, 20, 3);
     private static readonly SpTraceEvent Client = Nested("rpc_completed", "dbo.usp_PlaceOrder", 0, 20.3, 4);
 
-    private static SpTraceCall Row(SpTraceViewModel model, SpTraceEvent call) => model.AllCalls.Single(c => ReferenceEquals(c.Event, call));
+    private static SpTraceCall Row(SpTraceViewModel model, SpTraceEvent call) => model.AllCalls.Single(c => c.Sources.Any(s => ReferenceEquals(s, call)));
 
     [Fact]
     public async Task EachCall_SaysWhatCalledIt_AndItsLevel()
@@ -644,7 +645,7 @@ public sealed class SpTraceViewModelTests
         Tick(2);
 
         Assert.Equal(("usp_PriceBasket", 3), (Row(model, Tax).CalledBy, Row(model, Tax).Level));
-        Assert.Equal(("usp_PlaceOrder", 2), (Row(model, Price).CalledBy, Row(model, Price).Level));
+        Assert.Equal(("dbo.usp_PlaceOrder", 2), (Row(model, Price).CalledBy, Row(model, Price).Level));
         Assert.Equal(("(client)", 1), (Row(model, Place).CalledBy, Row(model, Place).Level));
         Assert.Equal(("(client)", 1), (Row(model, Client).CalledBy, Row(model, Client).Level));
         model.OnNavigatedFrom();
@@ -669,11 +670,51 @@ public sealed class SpTraceViewModelTests
         Tick(2);
 
         Assert.Same(price, Row(model, Price));
-        Assert.Equal(("usp_PlaceOrder", 2), (price.CalledBy, price.Level));
-        Assert.Contains(nameof(SpTraceCall.CalledBy), changed);
-        Assert.Contains(nameof(SpTraceCall.Level), changed);
+        Assert.Equal(("dbo.usp_PlaceOrder", 2), (price.CalledBy, price.Level));
+        Assert.Equal([string.Empty], changed);   // every property, once
         Assert.Same(price, model.SelectedCall);
         model.OnNavigatedFrom();
+    }
+
+    // #308: the client's event has the figures and the result, and comes in last.
+    [Fact]
+    public async Task ACallWhoseClientEventComesLater_IsTheSameRow_WithItsFiguresAndResult()
+    {
+        var repo   = Repo();
+        var module = Place with { CpuTimeMs = null, LogicalReads = null, Writes = null };
+        var polls  = new Queue<IReadOnlyList<SpTraceEvent>>([[module], [Client with { Result = "Error" }]]);
+        repo.PollTraceEventsAsync = () => Task.FromResult(polls.Count > 0 ? polls.Dequeue() : []);
+        var (model, _) = Connected(repo);
+        await model.OnNavigatedToAsync();
+        await model.ToggleTraceCommand.ExecuteAsync(null);
+        Tick(2);
+        var row = Assert.Single(model.Calls);
+        model.SelectedCall = row;
+        Assert.Null(row.Event.LogicalReads);
+
+        Tick(2);
+
+        Assert.Same(row, Assert.Single(model.Calls));
+        Assert.Same(row, model.SelectedCall);
+        Assert.Equal((10L, "Error"), (row.Event.LogicalReads, row.Event.Result));
+        Assert.Equal(["Error"], model.Result.Items.Select(i => i.Value));
+        Assert.Contains("1 failed.", model.Verdict!.Why);
+        model.OnNavigatedFrom();
+    }
+
+    [Fact]
+    public void TheOldestCallsGo_WithTheirEvents()
+    {
+        var list = new SpTraceCallList(maxRows: 3);
+        list.Add([Tax, Price]);
+        list.Add([Calls[0], Calls[1], Calls[2]]);   // Tax and Price go
+
+        list.Add([Place, Client]);
+
+        Assert.Equal(3, list.Rows.Count);
+        Assert.Equal(["dbo.usp_PriceBasket", "dbo.usp_BillOrder", "dbo.usp_PlaceOrder"], list.Rows.Select(r => r.Event.ObjectName));
+        list.Clear();
+        Assert.Empty(list.Rows);
     }
 
     [Fact]
@@ -687,19 +728,165 @@ public sealed class SpTraceViewModelTests
         await model.ToggleTraceCommand.ExecuteAsync(null);
         Tick(2);
         Assert.False(model.TopLevelOnly);
-        Assert.Equal(5, model.Calls.Count);
+        Assert.Equal(4, model.Calls.Count);
 
         model.TopLevelOnly = true;
 
-        // The client's two calls, once each: usp_PlaceOrder's module_end repeats its rpc_completed row.
+        // The client's two calls, once each: usp_PlaceOrder's module_end is in its row (#308).
         Assert.Equal(new[] { "dbo.usp_PlaceOrder", "dbo.usp_GetOrderHistory" }.Order(StringComparer.Ordinal),
                      model.Calls.Select(c => c.Event.ObjectName).Order(StringComparer.Ordinal));
-        Assert.Equal("Showing 2 of 5", model.FilterCount);
+        Assert.Equal("Showing 2 of 4", model.FilterCount);
 
         model.ClearFiltersCommand.Execute(null);
 
         Assert.False(model.TopLevelOnly);
-        Assert.Equal(5, model.Calls.Count);
+        Assert.Equal(4, model.Calls.Count);
         model.OnNavigatedFrom();
+    }
+
+    // ── Privacy ──────────────────────────────────────────────────────────
+
+    private sealed class CapturingLogs : ILoggerProvider, ILogger
+    {
+        public List<string> Lines { get; } = [];
+
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            lock (Lines)
+                Lines.Add(formatter(state, exception) + exception);
+        }
+
+        public void Dispose() { }
+    }
+
+    [Fact]
+    public async Task AValueCaptured_ReachesOnlyTheGrid()
+    {
+        const string sentinel = "patient-7713-private";
+        var logs = new CapturingLogs();
+        AppLog.Factory.AddProvider(logs);
+        var repo  = Repo();
+        var polls = new Queue<IReadOnlyList<SpTraceEvent>>([[Calls[0] with { Statement = $"EXEC dbo.usp_GetOrderHistory @Name = N'{sentinel}'" }]]);
+        repo.PollTraceEventsAsync = () => polls.Count > 0 ? Task.FromResult(polls.Dequeue())
+            : Task.FromException<IReadOnlyList<SpTraceEvent>>(new InvalidOperationException("The server said no."));
+        var (model, shell) = Connected(repo);
+        await model.OnNavigatedToAsync();
+        await model.ToggleTraceCommand.ExecuteAsync(null);
+        Tick(2);
+        Assert.Contains(sentinel, Assert.Single(model.Calls).Event.ParametersText, StringComparison.Ordinal);   // the test is about something
+
+        // A poll that then fails, a stop that fails, and leaving, with the value on screen.
+        Tick(2);
+        repo.StopTraceAsync = () => Task.FromException<TraceSessionStatus>(new InvalidOperationException("The server said no."));
+        var said = new List<string?> { model.Verdict!.Headline, model.Verdict.Why, model.ModeText, model.SaveState()?.ToString() };
+        model.OnNavigatedFrom();
+        said.AddRange(shell.Reports);
+        said.AddRange(shell.Readings);
+        said.AddRange(_dialogs.Shown);
+
+        Assert.All(said, text => Assert.DoesNotContain(sentinel, text ?? "", StringComparison.OrdinalIgnoreCase));
+        lock (logs.Lines)
+        {
+            Assert.Contains(logs.Lines, l => l.Contains("SP Trace", StringComparison.Ordinal));
+            Assert.All(logs.Lines, l => Assert.DoesNotContain(sentinel, l, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    [Fact]
+    public void TheCapturedCalls_HaveNoWayToTheHistoryTheCacheOrTheExport()
+    {
+        var needs = typeof(SpTraceViewModel).GetConstructors().SelectMany(c => c.GetParameters()).Select(p => p.ParameterType.Name).ToList();
+        Assert.DoesNotContain(needs, name => new[] { "History", "Cache", "Activity", "Log", "Notif", "Chat" }.Any(w => name.Contains(w, StringComparison.Ordinal) && name != nameof(IDialogService)));
+
+        // Only the trace's own code knows a captured call.
+        var root = System.IO.Path.GetDirectoryName(DesktopSource.Dir)!;
+        var knows = new[] { "Engine", "Desktop" }
+            .SelectMany(d => System.IO.Directory.EnumerateFiles(System.IO.Path.Combine(root, d), "*.cs", System.IO.SearchOption.AllDirectories))
+            .Where(f => !f.Contains($"{System.IO.Path.DirectorySeparatorChar}obj{System.IO.Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .Where(f => System.IO.File.ReadAllText(f) is var code && (code.Contains("SpTraceEvent", StringComparison.Ordinal)
+                                                                   || code.Contains("PollTraceEventsAsync", StringComparison.Ordinal)))
+            .Select(f => System.IO.Path.GetFileName(f)).Order(StringComparer.Ordinal);
+        Assert.Equal(["ISpTraceRepository.cs", "LifetimeRepository.cs", "QueriesVerdicts.cs", "RowDetails.cs", "SpTrace.cs", "SpTraceCall.cs", "SpTraceCallList.cs", "SpTraceRepository.cs",
+                      "SpTraceViewModel.cs", "SpTraceXmlParser.cs", "TraceCalls.cs", "WaitStatsRepository.cs"], knows);
+    }
+
+    // ── What the review of #308 found ────────────────────────────────────
+
+    private static SpTraceEvent Ran(string ev, string? proc, double startMs, double durationMs, int sequence, string request, string? sql = null) =>
+        new(Now.AddMilliseconds(Math.Floor(startMs + durationMs)), ev, proc, "P", "SalesDb", (long)durationMs, null, null, null, null, null, 61, "svc", "App", "HOST",
+            sql ?? $"EXEC {proc}", $"{request}-{sequence}") { DurationUs = (long)(durationMs * 1000), Result = ev == SpTraceEvent.Module ? null : "OK" };
+
+    private static SpTraceEvent Raised(double atMs, int sequence, string request, bool caught = false) =>
+        Ran(SpTraceEvent.ErrorReported, null, atMs, 0, sequence, request) with { ErrorNumber = 50000 + sequence, Error = "boom", IsCaught = caught, Result = null };
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALongCall_IsStillFailed_ByAnErrorWhoseRowWent(bool cleared)
+    {
+        var request = Guid.NewGuid().ToString();
+        var list = new SpTraceCallList(maxRows: 3);
+        list.Add([Raised(10, 1, request), Ran(SpTraceEvent.Module, "dbo.Inner", 5, 10, 2, request)]);
+        Assert.Equal("Error", Assert.Single(list.Rows).Event.Result);
+
+        if (cleared)
+            list.Clear();
+        else
+            list.Add([.. Calls.Take(4)]);
+        Assert.DoesNotContain(list.Rows, r => r.Event.ObjectName == "dbo.Inner");
+        list.Add([Ran(SpTraceEvent.Module, "dbo.Outer", 0, 5000, 3, request), Ran(SpTraceEvent.Rpc, "dbo.Outer", 0, 5000, 4, request)]);
+
+        Assert.DoesNotContain(list.Rows, r => r.Event.ObjectName == "dbo.Inner");
+        Assert.Equal(("Error", 50001), list.Rows.Where(r => r.Event.ObjectName == "dbo.Outer").Select(r => (r.Event.Result!, r.Event.ErrorNumber!.Value)).Single());
+    }
+
+    [Fact]
+    public void ARequestThatKeepsRaisingErrors_CostsNoMoreAsItGoesOn()
+    {
+        var request = Guid.NewGuid().ToString();
+        var list = new SpTraceCallList(maxRows: 1000);
+        var sequence = 0;
+        var at = 0.0;
+        TimeSpan Poll()
+        {
+            var events = new List<SpTraceEvent>();
+            for (var i = 0; i < 500; i++, at += 10)
+            {
+                events.Add(Raised(at + 2, ++sequence, request, caught: true));
+                events.Add(Raised(at + 2, ++sequence, request));
+                events.Add(Ran(SpTraceEvent.Module, "dbo.Inner", at, 5, ++sequence, request));
+            }
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            list.Add(events);
+            return System.Diagnostics.Stopwatch.GetElapsedTime(started);
+        }
+
+        for (var i = 0; i < 40; i++)
+            Poll();
+
+        // Bounded by the rows kept, not by the 20,000 calls and 40,000 errors that came.
+        Assert.InRange(list.EventsKept, 1000, 3000);
+        Assert.InRange(Poll().TotalMilliseconds, 0, 1000);
+        Assert.All(list.Rows, r => Assert.Equal("Error", r.Event.Result));
+    }
+
+    [Fact]
+    public void ErrorsNoCallHasRaisedYet_AreKeptWithinALimit()
+    {
+        var request = Guid.NewGuid().ToString();
+        var list = new SpTraceCallList(maxRows: 1000);
+        for (var i = 0; i < 1000; i++)
+            list.Add([Raised(i, i + 1, request)]);
+        Assert.InRange(list.EventsKept, 1, 101);
+
+        list.Add([Ran(SpTraceEvent.Rpc, "dbo.Outer", 0, 5000, 2000, request)]);
+
+        Assert.Equal(50001, Assert.Single(list.Rows).Event.ErrorNumber);
     }
 }

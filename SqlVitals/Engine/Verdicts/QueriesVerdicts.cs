@@ -241,7 +241,10 @@ public static class SpTraceVerdict
         var culture = CultureInfo.CurrentCulture;
         var slowest = calls.Count == 0 ? null : calls.OrderByDescending(c => c.DurationMs).ThenByDescending(c => c.EventTime).First();
         var slowestText = slowest is null ? "" : string.Format(culture, "The slowest: {0}, {1:N0} ms (session {2}).",
-            string.IsNullOrWhiteSpace(slowest.ObjectName) ? "a call without a procedure name" : slowest.ObjectName, slowest.DurationMs, slowest.SessionId);
+            string.IsNullOrWhiteSpace(slowest.ProcedureText) ? "a call without a procedure name" : slowest.ProcedureText, slowest.DurationMs, slowest.SessionId);
+        var failed = calls.Count(c => c.Failed);
+        if (failed > 0)
+            slowestText = string.Format(culture, "{0:N0} failed. ", failed) + slowestText;
         var byProcedure = procedures > 0 ? string.Format(culture, " By Procedure lists {0:N0} procedure{1} from the server's counters.", procedures, procedures == 1 ? "" : "s") : "";
 
         if (!status.IsRunning)

@@ -105,4 +105,27 @@ public class SpTraceSessionTests
         Assert.Equal(1, Count(conn, Drop, second));
         Assert.Equal(0, Count(conn, Drop, Base + "_Mine"));
     }
+
+    // A build that refuses one text filter keeps the other (#308): without batch_text's, every query
+    // the database runs would push the calls out of the buffer, so it gets no batches instead.
+    [Theory]
+    [InlineData("like_i_sql_ansi_string", true)]
+    [InlineData("like_i_sql_unicode_string", false)]
+    public async Task ARefusedFilter_IsLeftOutAlone(string refused, bool batches)
+    {
+        var conn = new RecordingConnection { Answer = sql => Answer(sql), Fails = (refused, new InvalidOperationException("The predicate source is invalid.")) };
+
+        await Repository(conn).StartTraceAsync(SpTraceOptions.Default);
+
+        var created = conn.Commands.Last(c => c.Sql.Contains(Create, StringComparison.Ordinal)).Sql;
+        Assert.DoesNotContain(refused, created, StringComparison.Ordinal);
+        Assert.Contains("sqlserver.rpc_completed", created, StringComparison.Ordinal);
+        Assert.Contains("sqlserver.module_end", created, StringComparison.Ordinal);
+        Assert.Contains("sqlserver.error_reported", created, StringComparison.Ordinal);
+        Assert.Equal(batches, created.Contains("sql_batch_completed", StringComparison.Ordinal));
+        Assert.Equal(batches, created.Contains("N'%EXEC%'", StringComparison.Ordinal));
+        Assert.Equal(!batches, created.Contains("object_type, 'P%'", StringComparison.Ordinal));
+        new Microsoft.SqlServer.TransactSql.ScriptDom.TSql170Parser(true).Parse(new StringReader(created), out var errors);
+        Assert.Empty(errors);
+    }
 }
