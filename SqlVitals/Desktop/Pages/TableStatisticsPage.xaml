@@ -30,6 +30,33 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+        <Style x:Key="IdentityCell" TargetType="TextBlock" BasedOn="{StaticResource Number}">
+            <Setter Property="ToolTip" Value="{Binding IdentityNote}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IdentityLevel}" Value="Critical">
+                    <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IdentityLevel}" Value="Warning">
+                    <Setter Property="Foreground" Value="{StaticResource StaleText}"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="IdentityNote" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,8,0,0"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IdentityLevel}" Value="Critical">
+                    <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IdentityLevel}" Value="Warning">
+                    <Setter Property="Foreground" Value="{StaticResource StaleText}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="TotalCell" TargetType="TextBlock" BasedOn="{StaticResource Number}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsLocked}" Value="True">
@@ -139,6 +166,9 @@
                                 <DataGridTextColumn Header="Total size" Binding="{Binding TotalText}" SortMemberPath="TotalPages" Width="90" ElementStyle="{StaticResource TotalCell}">
                                     <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Data size + index size. Locked: a schema change (ALTER TABLE, an offline rebuild, TRUNCATE) holds the table now."/></Style></DataGridTextColumn.HeaderStyle>
                                 </DataGridTextColumn>
+                                <DataGridTextColumn Header="Identity used" Binding="{Binding IdentityUsedText}" SortMemberPath="IdentityUsedPct" Width="96" ElementStyle="{StaticResource IdentityCell}">
+                                    <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="How much of its numbers the table's identity column has given out, from its seed to its type's limit. At 100 % every insert fails with error 8115. From 80 % it is a warning, from 95 % critical. Empty: the table has no identity column."/></Style></DataGridTextColumn.HeaderStyle>
+                                </DataGridTextColumn>
                                 <DataGridTextColumn Header="Statistics health" Binding="{Binding HealthText}" SortMemberPath="HealthOrder" Width="112" ElementStyle="{StaticResource HealthCell}">
                                     <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="The worst rating among the table's statistics, from each one's header: changes since its last update, and its sample rate. Opening a statistics object on the Statistics tab can rate it differently, from what only its histogram and density show. Locked: a schema change holds the table now. Sorting puts the worst first."/></Style></DataGridTextColumn.HeaderStyle>
                                 </DataGridTextColumn>
@@ -156,6 +186,10 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Identity column" Binding="{Binding IdentityText}" Width="150"/>
+                                <DataGridTextColumn Header="Last identity value" Binding="{Binding IdentityLastText}" SortMemberPath="IdentityLastOrder" Width="130" ElementStyle="{StaticResource Number}">
+                                    <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="The last number the identity column gave out. A dash: none yet, or the table is locked."/></Style></DataGridTextColumn.HeaderStyle>
+                                </DataGridTextColumn>
                             </DataGrid.Columns>
                         </DataGrid>
                         <TextBlock x:Name="TxtNoTables" Text="{Binding NoTablesText}" Style="{StaticResource EmptyGrid}"
@@ -254,9 +288,13 @@
                                     </StackPanel>
                                 </StackPanel>
 
-                                <TextBlock x:Name="TxtDetailProblem" Grid.Row="2" Text="{Binding DetailProblem}" Foreground="{StaticResource Warning}"
-                                           FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"
-                                           Visibility="{Binding DetailProblem, Converter={StaticResource Shown}}"/>
+                                <StackPanel Grid.Row="2">
+                                    <TextBlock x:Name="TxtIdentity" Text="{Binding IdentityLine}" ToolTip="{Binding IdentityNote}" Style="{StaticResource IdentityNote}"
+                                               Visibility="{Binding IdentityLine, Converter={StaticResource Shown}}"/>
+                                    <TextBlock x:Name="TxtDetailProblem" Text="{Binding DetailProblem}" Foreground="{StaticResource Warning}"
+                                               FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"
+                                               Visibility="{Binding DetailProblem, Converter={StaticResource Shown}}"/>
+                                </StackPanel>
 
                                 <DockPanel Grid.Row="3" Margin="0,8,0,8">
                                     <Button Content="&#x2398; Copy All" DockPanel.Dock="Right" Style="{StaticResource RefreshButton}" Padding="10,5"
