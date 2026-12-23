@@ -38,6 +38,9 @@ public sealed partial class ShellViewModel : ObservableObject
     private readonly IWatchStarter _starter;
     private readonly IUiDispatcher _ui;
     private readonly TimeProvider _time;
+    private readonly IRefreshScheduler _scheduler;
+    private IRefreshSchedule? _quietChecks;
+    private HashSet<Guid> _quietGivenFor = [];
 
     private IPageHost _host = NoHost.Instance;
 
@@ -55,6 +58,7 @@ public sealed partial class ShellViewModel : ObservableObject
         _starter      = starter;
         _ui           = ui;
         _time         = time;
+        _scheduler    = scheduler;
         LoadingBar    = new LoadingBarViewModel(time, scheduler);
 
         var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
@@ -208,6 +212,11 @@ public sealed partial class ShellViewModel : ObservableObject
         _monitoring.AlertsChanged       += OnAlertsChanged;
         // Separate from the Windows notification: muting a connection doesn't stop its channels (#121).
         _monitoring.AlertsRaised        += _chat.OnAlertsRaised;
+        _monitoring.AlertsRaised        += NotifyAlerts;
+        // Snoozes and maintenance windows (#296): what ends is noticed within half a minute.
+        _chat.NoteFor                    = _monitoring.MaintenanceNote;
+        _monitoring.SnoozesEnded        += OnSnoozesEnded;
+        _quietChecks                     = _scheduler.Every(AlertGate.CheckEvery, CheckQuietAsync);
         _monitoring.AllStopped          += _chat.OnAllStopped;
         // "Stopped watching" and "watching again" (#170); before the first Sync, which starts some.
         _monitoring.WatchingChanged     += _chat.OnWatchingChanged;
@@ -219,6 +228,13 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         var view = _collectors.View;
         _monitoring.SetWatchedElsewhere(view.Watches, view.Texts, view.Sources);
+        // It watches another of these servers, however that came about, or the app has just started:
+        // it needs their snoozes and maintenance windows (#296).
+        if (!_quietGivenFor.SetEquals(view.Watches.Keys))
+        {
+            _quietGivenFor = view.Watches.Keys.ToHashSet();
+            _ = Reported(_collectors.ApplyQuietAsync(), "give the collector service the snoozes and maintenance windows");
+        }
     }
 
     private void OnSettingsChanged(IReadOnlyList<ActivityEntry> rows)
@@ -235,6 +251,10 @@ public sealed partial class ShellViewModel : ObservableObject
         if (rows.Any(r => r.Setting?.StartsWith("Backup RPO", StringComparison.Ordinal) == true))
             _ = Reported(_collectors.ApplyBackupRpoAsync(saved.BackupRpo, saved.Connections.Select(c => c.Id).ToList()),
                          "give the collector service the backup RPO");
+        // Snoozes and maintenance windows (#296), here and in the service.
+        _monitoring.ApplyQuiet(saved);
+        if (rows.Any(r => QuietActivity.Is(r.Setting)))
+            _ = Reported(_collectors.ApplyQuietAsync(), "give the collector service the snoozes and maintenance windows");
         // How query text is kept (#175): from the next texts read, here and in the service.
         if (rows.Any(r => r.Setting == SettingsActivity.QueryTextSetting))
         {
@@ -591,12 +611,13 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>How many connections are monitored, for the tray icon.</summary>
     public int MonitoredCount => _monitoring.MonitoredCount;
 
-    private void OnAlertsChanged(Guid connectionId, IReadOnlyList<AlertChange> changes)
-    {
-        UpdateAlerts();
+    private void OnAlertsChanged(Guid connectionId, IReadOnlyList<AlertChange> changes) => UpdateAlerts();
 
+    // Without the alerts that are snoozed or during maintenance (#296).
+    private void NotifyAlerts(Guid connectionId, IReadOnlyList<AlertChange> changes)
+    {
         // Only an alert starting or turning critical notifies; the settings are only read then.
-        if (!changes.Any(c => c.Kind is AlertChangeKind.Started or AlertChangeKind.Escalated))
+        if (!changes.Any(c => AlertNotification.Notifies(c.Kind)))
             return;
 
         var store = _settings.Load();
@@ -606,6 +627,27 @@ public sealed partial class ShellViewModel : ObservableObject
         var name = store.Connections.FirstOrDefault(c => c.Id == connectionId)?.DisplayName ?? "a deleted connection";
         if (AlertNotification.From(connectionId, name, changes) is { } notification)
             AlertNotified?.Invoke(notification);
+    }
+
+    // Later: it may be told from within a settings change, or an alert's.
+    private void OnSnoozesEnded(IReadOnlyList<Guid> ids) => _ui.Post(() =>
+    {
+        try { _settings.RemoveSnoozes(ids, ActivitySources.SnoozeOver); }
+        // They're over all the same: it's tried again at the next start.
+        catch (Exception ex) { AppLog.Error("Alerts: couldn't take a snooze that is over out of the settings", ex); }
+    });
+
+    private async Task CheckQuietAsync()
+    {
+        try
+        {
+            _monitoring.CheckQuiet();
+            await _monitoring.CheckSnoozedInHistoryAsync();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("Alerts: couldn't check which snoozes are over", ex);
+        }
     }
 
     // Alerts with a count while any monitored connection has an active alert; the tray icon says the same.
@@ -804,6 +846,7 @@ public sealed partial class ShellViewModel : ObservableObject
         var exitStarted = System.Diagnostics.Stopwatch.StartNew();
         // The trace's drop runs meanwhile.
         var traceStop = BeginTraceStop();
+        _quietChecks?.Dispose();
         _chat.BeginExit(why);
         _collectors.Dispose();
         _monitoring.Dispose();

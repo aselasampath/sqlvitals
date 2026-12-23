@@ -36,6 +36,8 @@
   <!-- The repositories' queries, one file each (#47): SqlScripts.Get("Area/Name"). -->
   <ItemGroup>
     <EmbeddedResource Include="Sql\**\*.sql" LogicalName="SqlVitals.Engine.Sql.%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- SQL Server's newest builds and support dates (#290), updated with each release. -->
+    <EmbeddedResource Include="Data\SqlServerBuilds.json" LogicalName="SqlVitals.Engine.Data.SqlServerBuilds.json" />
   </ItemGroup>
 
 </Project>

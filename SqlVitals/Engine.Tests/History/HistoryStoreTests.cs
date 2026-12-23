@@ -176,6 +176,32 @@ public sealed class HistoryStoreTests : IDisposable
     }
 
     [Fact]
+    public void Open_UpgradesAVersion5File_ItsAlertsNotDuringMaintenance()
+    {
+        // The alerts table as SqlVitals 0.60 to 0.99 created it: everything but in_maintenance (#296).
+        using (var store = new HistoryStore(DbPath))
+        {
+            store.Open();
+            store.Write([AlertAt(T0)]);
+        }
+        using (var raw = Raw())
+            raw.Execute("ALTER TABLE alerts DROP COLUMN in_maintenance; PRAGMA user_version = 5;");
+
+        // Read before it's upgraded, as the app reads a collector's file from an older version.
+        Assert.False(Assert.Single(new HistoryReader(DbPath).ReadAlerts(null, T0.AddDays(-1), T0.AddDays(1))).Alert.DuringMaintenance);
+
+        using (var store = new HistoryStore(DbPath))
+        {
+            store.Open();
+            var alert = AlertAt(T0).Alert;
+            store.Write([AlertAt(T0) with { Alert = alert with { Id = Guid.NewGuid(), DuringMaintenance = true } }]);
+        }
+
+        Assert.Equal([false, true], new HistoryReader(DbPath).ReadAlerts(null, T0.AddDays(-1), T0.AddDays(1))
+                                                             .Select(a => a.Alert.DuringMaintenance).Order());
+    }
+
+    [Fact]
     public void Open_UpgradesAVersion4FileAndKeepsItsData()
     {
         // The tables exactly as SqlVitals 0.46–0.52 created them: everything but health_scores.

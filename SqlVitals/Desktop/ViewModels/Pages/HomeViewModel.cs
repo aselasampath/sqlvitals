@@ -49,6 +49,8 @@ public sealed partial class HomeViewModel : PageViewModel
         _ui         = ui;
         _time       = time ?? TimeProvider.System;
         Build();
+        // A snooze or a maintenance window starts and ends by the clock (#296), not with a sample.
+        WhileShownEvery(AlertGate.CheckEvery, MarkQuiet);
     }
 
     // ── What Home shows ───────────────────────────────────────────────────
@@ -161,7 +163,7 @@ public sealed partial class HomeViewModel : PageViewModel
     {
         var store = _store = _settings.Load();
         var now   = _time.GetLocalNow().DateTime;
-        var built = store.Connections.Select(c => ServerTile.From(InputFor(c, store, _monitoring), now)).ToList();
+        var built = store.Connections.Select(c => ServerTile.From(InputFor(c, store, _monitoring, _time), now)).ToList();
 
         var byId = Tiles.ToDictionary(t => t.Tile.Id);
         foreach (var gone in Tiles.Where(t => built.All(b => b.Id != t.Tile.Id)).ToList())
@@ -180,7 +182,7 @@ public sealed partial class HomeViewModel : PageViewModel
     }
 
     /// <summary>What Home and a server's Overview know about a connection, from its settings and session.</summary>
-    internal static TileInput InputFor(ConnectionSettings conn, ConnectionStore store, MonitoringManager monitoring)
+    internal static TileInput InputFor(ConnectionSettings conn, ConnectionStore store, MonitoringManager monitoring, TimeProvider time)
     {
         var session = monitoring.Get(conn.Id);
         return new TileInput(
@@ -194,7 +196,23 @@ public sealed partial class HomeViewModel : PageViewModel
             NotMonitoredReason: session is { IsRunning: true } ? null : monitoring.NotMonitoredReason(conn.Id),
             CanStart:           monitoring.CanStart(conn.Id),
             // A collector watches it (#172): the tile says what the collector's history says.
-            Elsewhere:          session is { IsRunning: true } ? null : monitoring.WatchFor(conn.Id));
+            Elsewhere:          session is { IsRunning: true } ? null : monitoring.WatchFor(conn.Id),
+            // Not for one a collector on another PC notifies: what is set here doesn't reach it.
+            Quiet:              monitoring.WhyNoSnooze(conn.Id) is null
+                                    ? QuietText.Mark(store.Quiet, conn.Id, time.GetUtcNow().UtcDateTime, time.LocalTimeZone) : null);
+    }
+
+    // The tiles whose quiet mark changed since they were last built.
+    private void MarkQuiet()
+    {
+        foreach (var tile in Tiles)
+        {
+            var mark = _store.Connections.FirstOrDefault(c => c.Id == tile.Tile.Id) is { } conn
+                ? ServerTile.From(InputFor(conn, _store, _monitoring, _time), _time.GetLocalNow().DateTime) : tile.Tile;
+            if ((mark.QuietLabel, mark.QuietToolTip) != (tile.Tile.QuietLabel, tile.Tile.QuietToolTip))
+                tile.Update(tile.Tile with { QuietLabel = mark.QuietLabel, QuietToolTip = mark.QuietToolTip },
+                            _monitoring.Get(tile.Tile.Id)?.Score, tile.Alert);
+        }
     }
 
     // A sample, a failure, or a start or stop of one connection: only its tile changes.
@@ -208,7 +226,7 @@ public sealed partial class HomeViewModel : PageViewModel
             return;
         }
 
-        tile.Update(ServerTile.From(InputFor(conn, _store, _monitoring), _time.GetLocalNow().DateTime),
+        tile.Update(ServerTile.From(InputFor(conn, _store, _monitoring, _time), _time.GetLocalNow().DateTime),
                     _monitoring.Get(connectionId)?.Score, WorstAlert(connectionId));
         if (BreakdownFor == connectionId)
             ShowBreakdown();

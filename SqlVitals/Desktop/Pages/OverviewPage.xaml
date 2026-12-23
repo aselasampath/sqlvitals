@@ -80,6 +80,9 @@
                             </TextBlock>
                             <TextBlock x:Name="TxtAlertsTitle" Text="{Binding AlertsTitle}" Style="{StaticResource CardTitle}" Margin="0"/>
                         </DockPanel>
+                        <!-- A maintenance window is running (#296) -->
+                        <TextBlock x:Name="TxtMaintenance" Style="{StaticResource Body}" Margin="0,6,0,0" Text="{Binding MaintenanceText}"
+                                   Visibility="{Binding ShowsMaintenance, Converter={StaticResource Visible}}"/>
                         <TextBlock x:Name="TxtNoAlerts" Style="{StaticResource Muted}" Margin="0,6,0,0" Text="{Binding NoAlertsText}"
                                    Visibility="{Binding ShowsNoAlerts, Converter={StaticResource Visible}}"/>
                         <ItemsControl x:Name="AlertsList" Focusable="False" ItemsSource="{Binding AlertsShown}">
@@ -90,6 +93,10 @@
                                                 VerticalAlignment="Center" Margin="12,0,0,0"
                                                 Command="{Binding DataContext.EvidenceCommand, ElementName=Root}" CommandParameter="{Binding}"
                                                 ToolTip="{Binding EvidenceToolTip}"/>
+                                        <Button x:Name="SnoozeButton" DockPanel.Dock="Right" Content="{Binding SnoozeText}" Style="{StaticResource SecondaryButton}"
+                                                VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{Binding SnoozeName}"
+                                                Command="{Binding DataContext.SnoozeCommand, ElementName=Root}" CommandParameter="{Binding}"
+                                                ToolTip="{Binding SnoozeToolTip}"/>
                                         <Ellipse DockPanel.Dock="Left" Width="10" Height="10" Fill="{Binding Severity, Converter={StaticResource Health}}" Margin="0,4,10,0"
                                                  VerticalAlignment="Top"/>
                                         <StackPanel>

@@ -26,11 +26,18 @@ public sealed class IndexHealthViewModelTests
     private static UnusedIndex Unused(string index, bool unique = false) =>
         new("SalesDb", "dbo", "Orders", index, "NONCLUSTERED", unique, false, false, 0, 0, 0, 912_000, null, null, Now, 0, 48_000_000, Now);
 
+    internal static DuplicateIndex Extra(string index, IndexRedundancy redundancy, bool canDrop) =>
+        new("SalesDb", "dbo", "Orders", index, redundancy, "IX_Orders_Keep", "Keep IX_Orders_Keep: it has every column this one has. It may be wider, so check the queries that read this one.",
+            "[CustomerId], [OrderDate] DESC", "[Total]", null, 340_000, 1_200, 912_000, "[CustomerId], [OrderDate] DESC", "[Total], [Status]", 390_000, 88_000, 912_000, canDrop, Now);
+
     private static FakeRepository Repo() => new()
     {
         GetIndexHealthAsync = () => Task.FromResult<(IEnumerable<MissingIndex>, IEnumerable<UnusedIndex>)>((
             [Missing("OrderLines", 54_000, "WARNING", 3_100), Missing("Orders", 310_000, "CRITICAL", 18_400), Missing("Notes", 900, "INFO", 12)],
             [Unused("IX_Orders_Legacy"), Unused("UQ_Orders_Ref", unique: true)])),
+        GetDuplicateIndexesAsync = () => Task.FromResult<IEnumerable<DuplicateIndex>>(
+            [Extra("IX_Orders_Customer2", IndexRedundancy.Duplicate, canDrop: true), Extra("IX_Orders_Customer", IndexRedundancy.Overlapping, canDrop: false),
+             Extra("UX_Orders_Ref2", IndexRedundancy.Duplicate, canDrop: false)]),
         GetIndexUsagePatternsAsync = () => Task.FromResult<IEnumerable<IndexUsagePattern>>(
             [new("Orders", "PK_Orders", "CLUSTERED", 4_000_000, 120, 0, 900_000, Now, Now, null, Now, "Healthy", "SalesDb", Now)]),
         SupportsOnlineIndexRebuildAsync = () => Task.FromResult(true),
@@ -91,6 +98,7 @@ public sealed class IndexHealthViewModelTests
         await model.OnNavigatedToAsync();
         model.SelectedMissing       = model.Missing.Single(m => m.TableName == "Notes");
         model.SelectedUnused        = model.Unused[1];
+        model.SelectedDuplicate     = model.Duplicates[1];
         model.SelectedUsage         = model.Usage[0];
         model.SelectedFragmentation = model.Fragmentation[1];
 
@@ -99,6 +107,8 @@ public sealed class IndexHealthViewModelTests
         Assert.Contains(model.SelectedMissing!, model.Missing);
         Assert.Equal("Notes", model.SelectedMissing!.TableName);
         Assert.Equal("UQ_Orders_Ref", model.SelectedUnused!.IndexName);
+        Assert.Equal("IX_Orders_Customer", model.SelectedDuplicate!.IndexName);
+        Assert.Contains(model.SelectedDuplicate, model.Duplicates);
         Assert.Equal("PK_Orders", model.SelectedUsage!.IndexName);
         Assert.Equal("IX_Orders_Cust", model.SelectedFragmentation!.IndexName);
     }
@@ -312,6 +322,82 @@ public sealed class IndexHealthViewModelTests
         model.MaintenanceScriptCommand.Execute(null);
         Assert.StartsWith("Review before running. 1 index(es) will be rebuilt and 1 reorganized, rebuilds using ONLINE = ON.", dialogs.Scripts[^1].Notice);
         Assert.Equal(3, dialogs.Scripts.Count);
+    }
+
+    // ── Duplicate indexes (#292) ──────────────────────────────────────────
+
+    [Fact]
+    public async Task TheDuplicates_AreListed_Scripted_AndOpenTheirTable()
+    {
+        var dialogs   = new FakeDialogService();
+        var navigator = new FakeNavigator();
+        var repo      = Repo();
+        var model     = new IndexHealthViewModel(repo, repo, dialogs, navigator);
+        model.Connect("IndexHealth", new FakeShellStatus(), new RefreshScheduler(TimeProvider.System, new FakeUiDispatcher()));
+        Assert.False(model.OpenDuplicateTableCommand.CanExecute(null));
+
+        await model.OnNavigatedToAsync();
+
+        Assert.Equal(3, model.Duplicates.Count);
+        Assert.Equal("", model.DuplicatesError);
+        await model.ActCommand.ExecuteAsync(model.Verdict!.Actions.Single(a => a.Key == IndexHealthVerdict.ShowDuplicates));
+        Assert.Equal(IndexHealthViewModel.DuplicatesTab, model.TabIndex);
+
+        model.DropDuplicatesScriptCommand.Execute(null);
+        Assert.Equal("Review before running. 1 exact duplicate(s) will be dropped; 1 overlapping index(es) are commented out for review; 1 unique index(es) are commented out. " +
+                     "A query that names a dropped index in a hint fails. SqlVitals does not run this script.", dialogs.Scripts[^1].Notice);
+
+        model.DuplicatesScope.Update([model.Duplicates[0]], 3, filtered: false);
+        Assert.Equal("Generate DROP Script (1 selected)", model.DuplicatesScope.ButtonText);
+        model.DropDuplicatesScriptCommand.Execute(model.Duplicates);
+        Assert.DoesNotContain("UX_Orders_Ref2", dialogs.Scripts[^1].Text);
+
+        model.SelectedDuplicate = model.Duplicates[0];
+        Assert.True(model.OpenDuplicateTableCommand.CanExecute(null));
+        await model.OpenDuplicateTableCommand.ExecuteAsync(null);
+        Assert.StartsWith("TableStats ⟵ Index Health: Table", Assert.Single(navigator.Moves));
+    }
+
+    [Fact]
+    public async Task TheMissingAndUnusedIndexes_DontWaitForTheDuplicates()
+    {
+        var reading = new TaskCompletionSource<IEnumerable<DuplicateIndex>>();
+        var repo    = Repo();
+        repo.GetDuplicateIndexesAsync = () => reading.Task;
+        var (model, _, _) = Connected(repo);
+
+        var shown = model.OnNavigatedToAsync();
+        Assert.Equal((3, 2, 0), (model.Missing.Count, model.Unused.Count, model.Duplicates.Count));
+        Assert.StartsWith("3 missing indexes suggested", model.Verdict!.Headline);
+        Assert.DoesNotContain("uplicate", model.Verdict.Why);
+
+        // Stopped there: what was read stays.
+        var token = repo.Tokens[nameof(FakeRepository.GetDuplicateIndexesAsync)];
+        model.OnNavigatedFrom();
+        reading.SetCanceled(token);
+        await shown;
+        Assert.Equal((3, 2, ""), (model.Missing.Count, model.Unused.Count, model.DuplicatesError));
+    }
+
+    [Fact]
+    public async Task DuplicatesThatCantBeRead_SaySo_AndTheRestIsShown()
+    {
+        var repo   = Repo();
+        var listed = repo.GetDuplicateIndexesAsync;
+        var (model, shell, _) = Connected(repo);
+        await model.OnNavigatedToAsync();
+
+        repo.GetDuplicateIndexesAsync = () => Task.FromException<IEnumerable<DuplicateIndex>>(new InvalidOperationException("Lock request time out."));
+        await model.RefreshAsync();
+
+        Assert.Empty(model.Duplicates);
+        Assert.Equal("The indexes couldn't be compared: Lock request time out.", model.DuplicatesError);
+        Assert.Contains("Duplicate indexes couldn't be checked.", model.Verdict!.Why);
+        Assert.Equal((3, 2, 1, 2), (model.Missing.Count, model.Unused.Count, model.Usage.Count, model.Fragmentation.Count));
+
+        repo.GetDuplicateIndexesAsync = listed;
+        await model.RefreshAsync();
+        Assert.Equal((3, ""), (model.Duplicates.Count, model.DuplicatesError));
     }
 
     [Fact]

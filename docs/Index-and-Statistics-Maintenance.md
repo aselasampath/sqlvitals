@@ -4,7 +4,7 @@ Two screens find index and statistics problems **and write the T-SQL to fix them
 
 | Screen | Finds | Generates |
 |---|---|---|
-| [🔍 Index Health](#index-health) | Missing, unused and fragmented indexes | `CREATE INDEX`, `DROP INDEX`, `ALTER INDEX … REORGANIZE / REBUILD` |
+| [🔍 Index Health](#index-health) | Missing, unused, duplicate and fragmented indexes | `CREATE INDEX`, `DROP INDEX`, `ALTER INDEX … REORGANIZE / REBUILD` |
 | [📉 Stale Stats](#stale-statistics) | Out-of-date statistics | `UPDATE STATISTICS` |
 | [📏 Table Statistics](#table-statistics) | Which tables are largest, how much of each goes to its indexes, and which statistics may mislead the optimizer | `UPDATE STATISTICS` for one object |
 
@@ -24,11 +24,11 @@ Two screens find index and statistics problems **and write the T-SQL to fix them
 
 > **Where:** sidebar → 🔍 Index Health · **Use it when:** planning index tuning or routine maintenance
 
-**The verdict** (from 0.66.0) names the most valuable missing index, the one with the highest **Impact Score** (*3 missing indexes suggested, 1 critical; the most valuable on SalesDb.dbo.Orders*), in amber when one is critical: how many seeks and scans it would serve, on which columns, how it compares with the table's existing indexes, and how many unused indexes only cost writes. **Show it** opens the Missing Indexes tab with it selected and its `CREATE` statement in the [details drawer](Working-with-Grids.md#details-beside-the-grid), with **Copy**; **Unused indexes** opens that tab. See [The page template](Getting-Started.md#verdict-first-then-the-detail).
+**The verdict** (from 0.66.0) names the most valuable missing index, the one with the highest **Impact Score** (*3 missing indexes suggested, 1 critical; the most valuable on SalesDb.dbo.Orders*), in amber when one is critical: how many seeks and scans it would serve, on which columns, how it compares with the table's existing indexes, how many unused indexes only cost writes, and (from 0.99.0) how many duplicate another and the space they take. **Show it** opens the Missing Indexes tab with it selected and its `CREATE` statement in the [details drawer](Working-with-Grids.md#details-beside-the-grid), with **Copy**; **Unused indexes** and **Duplicate indexes** open those tabs. See [The page template](Getting-Started.md#verdict-first-then-the-detail).
 
-![Index Health: the verdict names the most valuable missing index, above the four tabs](images/page-template/index-health.png)
+![Index Health: the verdict names the most valuable missing index, above the five tabs](images/page-template/index-health.png)
 
-Four tabs, which fill the page and are kept when you come back to it (from 0.66.0).
+Five tabs, which fill the page and are kept when you come back to it (from 0.66.0).
 
 **From the cache** (from 0.91.0): with the [cache](Cache.md) on, opening Index Health again shows the last results straight away instead of asking the server, and the chip beside the title says how old they are. The fragmentation scan, the heaviest query here, is kept for 12 hours (Normal) unless the database is restored or an index in it is created or rebuilt; the other tabs for 30 minutes, and not past a restart either. See [Cache → What is cached](Cache.md#what-is-cached). **Refresh**, F5 or the chip reads everything live.
 
@@ -79,6 +79,29 @@ Nonclustered indexes with **zero reads since the last restart**, which still cos
 **Generate DROP Script** builds a `DROP INDEX` script. **Unique indexes are commented out**, because they may enforce a business rule even if nothing reads them. If the script is ever given a clustered index, it comments that out too.
 
 > ⚠️ "Since the last restart" matters. If the server restarted yesterday, a month-end report's index will look unused. Check how long the server has been up before dropping anything.
+
+### Duplicate Indexes
+
+From 0.99.0 ([#292](https://github.com/aselasampath/sqlvitals/issues/292)): indexes that another index on the same table makes redundant. Every write updates both, and only one is needed. **Unused Indexes** misses them, because SQL Server may read either one, so both can look used.
+
+Each row is one index that could go, with **the one to keep**, why, and both indexes' columns, size, reads and writes. Three equal indexes are two rows with the same index to keep.
+
+| Finding | Meaning | In the script |
+|---|---|---|
+| **Duplicate** | The same key columns in the same order and direction, the same included columns, and the same filter, compression and storage (filegroup or partitioning) | Dropped, but only while the index to keep still exists. Commented out if both are unique |
+| **Overlapping** | Its key columns are the leading key columns of the other index, which also holds its included columns: `(Customer)` beside `(Customer, OrderDate)`. Also the same columns with another compression or storage | Commented out, for review. The other index is usually wider, so a query that reads much of this one may read more pages without it |
+
+**Which one is kept:** the primary key, then a `UNIQUE` constraint, then a unique index, then the one read most since SQL Server started, then the narrower. The clustered index is always kept. When only the narrower of two overlapping indexes is read, the row says so: the wider one may be on **Unused Indexes** too, and you should drop one of them, not both.
+
+- **Primary keys, `UNIQUE` constraints, unique indexes and the clustered index are never offered for removal.** Two unique indexes on the same columns are listed, but the script leaves both alone.
+- **A different order, direction or filter** makes it a different index: `(A, B)` and `(B, A)` are never listed together, nor is a filtered index beside an unfiltered one.
+- **The clustered key counts.** Every nonclustered index also holds the clustered index's key, so with a clustered key of `Id`, `(Customer)` does all that `(Customer, Id)` does.
+- **Left out:** disabled, hypothetical, columnstore, XML, spatial, full-text and hash indexes, indexed views and memory-optimized tables.
+- An overlapping index that is itself offered for review is never named as the one to keep for another overlap. So a row can appear only after you've dealt with another.
+
+**Generate DROP Script** covers the rows selected, or those shown. Double-click a row, or **Open in Table Statistics**, for the table's sizes.
+
+> ⚠️ **Search your code for the index's name first.** A query or plan guide that names it in a hint (`WITH (INDEX(...))`) fails once it is dropped, even though the index kept is the same.
 
 ### Index Usage
 
@@ -160,12 +183,15 @@ Below level 130 it is `500 + 20 % of rows` at any size. If the compatibility lev
 |---|---|---|
 | Missing indexes | `sys.dm_db_missing_index_details`, `_groups`, `_group_stats` | `Engine/Scripting/MissingIndexCreateScript.cs` |
 | Unused / usage | `sys.dm_db_index_usage_stats` + `sys.indexes` | `Engine/Scripting/UnusedIndexDropScript.cs` |
+| Duplicates | `sys.indexes`, `sys.index_columns`, `sys.dm_db_partition_stats`, `sys.dm_db_index_usage_stats` | `Engine/Scripting/DuplicateIndexDropScript.cs` |
 | Fragmentation | `sys.dm_db_index_physical_stats` | `Engine/Scripting/IndexMaintenanceScript.cs` |
 | Stale statistics | `sys.stats` + `sys.dm_db_stats_properties` | `Engine/Scripting/UpdateStatisticsScript.cs` |
+| Table Statistics: identity columns (`Engine/TableStatistics/IdentityRange.cs`) | `sys.identity_columns` | None |
 | Table Statistics: health and details (ratings in `Engine/TableStatistics/StatisticsFindings.cs`) | `sys.stats`, `sys.dm_db_stats_properties`, `sys.dm_db_stats_histogram`, `DBCC SHOW_STATISTICS` | `Engine/Scripting/UpdateStatisticsScript.cs` |
 
 - **Impact Score** = `(user_seeks + user_scans) × avg_total_user_cost × avg_user_impact / 100`.
 - **Severity** and the comparison with existing indexes are worked out in `Engine/Indexes/MissingIndexAdvice.cs`, from `sys.indexes` and `sys.index_columns` of the tables with a suggestion.
+- **Duplicate and overlapping indexes** are found in `Engine/Indexes/DuplicateIndexes.cs`. What an index holds, the clustered key included, is in `Engine/Indexes/IndexColumns.cs`, which both comparisons use. A table under a schema change holds the read up for 2 seconds at most. If it fails, its tab says why and the other tabs are still shown.
 - **ONLINE = ON** is offered only when `SERVERPROPERTY('EngineEdition')` is 3 (Enterprise/Developer), 5 (Azure SQL Database) or 8 (Managed Instance). Even then it's left off index types that reject it (columnstore, XML, spatial), with a note in the script.
 - `dm_db_index_physical_stats` returns one row per partition. The maintenance script **collapses** them into one statement per index.
 - Script generators are pure functions (rows + options → text) with unit tests in `SqlVitals.Engine.Tests`. The preview is `Desktop/Windows/SqlScriptWindow`.
@@ -198,11 +224,13 @@ One row per user table, largest first:
 | **Data size** | Space reserved for the heap or clustered index, LOB and row-overflow included. A clustered index is the table's data, so it counts here |
 | **Index size** | Space reserved for its other indexes |
 | **Total size** | Data + index size, with a bar against the largest table. It matches `sp_spaceused`'s *reserved* for a table with no XML or spatial index |
+| **Identity used** | How much of its numbers the table's identity column has given out, amber from 80 % and red from 95 %: see [Identity columns](#identity-columns). *Unused* when it has given out none; empty for a table without one |
 | **Statistics health** | The worst rating among the table's statistics: **Good**, **Fair**, **Poor** or **Locked**, or a dash, with a tooltip saying why, when there's nothing to rate or the login can't read them. Sorting on it puts the worst first |
 | **Most changed** | The largest share of rows changed since one of its statistics was last updated |
 | **Oldest update** | When the least recently updated of its statistics was last updated |
+| **Identity column**, **Last identity value** | The column and its type, and the last number it gave out |
 
-The verdict names the largest table and how much of it its indexes take; **Show it** selects it. Memory-optimized tables show as 0, because their memory isn't in these pages.
+The verdict names the largest table and how much of it its indexes take; **Show it** selects it. When an identity column is running out of numbers, that comes first. Memory-optimized tables show as 0, because their memory isn't in these pages.
 
 **Locked** means a schema change (`ALTER TABLE`, an offline rebuild, `TRUNCATE`) holds the table right now. The other tables still load, without waiting for it, and **Refresh** reads it again once the change is over.
 
@@ -221,6 +249,27 @@ Health rates each statistics object from its header only: changes, sample rate, 
 **The auto-update threshold:** 500 changes for a table of up to 500 rows, including statistics built on an empty table. Above that, at compatibility level 130 and later, the lower of `500 + 20 % of rows` and `SQRT(1000 × rows)`; below 130, `500 + 20 % of rows`. A million rows at level 130 gives 31,623.
 
 An object you open can rate differently from the grid. It usually rates lower, because the tab can see its density and histogram. It can also rate higher: a sample under 1 % is Fair in the grid, but does little harm on a nearly unique column, so the tab leaves it Good.
+
+### Identity columns
+
+From 0.98.0 ([#291](https://github.com/aselasampath/sqlvitals/issues/291)). An `int` identity column stops at 2,147,483,647. After that every insert into the table fails with error 8115, and changing the column to `bigint` can take hours on a large table, so it pays to know early.
+
+**Identity used** is the share of the column's numbers already given out, counted from its seed to its type's limit in the direction of its increment. So a column that starts at -2,147,483,648 has twice the range, and one that counts down runs to the smallest number. It works for `tinyint`, `smallint`, `int`, `bigint`, `decimal` and `numeric`, and is rounded down.
+
+| Share | Shown | |
+|---|---|---|
+| Under 80 % | As text | Nothing to do |
+| 80 % and over | Amber, and a warning verdict | Plan the change |
+| 95 % and over | Red, and a critical verdict | Do it now |
+
+The verdict names the table nearest to running out and says how many more are over 80 %; **Show it** selects it, and the **Sizes** tab says how many numbers are left. Hover **Identity used** on any table for the advice. SqlVitals writes no script for this, as the right one depends on your keys and applications. The choices:
+
+- **Change the column to a wider type** (`bigint`), together with every foreign key column that refers to it. On a large table this rewrites the rows and blocks the table meanwhile, so plan the downtime. This is the lasting fix.
+- **Reseed to the unused negative numbers**, as a stopgap: `DBCC CHECKIDENT` with `RESEED` restarts an `int` column at -2,147,483,648. It is quick, but check first that no row uses those numbers and that your applications accept them, and that nothing relies on newer rows having higher numbers. `tinyint` has no negative numbers.
+
+A column reseeded to before its seed shows **0 %**, since none of the range from the seed on counts as used again, and the **Sizes** tab says it was reseeded. Watch those yourself: when it reaches the seed, it meets the numbers of older rows.
+
+The figures are of the numbers given out, not of the rows: deleted rows, rolled back inserts and gaps after a restart use numbers too. A table under a schema change shows a dash. Sequences aren't covered.
 
 ### A table's sizes
 
@@ -242,7 +291,7 @@ From 0.87.0 you can follow a problem here without finding the table again:
 | From | How | Opens on |
 |---|---|---|
 | [Stale Stats](#stale-statistics) | Double-click a row, or **Open in Table Statistics** | The database and table, on the **Statistics** tab with that statistics object |
-| [Index Health](#index-health): **Unused Indexes** or **Fragmentation** | Double-click a row, or **Open in Table Statistics** | The database and table, on **Sizes** |
+| [Index Health](#index-health): **Unused Indexes**, **Duplicate Indexes** (from 0.99.0) or **Fragmentation** | Double-click a row, or **Open in Table Statistics** | The database and table, on **Sizes** |
 | An [execution plan](Execution-Plans.md#working-with-it), in its window or the details drawer | Click an operator on a table, then **Open Table Statistics** in **Properties** | The database and table, on **Statistics** if the plan names the statistics the optimizer used |
 
 A banner says which page it was opened from, **Back** returns there with its selection as it was, and the active connection doesn't change.

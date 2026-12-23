@@ -160,13 +160,13 @@ public sealed class ConfigSecurityCacheViewModelTests : IDisposable
         public int CheckReads { get; private set; }
         public int AuditReads { get; private set; }
 
-        public Task<ConfigCheckList> GetConfigurationChecksAsync(CancellationToken cancellationToken = default)
+        public Task<ConfigCheckList> GetConfigurationChecksAsync(SqlVitals.Engine.ConfigChecks.ConfigCheckLimits? limits, CancellationToken cancellationToken = default)
         {
             CheckReads++;
             return Task.FromResult(Checks);
         }
 
-        public Task<string> GetConfigurationValidatorAsync(CancellationToken cancellationToken = default) =>
+        public Task<string> GetConfigurationValidatorAsync(SqlVitals.Engine.ConfigChecks.ConfigCheckLimits? limits, CancellationToken cancellationToken = default) =>
             Task.FromResult("Microsoft SQL Server 2022|2026-11-01T08:00:00|Sales|1|-1234|12|98765|8|4321");
 
         public Task<SecurityFindingList> GetSecurityAuditAsync(CancellationToken cancellationToken = default)

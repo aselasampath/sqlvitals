@@ -29,6 +29,7 @@ internal partial class AlertsCategory : UserControl
         DataContext = model;
         InitializeComponent();
 
+        MaintenanceHost.Content = new MaintenanceSection(model.Maintenance);
         model.PropertyChanged += OnModelChanged;
         ChannelCards.SizeChanged += (_, _) => UpdateChannelWidth();
         // A password isn't bound: copied to the form as it's typed.

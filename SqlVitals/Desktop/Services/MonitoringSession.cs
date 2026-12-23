@@ -135,6 +135,13 @@ public sealed class MonitoringSession : IDisposable
         set => _collector.AlertSamples = value;
     }
 
+    /// <summary>Whether a maintenance window is running at a time (#296): an alert raised then is marked so. Called on any thread.</summary>
+    public Func<DateTime, bool>? InMaintenance
+    {
+        get => _collector.InMaintenance;
+        set => _collector.InMaintenance = value;
+    }
+
     /// <summary>This connection's alerts that have started and not ended; none for an ad-hoc session.</summary>
     public IReadOnlyList<Alert> ActiveAlerts => _state.ActiveAlerts;
 

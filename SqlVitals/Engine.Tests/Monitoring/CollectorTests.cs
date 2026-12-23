@@ -316,7 +316,7 @@ public sealed class CollectorTests
     }
 
     private static ServerCheckFigures Figures(IReadOnlyList<string>? failedJobs = null, long lastJob = 7) =>
-        new([new VolumeSpace(@"D:\", 1000, 500)], null, [], null, failedJobs ?? [], null, lastJob);
+        new([new VolumeSpace(@"D:\", 1000, 500)], null, [], null, failedJobs ?? [], null, lastJob, SuspectPages: []);
 
     [Fact]
     public async Task TheSlowChecks_AreReadAfterASample_AndGradedWithEverySampleAfter()

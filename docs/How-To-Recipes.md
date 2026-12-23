@@ -24,6 +24,7 @@ Step-by-step guides for common situations. You don't need to know which screen t
 - [CPU is high](#cpu-is-high)
 - [Plan routine index and statistics maintenance](#plan-routine-index-and-statistics-maintenance)
 - [Why did this query get a bad row estimate?](#why-did-this-query-get-a-bad-row-estimate)
+- [Is an identity column running out of numbers?](#is-an-identity-column-running-out-of-numbers)
 - [TempDB or the log is filling up](#tempdb-or-the-log-is-filling-up)
 - [Find out what an application is calling](#find-out-what-an-application-is-calling)
 - [Find which procedure called a slow one](#find-which-procedure-called-a-slow-one)
@@ -259,8 +260,9 @@ An application that opens connections and doesn't close them fills its pool with
 1. **🔍 Index Health → Fragmentation**. Keep *Min Page Count* at 1000, then **Generate Maintenance Script**.
 2. **📉 Stale Stats**. Sampling *Default*, then **Generate UPDATE STATISTICS Script**.
 3. **🔍 Index Health → Unused Indexes**. Check how long the server has been up **first**. Review candidates with the application team before you **Generate DROP Script**.
-4. **🔍 Index Health → Missing Indexes**. Filter by table, skip those **Covered by** an index you have, and review the ones that overlap before you **Generate CREATE Script**.
-5. **Save as .sql**, test on a non-production copy, and run in a maintenance window. SqlVitals never runs scripts for you.
+4. **🔍 Index Health → Duplicate Indexes** (from 0.99.0). Search your code for the names in index hints, then **Generate DROP Script**. It drops exact duplicates only; look at the overlapping ones one by one.
+5. **🔍 Index Health → Missing Indexes**. Filter by table, skip those **Covered by** an index you have, and review the ones that overlap before you **Generate CREATE Script**.
+6. **Save as .sql**, test on a non-production copy, and run in a maintenance window. SqlVitals never runs scripts for you.
 
 ## Why did this query get a bad row estimate?
 
@@ -282,6 +284,15 @@ An application that opens connections and doesn't close them fills its pool with
 2. Select a table. The bar shows its data and each index, and the grid each index's size, reads and writes.
 3. An index marked *Few reads, many writes* costs more than it gives. Check how long the server has been up (the page says), then follow the link to **🔍 Index Health** before you drop anything.
 4. To compare several tables, filter by **Schema**, or sort by **Index size**.
+
+## Is an identity column running out of numbers?
+
+*Inserts fail with error 8115 (arithmetic overflow converting IDENTITY to data type int), or you want to know before they do. From 0.98.0.*
+
+1. **Maintenance → Table Statistics**, and choose the database at the top right. If a column has used 80 % or more, the verdict names the fullest; press **Show it**.
+2. Sort by **Identity used** to see the others. Hover a figure for how many numbers are left and what to do.
+3. **There is time:** plan the change to `bigint`, with every foreign key column that refers to it. Test how long it takes on a restored copy.
+4. **There isn't:** if nothing uses the negative numbers and your applications accept them, reseed the column to them with `DBCC CHECKIDENT` to win time, then plan the change. See [Identity columns](Index-and-Statistics-Maintenance.md#identity-columns).
 
 ## TempDB or the log is filling up
 

@@ -52,7 +52,7 @@ public class ServerRepository(SqlTarget target, ServerCapabilitiesCache? capabil
 
         var readable = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var tables = (IDictionary<string, object?>)row;
-        foreach (var table in PermissionCheck.BackupTables.Concat(PermissionCheck.JobTables))
+        foreach (var table in PermissionCheck.BackupTables.Concat(PermissionCheck.JobTables).Concat(PermissionCheck.SuspectPageTables))
             if (Yes(tables.Single(c => c.Key.Equals(table, StringComparison.OrdinalIgnoreCase)).Value))
                 readable.Add(table);
 

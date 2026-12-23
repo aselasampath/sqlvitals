@@ -48,6 +48,15 @@ public sealed class ChatNotificationService : IDisposable
     // The connections being watched now, by name (#170), from MonitoringManager.WatchingChanged.
     private readonly Dictionary<Guid, string> _watching = new();
 
+    /// <summary>
+    /// What a heartbeat and a stopped watching message say after a server's name (#296): "in
+    /// maintenance until 06:00"; null for nothing.
+    /// </summary>
+    public Func<Guid, string?>? NoteFor { get; set; }
+
+    private string WithNote(Guid connectionId, string name) =>
+        NoteFor?.Invoke(connectionId) is { Length: > 0 } note ? $"{name} ({note})" : name;
+
     // When the PC went to sleep, until it wakes (#170).
     private DateTime? _asleepSinceUtc;
 
@@ -192,7 +201,7 @@ public sealed class ChatNotificationService : IDisposable
                 continue;
             try
             {
-                var servers = _watching.Where(w => channel.Includes(w.Key)).Select(w => w.Value).ToList();
+                var servers = _watching.Where(w => channel.Includes(w.Key)).Select(w => WithNote(w.Key, w.Value)).ToList();
                 Queue(id).Enqueue(ChatMessageBuilder.Heartbeat(servers, _pcName, following.UtcDateTime, schedule));
                 // Running but watching nothing isn't "fine": the dead man's switch should go off.
                 if (servers.Count > 0)
@@ -443,7 +452,7 @@ public sealed class ChatNotificationService : IDisposable
             {
                 var router  = Router(channel.Id);
                 var servers = stopped
-                    .Select(s => new StoppedServer(s, router.TakeStops(s.Id)))
+                    .Select(s => new StoppedServer(s with { Name = WithNote(s.Id, s.Name) }, router.TakeStops(s.Id)))
                     .Where(s => channel.Includes(s.Stop.Id) || s.ActiveAlerts.Count > 0)
                     .ToList();
                 if (servers.Count > 0)

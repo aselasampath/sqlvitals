@@ -16,6 +16,7 @@ using SqlVitals.Engine.Alerts;
 using SqlVitals.Engine.ConfigChecks;
 using SqlVitals.Engine.FileIo;
 using SqlVitals.Engine.History;
+using SqlVitals.Engine.Indexes;
 using SqlVitals.Engine.Models;
 using SqlVitals.Engine.Monitoring;
 using SqlVitals.Engine.Repositories;
@@ -286,6 +287,8 @@ public sealed class TemplateEverywhereTests : IDisposable
             GetIndexHealthAsync = () => Task.FromResult<(IEnumerable<MissingIndex>, IEnumerable<UnusedIndex>)>((
                 [Missing("OrderLines", 54_000, "WARNING", 3_100), Missing("Orders", 310_000, "CRITICAL", 18_400), Missing("Notes", 900, "INFO", 12)],
                 [new("SalesDb", "dbo", "Orders", "IX_Orders_Legacy", "NONCLUSTERED", false, false, false, 0, 0, 0, 912_000, null, null, Now, 0, 48_000_000, Now)])),
+            GetDuplicateIndexesAsync = () => Task.FromResult<IEnumerable<DuplicateIndex>>(
+                [IndexHealthViewModelTests.Extra("IX_Orders_Customer2", IndexRedundancy.Duplicate, canDrop: true)]),
             GetIndexUsagePatternsAsync = () => Task.FromResult<IEnumerable<IndexUsagePattern>>(
                 [new("Orders", "PK_Orders", "CLUSTERED", 4_000_000, 120, 0, 900_000, Now, Now, null, Now, "Healthy", "SalesDb", Now)]),
             SupportsOnlineIndexRebuildAsync = () => Task.FromResult(true),
@@ -310,7 +313,7 @@ public sealed class TemplateEverywhereTests : IDisposable
         Press(page.Shell.VerdictView, 1);
         Assert.Same(page.TabUnused, page.Tabs.SelectedItem);
 
-        Assert.Equal([11, 9, 11, 10], new[] { page.MissingGrid, page.UnusedGrid, page.UsageGrid, page.FragGrid }.Select(g => g.Columns.Count));
+        Assert.Equal([11, 9, 17, 11, 10], new[] { page.MissingGrid, page.UnusedGrid, page.DuplicatesGrid, page.UsageGrid, page.FragGrid }.Select(g => g.Columns.Count));
         Assert.True(page.ChkOnlineRebuild.IsEnabled);
     });
 
@@ -507,7 +510,7 @@ public sealed class TemplateEverywhereTests : IDisposable
         page.AlertsGrid.SelectedItem = page.AlertsGrid.Items[0];
         Assert.Contains("Connection: Hot", page.DetailsView!.RowTexts);
         Assert.Contains("Status: Active", page.DetailsView.RowTexts);
-        Assert.Equal(12, page.AlertsGrid.Columns.Count);
+        Assert.Equal(13, page.AlertsGrid.Columns.Count);
     });
 
     // ── Export / AI ──────────────────────────────────────────────────────

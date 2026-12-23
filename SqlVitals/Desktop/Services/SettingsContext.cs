@@ -66,6 +66,9 @@ internal sealed class SettingsContext(
     /// <summary>The cache (#257): Settings → Cache, and the size it shows. Null in tests that don't need it.</summary>
     public CacheService? Cache { get; init; }
 
+    /// <summary>What "now" is for snoozes and maintenance windows (#296).</summary>
+    public TimeProvider Time { get; init; } = TimeProvider.System;
+
     /// <summary>The app's clock for the history file's size, re-read while Monitoring &amp; history is shown (#169).</summary>
     public IRefreshScheduler? Scheduler { get; init; }
 

@@ -47,6 +47,9 @@ public enum PermissionArea
     /// <summary>SELECT on msdb's SQL Server Agent tables: Agent Jobs, and the Failed Agent jobs check.</summary>
     AgentJobs,
 
+    /// <summary>SELECT on msdb's suspect_pages: the Damaged pages check (#289).</summary>
+    DamagedPages,
+
     /// <summary>VIEW ANY DEFINITION: the Security Audit's lists, and every database's files for the Disk free check.</summary>
     Definitions,
 }
@@ -114,6 +117,9 @@ public static class PermissionCheck
     /// <summary>The msdb tables the Backups page and the Backups past RPO check read.</summary>
     public static readonly IReadOnlyList<string> BackupTables = ["backupset", "backupmediafamily"];
 
+    /// <summary>The msdb table the Damaged pages check reads (#289), on Config Checks and with the health checks.</summary>
+    public static readonly IReadOnlyList<string> SuspectPageTables = ["suspect_pages"];
+
     /// <summary>The msdb tables the Agent Jobs page and the Failed Agent jobs check read.</summary>
     public static readonly IReadOnlyList<string> JobTables =
         ["sysjobs", "sysjobhistory", "sysjobactivity", "sysjobschedules", "sysschedules", "syscategories", "syssessions"];
@@ -149,12 +155,15 @@ public static class PermissionCheck
                    notNeeded: azureDb ? "Azure SQL Database has no SQL Server Agent."
                             : express ? "Express has no SQL Server Agent."
                             : null),
+            Tables(PermissionArea.DamagedPages, "Damaged pages", SuspectPageTables, probe,
+                   pages: ["Config Checks"], also: "The Damaged pages check, which alerts on corruption",
+                   notNeeded: azureDb ? "Azure SQL Database checks its databases' integrity itself." : null),
             new(PermissionArea.Definitions,
                 azureDb ? PermissionState.NotNeeded : probe.AnyDefinition ? PermissionState.Granted : PermissionState.Missing,
                 "Definitions",
                 "VIEW ANY DEFINITION",
                 azureDb ? [] : ["Security Audit"],
-                azureDb ? string.Empty : "The Disk free check, which reads every database's files",
+                azureDb ? string.Empty : "The Disk free check and Config Checks' autogrowth check, which read every database's files",
                 azureDb ? "The Security Audit and the disk check don't run on Azure SQL Database."
                         : "Without it the Security Audit can't list the sysadmin members or orphaned users. It shows definitions, never data.",
                 []),

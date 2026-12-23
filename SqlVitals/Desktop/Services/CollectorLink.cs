@@ -77,6 +77,9 @@ public sealed class CollectorLink : IDisposable
     // over) waits for it and reads again, so what it saved is what it shows.
     private readonly SemaphoreSlim _reading = new(1, 1);
 
+    // One change of the service's settings at a time.
+    private readonly SemaphoreSlim _editing = new(1, 1);
+
     /// <param name="openHistory">Opens a collector's history file, read-only or not: the SQLite file, or a test's.</param>
     public CollectorLink(ICollectorControl control, ConnectionSettingsService settings, IUiDispatcher ui, TimeProvider time,
                          ILogger<CollectorLink>? log = null, Func<string, bool, IHistoryReader>? openHistory = null)
@@ -157,12 +160,11 @@ public sealed class CollectorLink : IDisposable
     /// </summary>
     public async Task HandOverAsync(Guid connectionId)
     {
-        ConnectionStore store = null!;
-        await _ui.InvokeAsync(() => store = _settings.Load()).ConfigureAwait(false);
+        var store = await LoadAsync().ConfigureAwait(false);
         var connection = store.Connections.FirstOrDefault(c => c.Id == connectionId)
                          ?? throw new InvalidOperationException("That connection isn't saved any more.");
         var had = false;
-        await Task.Run(() =>
+        await EditAsync(() =>
         {
             var read = _control.Read();
             had = read.Settings.Servers.Any(s => s.Id == connectionId);
@@ -175,7 +177,7 @@ public sealed class CollectorLink : IDisposable
         }
         catch when (!had)
         {
-            await Task.Run(() =>
+            await EditAsync(() =>
             {
                 var settings = _control.Read().Settings;
                 if (CollectorHandover.TakeBack(settings, connectionId))
@@ -193,7 +195,7 @@ public sealed class CollectorLink : IDisposable
     /// </summary>
     public async Task ApplyBackupRpoAsync(Engine.Backups.BackupRpo rpo, IReadOnlyCollection<Guid> appConnections)
     {
-        await Task.Run(() =>
+        await EditAsync(() =>
         {
             if (!Directory.Exists(_control.DataDirectory))
                 return;
@@ -211,7 +213,7 @@ public sealed class CollectorLink : IDisposable
     /// </summary>
     public async Task ApplyQueryTextStorageAsync(Engine.History.QueryTextStorage storage, IReadOnlyCollection<Guid> appConnections)
     {
-        await Task.Run(() =>
+        await EditAsync(() =>
         {
             if (!Directory.Exists(_control.DataDirectory))
                 return;
@@ -224,13 +226,87 @@ public sealed class CollectorLink : IDisposable
     }
 
     /// <summary>
+    /// Gives the service the app's snoozes and maintenance windows (#296) for the servers it
+    /// watches of this app's, in place of those it was given before. The service notifies their
+    /// alerts, so without this they wouldn't be quiet.
+    /// </summary>
+    public async Task ApplyQuietAsync()
+    {
+        // As saved when its turn comes: of two changes in quick succession, neither writes back the older one.
+        await _editing.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var store = await LoadAsync().ConfigureAwait(false);
+            if (!store.ReadFailed)
+                await Task.Run(() => ApplyQuiet(store)).ConfigureAwait(false);
+        }
+        finally
+        {
+            _editing.Release();
+        }
+    }
+
+    private void ApplyQuiet(ConnectionStore store)
+    {
+        if (!Directory.Exists(_control.DataDirectory))
+            return;
+        CollectorSettings settings;
+        try
+        {
+            settings = _control.Read().Settings;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return;   // another Windows user's service: this app sees none of what it watches
+        }
+        // Once it watches none of this app's servers, what it was given before goes too.
+        var given = store.Quiet.GivenTo(settings.QuietAlerts, CollectorHandover.Shared(settings, store), CollectorHandover.From);
+        if (AsSaved(given) == AsSaved(settings.QuietAlerts))
+            return;
+        settings.QuietAlerts = given;
+        _control.Save(settings);
+
+        static string AsSaved(Engine.Alerts.QuietSettings quiet) =>
+            System.Text.Json.JsonSerializer.Serialize(Engine.Alerts.QuietData.From(quiet));
+    }
+
+    // The settings service isn't thread-safe: read on the UI thread, like everything else.
+    private async Task<ConnectionStore> LoadAsync()
+    {
+        ConnectionStore store = null!;
+        await _ui.InvokeAsync(() => store = _settings.Load()).ConfigureAwait(false);
+        return store;
+    }
+
+    // Reads the service's settings, changes and saves them, off the UI thread and one at a time:
+    // two at once would each save over what the other changed.
+    private async Task<T> EditAsync<T>(Func<T> edit)
+    {
+        await _editing.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            return await Task.Run(edit).ConfigureAwait(false);
+        }
+        finally
+        {
+            _editing.Release();
+        }
+    }
+
+    private Task EditAsync(Action edit) => EditAsync(() =>
+    {
+        edit();
+        return true;
+    });
+
+    /// <summary>
     /// Asks the service on this PC, when there is one, to clear the query text in its history too
     /// (#175): it owns that file, and does it within a settings check, or when it next starts.
     /// False when it isn't installed, even with its folder left behind.
     /// </summary>
     public async Task<bool> RequestQueryTextClearAsync()
     {
-        return await Task.Run(() =>
+        return await EditAsync(() =>
         {
             if (_control.State == CollectorServiceState.NotInstalled || !Directory.Exists(_control.DataDirectory))
                 return false;
@@ -244,7 +320,7 @@ public sealed class CollectorLink : IDisposable
     /// <summary>Takes a connection back from the service: the app watches it again as its settings say.</summary>
     public async Task TakeBackAsync(Guid connectionId)
     {
-        await Task.Run(() =>
+        await EditAsync(() =>
         {
             var settings = _control.Read().Settings;
             if (CollectorHandover.TakeBack(settings, connectionId))

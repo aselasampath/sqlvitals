@@ -9,5 +9,6 @@ public interface IConfigurationRepository
     /// Reads the settings and runs <see cref="ConfigurationChecks"/> on them. Never throws for a
     /// login without VIEW SERVER STATE: the checks that need it say so instead.
     /// </summary>
-    Task<ConfigCheckList> GetConfigurationChecksAsync(CancellationToken cancellationToken = default);
+    /// <param name="limits">When the last CHECKDB and log fragments checks warn; null takes the defaults.</param>
+    Task<ConfigCheckList> GetConfigurationChecksAsync(ConfigCheckLimits? limits = null, CancellationToken cancellationToken = default);
 }

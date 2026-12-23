@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using SqlVitals.Engine.Alerts;
 using SqlVitals.Engine.ChatNotifications;
 using SqlVitals.Engine.History;
 
@@ -105,6 +106,7 @@ public static class CollectorSettingsFile
                 "give each its own, or delete the copy's \"id\" line and one is made for it.");
 
         var problems = new List<string>();
+        settings.QuietAlerts = QuietData.Read(settings.Quiet, settings.Servers.Select(s => s.Id).ToHashSet(), problems, settings.UnreadWindows);
 
         foreach (var server in settings.Servers)
         {
@@ -209,6 +211,7 @@ public static class CollectorSettingsFile
             BackupLogMaxAgeMinutes  = settings.BackupLogMaxAgeMinutes,
             ShareCopyMinutes       = settings.ShareCopyMinutes,
             ShareCopyFolder        = settings.ShareCopyFolder,
+            Quiet                  = QuietData.From(settings.QuietAlerts, settings.UnreadWindows),
             Servers                = settings.Servers.Select(s =>
             {
                 var server = s.Clone();

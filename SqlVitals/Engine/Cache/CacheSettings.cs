@@ -110,6 +110,9 @@ public sealed record CacheKind(string Name, int SchemaVersion, CacheAgeClass Age
     /// </summary>
     public static CacheKind IndexHealth { get; } = new("index-health", 2, CacheAgeClass.UsageStats) { Title = "Missing and unused indexes" };
 
+    /// <summary>Index Health's duplicate and overlapping indexes (#292): their reads and writes reset when the server restarts.</summary>
+    public static CacheKind IndexDuplicates { get; } = new("index-duplicates", 1, CacheAgeClass.UsageStats) { Title = "Duplicate indexes" };
+
     /// <summary>Index Health's usage patterns (#258): sys.dm_db_index_usage_stats resets when the server restarts.</summary>
     public static CacheKind IndexUsage { get; } = new("index-usage", 1, CacheAgeClass.UsageStats) { Title = "Index usage" };
 
@@ -147,9 +150,10 @@ public sealed record CacheKind(string Name, int SchemaVersion, CacheAgeClass Age
     /// Table Statistics' table list and sizes, per database (#260): checked against the database's
     /// create date and its user tables (how many, and the last one created or altered), and shown
     /// past its maximum age while it is read again. A list with a locked table or a failure isn't kept.
+    /// Version 2 has the identity columns (#291).
     /// </summary>
     public static CacheKind TableSizes { get; } =
-        new("table-sizes", 1, CacheAgeClass.CatalogSnapshot) { Title = "Table sizes", RefreshedInBackground = true };
+        new("table-sizes", 2, CacheAgeClass.CatalogSnapshot) { Title = "Table sizes", RefreshedInBackground = true };
 
     /// <summary>
     /// One table's index sizes and usage (#260): checked against the server's start time (usage
@@ -170,10 +174,10 @@ public sealed record CacheKind(string Name, int SchemaVersion, CacheAgeClass Age
     /// Config Checks (#261): checked against the server's version and start time and, in one cheap
     /// query, everything the checks read that changes while it runs (the options, each database's
     /// settings, TempDB's files, VIEW SERVER STATE, and the processors and memory when the login may
-    /// read them). A list with a part it couldn't read isn't kept.
+    /// read them). A list with a part it couldn't read isn't kept. Version 2 has the checks of #289 to #295.
     /// </summary>
     public static CacheKind ConfigChecks { get; } =
-        new("config-checks", 1, CacheAgeClass.CatalogSnapshot) { Title = "Config checks", ReadAgainAfterPermissionCheck = true };
+        new("config-checks", 2, CacheAgeClass.CatalogSnapshot) { Title = "Config checks", ReadAgainAfterPermissionCheck = true };
 
     /// <summary>
     /// Security Audit (#261): kept by age alone, since nothing cheap says a login, a role member or a
@@ -189,7 +193,7 @@ public sealed record CacheKind(string Name, int SchemaVersion, CacheAgeClass Age
     /// version's) is deleted at start. The later stories of #256 add theirs.
     /// </summary>
     public static IReadOnlyList<CacheKind> All { get; } =
-        [ServerInfo, IndexHealth, IndexUsage, IndexFragmentation, StaleStatistics,
+        [ServerInfo, IndexHealth, IndexDuplicates, IndexUsage, IndexFragmentation, StaleStatistics,
          QueryStoreIntervals, QueryStoreQueryIntervals, QueryStoreText, QueryStorePlan,
          TableDatabases, TableSizes, TableIndexes, StatisticsHistogram,
          ConfigChecks, SecurityAudit];

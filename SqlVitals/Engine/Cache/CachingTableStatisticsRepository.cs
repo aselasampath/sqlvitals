@@ -16,7 +16,8 @@ namespace SqlVitals.Engine.Cache;
 /// create date and its user tables, a table's indexes against the table, its indexes and the server's
 /// start. The tables locked now are read with it, so a locked table shows as locked whatever was
 /// kept, and a locked table's indexes are read live. A list read while a table was locked, or with a
-/// part it couldn't read, is shown but not kept.
+/// part it couldn't read, is shown but not kept. Its rows, sizes and identity columns' last values (#291)
+/// move on with the workload, which nothing checks, so they are as old as the chip says.
 /// </para>
 /// <para>
 /// A statistic's header (<c>sys.dm_db_stats_properties</c>) is always read live: it is what the page
@@ -67,7 +68,8 @@ public sealed class CachingTableStatisticsRepository(ITableStatisticsCacheSource
                                              var read = await inner.GetTableSizesAsync(database, c);
                                              live = true;
                                              return new Fresh<TableSizeList>(read, now,
-                                                                             Keep: now is not null && read.Failures.Count == 0 && !read.Tables.Any(t => t.IsLocked));
+                                                                             Keep: now is not null && read.Failures.Count == 0
+                                                                                   && !read.Tables.Any(t => t.IsLocked || t.Identity is { IsRead: false }));
                                          },
                                          readValidator: validator.ValidatorAsync,
                                          cancellationToken);

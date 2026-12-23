@@ -4,8 +4,8 @@ namespace SqlVitals.Engine.Alerts;
 
 /// <summary>
 /// The Windows notification for what one sample did to one connection's alerts (#35). Only an
-/// alert starting, or a warning alert becoming critical, is worth interrupting the user for; an
-/// alert getting worse or ending is left to the Alerts page.
+/// alert starting, a warning alert becoming critical, or one still active when its snooze or
+/// maintenance window is over (#296), is worth interrupting the user for; an alert getting worse or ending is left to the Alerts page.
 /// </summary>
 /// <param name="Severity">The worst severity among the alerts it reports.</param>
 /// <param name="Alert">The one alert it reports, whose evidence a click opens (#145); null when it
@@ -29,7 +29,7 @@ public sealed record AlertNotification(Guid ConnectionId, HealthLevel Severity, 
     public static AlertNotification? From(Guid connectionId, string connectionName, IReadOnlyList<AlertChange> changes)
     {
         var raised = changes
-            .Where(c => c.Kind is AlertChangeKind.Started or AlertChangeKind.Escalated)
+            .Where(c => Notifies(c.Kind))
             .OrderByDescending(c => c.Alert.Severity)
             .ThenBy(c => c.Alert.Indicator)
             .ToList();
@@ -45,9 +45,9 @@ public sealed record AlertNotification(Guid ConnectionId, HealthLevel Severity, 
             var (alert, kind) = (raised[0].Alert, raised[0].Kind);
             single = alert;
             var name = HealthThresholds.Info(alert.Indicator).Name;
-            title = kind == AlertChangeKind.Escalated
-                ? $"Now critical: {name} on {connectionName}"
-                : $"{AlertText.Severity(alert.Severity)}: {name} on {connectionName}";
+            title = kind == AlertChangeKind.Escalated     ? $"Now critical: {name} on {connectionName}"
+                  : kind == AlertChangeKind.StillActive   ? $"Still active: {name} on {connectionName}"
+                  : $"{AlertText.Severity(alert.Severity)}: {name} on {connectionName}";
 
             var threshold = AlertText.Threshold(alert.Indicator, alert.Threshold);
             text = threshold.Length == 0
@@ -96,6 +96,10 @@ public sealed record AlertNotification(Guid ConnectionId, HealthLevel Severity, 
             var n => critical == 0 ? $"SqlVitals · {n} active alerts" : $"SqlVitals · {n} active alerts ({critical} critical)",
         };
     }
+
+    /// <summary>Whether a change is one to notify.</summary>
+    public static bool Notifies(AlertChangeKind kind) =>
+        kind is AlertChangeKind.Started or AlertChangeKind.Escalated or AlertChangeKind.StillActive;
 
     private static string Describe(Alert alert) => AlertText.Describe(alert);
 

@@ -263,11 +263,11 @@ public class RolloutVerdictsTests
     [Fact]
     public void IndexHealth_NothingSuggested_IsOk_UnlessIndexesGoUnused()
     {
-        var verdict = IndexHealthVerdict.From([], []);
+        var verdict = IndexHealthVerdict.From([], [], []);
         Assert.Equal((VerdictLevel.Ok, "SQL Server suggests no missing index"), (verdict.Level, verdict.Headline));
         Assert.Empty(verdict.Actions);
 
-        var unused = Invariant(() => IndexHealthVerdict.From([], [Unused("IX_a", 4_000), Unused("IX_b", 1_000)]));
+        var unused = Invariant(() => IndexHealthVerdict.From([], [Unused("IX_a", 4_000), Unused("IX_b", 1_000)], []));
         Assert.Equal(VerdictLevel.Info, unused.Level);
         Assert.StartsWith("2 unused indexes only cost writes: not read since the server started, updated 5,000 times.", unused.Why);
         Assert.Equal([new VerdictAction(IndexHealthVerdict.ShowUnused, "Unused indexes")], unused.Actions);
@@ -279,7 +279,7 @@ public class RolloutVerdictsTests
         var verdict = Invariant(() => IndexHealthVerdict.From(
             [Missing("Orders", 50_000, "WARNING"), Missing("Customers", 150_000, "CRITICAL"),
              Missing("Lines", 900_000, "INFO") with { Match = MissingIndexMatch.Extend, ExistingIndex = "IX_Lines", IncludeColumnsToAdd = "[Total]" }],
-            [Unused("IX_a", 10)]));
+            [Unused("IX_a", 10)], []));
 
         Assert.Equal(VerdictLevel.Warning, verdict.Level);
         Assert.Equal("3 missing indexes suggested, 1 critical; the most valuable on SalesDb.dbo.Lines", verdict.Headline);
@@ -288,9 +288,35 @@ public class RolloutVerdictsTests
     }
 
     [Fact]
+    public void IndexHealth_CountsTheDuplicates_AndTheirSpace()
+    {
+        static DuplicateIndex Extra(IndexRedundancy redundancy, long sizeMb) =>
+            new("SalesDb", "dbo", "Orders", "IX", redundancy, "IX_Keep", "", "[A]", null, null, sizeMb * 1024, 0, 0, "[A]", null, 0, 0, 0, true, Now);
+        const IndexRedundancy duplicate = IndexRedundancy.Duplicate, overlap = IndexRedundancy.Overlapping;
+
+        var both = Invariant(() => IndexHealthVerdict.From([], [], [Extra(duplicate, 1024), Extra(duplicate, 512), Extra(overlap, 99)]));
+        Assert.Equal((VerdictLevel.Info, "SQL Server suggests no missing index"), (both.Level, both.Headline));
+        Assert.Contains(" 2 duplicate indexes take 1.5 GB; 1 more overlap another.".Replace("overlap", "overlaps"), both.Why);
+        Assert.Equal([new VerdictAction(IndexHealthVerdict.ShowDuplicates, "Duplicate indexes")], both.Actions);
+
+        Assert.Contains(" 1 duplicate index takes 12 MB. ", Invariant(() => IndexHealthVerdict.From([], [], [Extra(duplicate, 12)])).Why);
+        Assert.Contains(" 1 index overlaps another. ", Invariant(() => IndexHealthVerdict.From([], [], [Extra(overlap, 12)])).Why);
+
+        // Beside a missing index, after the unused ones.
+        var all = Invariant(() => IndexHealthVerdict.From([Missing("Orders", 50_000, "WARNING")], [Unused("IX_a", 10)], [Extra(duplicate, 12)]));
+        Assert.EndsWith("updated 10 times. 1 duplicate index takes 12 MB.", all.Why);
+        Assert.Equal([IndexHealthVerdict.ShowMissing, IndexHealthVerdict.ShowUnused, IndexHealthVerdict.ShowDuplicates], all.Actions.Select(a => a.Key));
+
+        // Not read isn't none.
+        var unread = IndexHealthVerdict.From([], [], null);
+        Assert.Contains("Duplicate indexes couldn't be checked.", unread.Why);
+        Assert.Empty(unread.Actions);
+    }
+
+    [Fact]
     public void IndexHealth_SaysHowTheMostValuableCompares()
     {
-        static string Why(MissingIndexMatch match) => IndexHealthVerdict.From([Missing("Orders", 50_000, "WARNING") with { Match = match, ExistingIndex = "IX_Mine" }], []).Why!;
+        static string Why(MissingIndexMatch match) => IndexHealthVerdict.From([Missing("Orders", 50_000, "WARNING") with { Match = match, ExistingIndex = "IX_Mine" }], [], []).Why!;
 
         Assert.Contains("IX_Mine already has the columns it needs, so don't create it", Why(MissingIndexMatch.Covered));
         Assert.Contains("No existing index is similar", Why(MissingIndexMatch.New));

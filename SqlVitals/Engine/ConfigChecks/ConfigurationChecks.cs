@@ -7,10 +7,12 @@ namespace SqlVitals.Engine.ConfigChecks;
 /// <summary>
 /// Checks a server's configuration against best practice (#42): MAXDOP, cost threshold for
 /// parallelism, max server memory, TempDB's data files, and each database's auto-shrink, page
-/// verify and compatibility level. Each check gives Pass or Warn, the value now, the value
+/// verify and compatibility level; and, each in a file of its own, damaged pages and the last clean
+/// CHECKDB (#289), autogrowth (#294), log fragments (#295), constraints that aren't trusted (#293),
+/// and the server's build and support (#290). Each check gives Pass or Warn, the value now, the value
 /// recommended and why; one that can't be checked here says why not.
 /// </summary>
-public static class ConfigurationChecks
+public static partial class ConfigurationChecks
 {
     /// <summary>sp_configure's default for max server memory: no limit.</summary>
     public const long UnlimitedServerMemoryMb = int.MaxValue;
@@ -39,6 +41,13 @@ public static class ConfigurationChecks
         checks.AddRange(AutoShrink(databases));
         checks.AddRange(PageVerify(databases));
         checks.AddRange(CompatibilityLevel(config, databases));
+        checks.AddRange(DamagedPages(config));
+        checks.AddRange(LastCheckDb(config));
+        checks.AddRange(Autogrowth(config));
+        checks.AddRange(LogFragments(config));
+        checks.Add(Constraints(config));
+        checks.Add(Build(config));
+        checks.Add(Support(config));
 
         return new ConfigCheckList(ConfigCheckList.Sort(checks), Problem(config));
     }
@@ -46,8 +55,9 @@ public static class ConfigurationChecks
     private static string? Problem(ServerConfiguration config)
     {
         if (config.IsAzureSqlDatabase)
-            return "Azure SQL Database manages the server's memory, cost threshold for parallelism and TempDB, so only this " +
-                   "database's MAXDOP, auto-shrink, page verify and compatibility level are checked.";
+            return "Azure SQL Database manages the server's memory, cost threshold for parallelism, TempDB, files, updates and " +
+                   "integrity checks, so only this database's MAXDOP, auto-shrink, page verify, constraints and compatibility " +
+                   "level are checked.";
 
         if (config.Hardware is null)
             return "This login can't see the server's processors and memory, so MAXDOP, max server memory and the TempDB file " +

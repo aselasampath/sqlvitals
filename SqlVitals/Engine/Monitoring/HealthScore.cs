@@ -31,6 +31,7 @@ public sealed record HealthScoreCheck(HealthReading Reading, int Weight, int Poi
               HealthIndicator.OpenTransaction => "None open",
               HealthIndicator.BackupsPastRpo  => "None past",
               HealthIndicator.FailedJobs      => "None failed",
+              HealthIndicator.DamagedPages    => "None damaged",
               _                               => null,
           } is { } none
             ? none

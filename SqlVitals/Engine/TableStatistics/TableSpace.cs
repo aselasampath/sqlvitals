@@ -18,6 +18,9 @@ public sealed record TableReadFailure(string What, string Explanation, string? F
     /// <summary>The read the table list's sizes come from.</summary>
     public const string Sizes = "table sizes";
 
+    /// <summary>The tables' identity columns (#291).</summary>
+    public const string Identities = "identity columns";
+
     /// <summary>The login may not see every table: the list holds those it can.</summary>
     public const string Names = "the names of every table";
 
@@ -33,7 +36,9 @@ public sealed record TableReadFailure(string What, string Explanation, string? F
 /// <param name="DataPages">Reserved pages of its heap or clustered index, LOB and row-overflow included.</param>
 /// <param name="IndexPages">Reserved pages of its other indexes.</param>
 /// <param name="IsLocked">Under a schema change (<c>ALTER TABLE</c>, an offline rebuild, <c>TRUNCATE</c>).</param>
-public sealed record TableSize(int ObjectId, string SchemaName, string TableName, long? RowsInTable, long? DataPages, long? IndexPages, bool IsLocked)
+/// <param name="Identity">Its identity column (#291); null when it has none, or they couldn't be read.</param>
+public sealed record TableSize(int ObjectId, string SchemaName, string TableName, long? RowsInTable, long? DataPages, long? IndexPages, bool IsLocked,
+                               IdentityColumn? Identity = null)
 {
     public long? TotalPages => DataPages + IndexPages;
 
@@ -108,20 +113,27 @@ public static class TableSpace
     /// <summary>
     /// The tables by name, with their sizes, the largest first and the locked ones last. A table with
     /// no row in sizes that were read holds nothing (an external table); <paramref name="sizes"/> null
-    /// means they couldn't be read. A locked table's row can be mid-change, so it isn't used.
+    /// means they couldn't be read. A locked table's row can be mid-change, so it isn't used, nor are
+    /// its identity column's values.
     /// </summary>
     public static IReadOnlyList<TableSize> Merge(IEnumerable<(int ObjectId, string Schema, string Table)> tables,
                                                  IReadOnlyDictionary<int, (long Rows, long DataPages, long IndexPages)>? sizes,
-                                                 IReadOnlySet<int> locked) =>
+                                                 IReadOnlySet<int> locked,
+                                                 IReadOnlyDictionary<int, IdentityColumn>? identities = null) =>
         Sorted(tables.Select(t =>
               {
+                  var identity = identities?.GetValueOrDefault(t.ObjectId);
                   if (locked.Contains(t.ObjectId))
-                      return new TableSize(t.ObjectId, t.Schema, t.Table, null, null, null, true);
+                      return new TableSize(t.ObjectId, t.Schema, t.Table, null, null, null, true, Unread(identity));
                   if (sizes is null)
-                      return new TableSize(t.ObjectId, t.Schema, t.Table, null, null, null, false);
+                      return new TableSize(t.ObjectId, t.Schema, t.Table, null, null, null, false, identity);
                   var size = sizes.GetValueOrDefault(t.ObjectId);
-                  return new TableSize(t.ObjectId, t.Schema, t.Table, size.Rows, size.DataPages, size.IndexPages, false);
+                  return new TableSize(t.ObjectId, t.Schema, t.Table, size.Rows, size.DataPages, size.IndexPages, false, identity);
               }));
+
+    /// <summary>The column without its values, for a table under a schema change.</summary>
+    internal static IdentityColumn? Unread(IdentityColumn? identity) =>
+        identity is null ? null : identity with { Seed = null, Increment = null, LastValue = null };
 
     /// <summary>The largest first, then by name; those with no size (locked, or unread) last.</summary>
     public static IReadOnlyList<TableSize> Sorted(IEnumerable<TableSize> tables) =>

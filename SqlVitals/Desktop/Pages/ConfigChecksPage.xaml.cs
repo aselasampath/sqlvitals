@@ -32,7 +32,9 @@ public partial class ConfigChecksPage : Page, IPageContext, IDetailsSource
     {
         if (row is ConfigCheck check)
             _drawer.Show($"{check.Name} · {check.Scope}", RowDetails.Rows(check), open,
-                         "To fix it: review, then run it yourself. SqlVitals never runs it.", check.FixScript);
+                         "To fix it: review, then run it yourself. SqlVitals never runs it.", check.FixScript,
+                         // Microsoft's page of builds or support dates (#290): opened only by the click.
+                         link: check.LinkUrl is { } url ? new DrawerLink("Microsoft's page", url) : null);
     }
 
     // Read once, and again on Refresh (#140).

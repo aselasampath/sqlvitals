@@ -1,5 +1,6 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using SqlVitals.Engine.ConfigChecks;
 using SqlVitals.Engine.Models;
 using SqlVitals.Engine.Repositories;
 using SqlVitals.Engine.Verdicts;
@@ -34,7 +35,10 @@ public sealed partial class DatabaseStorageViewModel(IStorageRepository repo) : 
         public decimal? SpaceUsedMB         => file.SpaceUsedMB;
         public decimal? FreeSpaceMB         => file.FreeSpaceMB;
         public string   MaxSizeMBDisplay    => file.MaxSizeMB == -1 ? "Unlimited" : file.MaxSizeMB.ToString("N2", CultureInfo.CurrentCulture);
-        public string   AutoGrowth          => file.AutoGrowth;
+        public string   AutoGrowth          => NeedsFixedGrowth ? file.AutoGrowth + " ⚠" : file.AutoGrowth;
+
+        /// <summary>1 GB or more and growing by a percentage (#294): Config Checks' Autogrowth check warns about it.</summary>
+        public bool     NeedsFixedGrowth    => DatabaseFileGrowth.NeedsFixed(file);
         public string   AutoShrinkDisplay   => file.AutoShrink   ? "YES" : "";
         public string   QueryStoreOnDisplay => file.QueryStoreOn ? "YES" : "";
         public string   EncryptedDisplay    => file.Encrypted    ? "YES" : "";

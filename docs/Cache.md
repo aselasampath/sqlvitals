@@ -15,7 +15,7 @@ Each is checked first against the connection's **database**: which database it i
 | Result | Also checked against | Kept for (Normal) |
 |---|---|---|
 | Fragmentation (`sys.dm_db_index_physical_stats`), the slowest query in the app: one result per **Min Frag %** and **Min Page Count** | Nothing else: a restart doesn't change fragmentation | 12 h |
-| Missing indexes, unused indexes, index usage | The server's version and start time: these DMVs reset when it restarts | 30 min |
+| Missing indexes, unused indexes, duplicate indexes (from 0.99.0), index usage | The server's version and start time: these DMVs reset when it restarts | 30 min |
 | Stale statistics | The server's version and start time, and the newest statistics update (`STATS_DATE`), so an `UPDATE STATISTICS`, yours or SQL Server's own, is seen; from 0.95.0 also the database's compatibility level and `AUTO_UPDATE_STATISTICS`, which they are judged by | 30 min |
 
 So opening Index Health again within 12 hours doesn't scan the database unless an index was created or rebuilt: the Fragmentation tab says *… · scanned 3 h ago*, and its own **↻ Refresh** scans again. What these checks can't see is left to the maximum age and Refresh: fragmentation growing with writes, an index reorganized, usage counts moving on. On Azure SQL Database, which reports no start time, a failover isn't noticed either. Missing indexes that couldn't be [compared with the existing ones](Index-and-Statistics-Maintenance.md#compared-with-existing-indexes) aren't kept.
@@ -38,9 +38,11 @@ From 0.93.0 ([#260](https://github.com/aselasampath/sqlvitals/issues/260)), **[T
 | Result | Checked against | Kept for (Normal) |
 |---|---|---|
 | The list of databases | Nothing: a database added or taken offline shows after it, or on Refresh | 1 h, then shown while it is read again |
-| A database's tables and their sizes | One query on that database's catalog views: its `create_date` (a restore), how many user tables it has, and the newest table `modify_date` (a table created or altered, an index created or rebuilt) | 1 h, then shown while it is read again |
+| A database's tables, their sizes and identity columns | One query on that database's catalog views: its `create_date` (a restore), how many user tables it has, and the newest table `modify_date` (a table created or altered, an index created or rebuilt) | 1 h, then shown while it is read again |
 | A table's index sizes, reads and writes | The same query for that table: its `modify_date`, its indexes, and when the server started (reads and writes count from then) | 30 min, as Index Health's usage |
 | A statistic's histogram and density vector | Its header, read live each time: `last_updated`, rows, rows sampled and steps from `sys.dm_db_stats_properties` | Until the statistic is updated |
+
+Rows, sizes and an identity column's last value (from 0.98.0) move on with every insert, which nothing here checks: they are as old as the chip says. **Refresh** reads them again.
 
 **Locked stays Locked.** A table under a schema change (`ALTER TABLE`, an offline rebuild, `TRUNCATE`) is read live, so it shows as *Locked*, never as the sizes or histogram kept from before: the check reads which tables are locked now (`sys.dm_tran_locks`), and a statistic's header waits on the lock just as a live read does. A list read while a table was locked, or with a part that couldn't be read, is shown but not kept.
 
@@ -54,7 +56,7 @@ From 0.94.0 ([#261](https://github.com/aselasampath/sqlvitals/issues/261)), **[C
 
 | Result | Checked against | Kept for (Normal) |
 |---|---|---|
-| Config checks | One query of catalog views: the server's version and start time (an upgrade or a restart, and with it the processors and memory), the connection's database, whether the login has `VIEW SERVER STATE` (or, from SQL Server 2022, `VIEW SERVER PERFORMANCE STATE`) and, when it has, the processors and memory SQL Server can use (process affinity, hot-added memory), the three `sp_configure` options (set or in use), each database's compatibility level, auto-shrink and page verify, and TempDB's data files (how many, their sizes and growth) | 1 h |
+| Config checks | One query of catalog views: the server's version and start time (an upgrade or a restart, and with it the processors and memory), the connection's database, whether the login has `VIEW SERVER STATE` (or, from SQL Server 2022, `VIEW SERVER PERFORMANCE STATE`) and, when it has, the processors and memory SQL Server can use (process affinity, hot-added memory), the three `sp_configure` options (set or in use), each database's compatibility level, auto-shrink and page verify, and TempDB's data files (how many, their sizes and growth). From 0.97.0 also each database's last clean CHECKDB and its age in days, how every file grows, each log's size and how often it grew or shrank, the damaged pages in msdb, the connection's database's constraints, the page's limits, and the day | 1 h |
 | Security audit | Nothing: no cheap query says that a login was created or enabled, someone was added to sysadmin, a database was marked `TRUSTWORTHY` or a user orphaned | 1 h |
 
 So opening either page again shows the last results at once, with how old they are: *Checked 20 min ago* (Config Checks) or *Audited 20 min ago* (Security Audit) under the grid, and the chip says *Cached · verified* or *Cached · 20 min ago*. After you change something, **↻ Check again** or **↻ Audit again** (or Refresh, F5, the chip) reads the server. A result read while a query in it failed for a reason that may pass (a timeout, a database that went offline as it was read) is shown but not kept; a database already offline or restoring when the audit runs is shown as *Not checked*, and kept like that, until the audit's age or **Audit again**. A [permission check](Connections.md#check-permissions) drops both, since they say what the login couldn't read rather than fail, so a `GRANT VIEW SERVER STATE` or `VIEW ANY DEFINITION` is seen at once. The [health score](Health-Dot-and-Background-Monitoring.md) and the Home tiles don't read either page's results, cached or not.
@@ -119,7 +121,7 @@ The longest a result stays good, by kind:
 | Server info | 1 d | 7 d | 30 d |
 | Fragmentation scan | 2 h | 12 h | 48 h |
 | Table and index sizes, database lists, config checks, security audit | 15 min | 1 h | 6 h |
-| Index usage, missing indexes, stale statistics | 10 min | 30 min | 2 h |
+| Index usage, missing and duplicate indexes, stale statistics | 10 min | 30 min | 2 h |
 
 Results that never change once read (closed Query Store intervals, a query's text or a plan by its id, a histogram for one `last_updated`) have no maximum age. Only the size limit, a clear, or their own check removes them.
 

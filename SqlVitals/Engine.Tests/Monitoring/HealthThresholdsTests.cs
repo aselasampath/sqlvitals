@@ -419,9 +419,9 @@ public class HealthThresholdsTests
     // ── Weights (#173) ────────────────────────────────────────────────────────
 
     [Fact]
-    public void Weights_DefaultsAreTheTenChecksOutOf100_AndAzureIo()
+    public void Weights_DefaultsAreTheElevenChecksOutOf100_AndAzureIo()
     {
-        Assert.Equal(new HealthWeights(16, 12, 8, 8, 14, 6, 14, 10, 4, AzureIo: 14, OpenTransaction: 8), HealthWeights.Default);
+        Assert.Equal(new HealthWeights(14, 12, 6, 6, 12, 6, 12, 10, 4, AzureIo: 12, OpenTransaction: 8, DamagedPages: 10), HealthWeights.Default);
         Assert.Equal(HealthWeights.Default, HealthThresholds.Default.Weights);
     }
 
@@ -432,7 +432,7 @@ public class HealthThresholdsTests
         Assert.Equal(HealthWeights.Default, HealthWeights.Normalize(new HealthWeights(20, 20, 16, 12, 20, 12)));
 
         // Changed ones are the user's: kept, and the new checks get their defaults.
-        Assert.Equal(new HealthWeights(30, 20, 16, 12, 20, 12, 14, 10, 4, 14, 8), HealthWeights.Normalize(new HealthWeights(30, 20, 16, 12, 20, 12)));
+        Assert.Equal(new HealthWeights(30, 20, 16, 12, 20, 12, 12, 10, 4, 12, 8, 10), HealthWeights.Normalize(new HealthWeights(30, 20, 16, 12, 20, 12)));
     }
 
     [Fact]
@@ -443,23 +443,33 @@ public class HealthThresholdsTests
         Assert.Equal(HealthWeights.Default, HealthWeights.Normalize(new HealthWeights(16, 16, 10, 8, 14, 8, 14, 10, 4, 14)));
         Assert.Equal(HealthWeights.Default, HealthWeights.Normalize(new HealthWeights(16, 16, 10, 8, 14, 8, 14, 10, 4)));
 
-        // Changed ones are the user's: kept, and the open transaction gets its default.
-        Assert.Equal(new HealthWeights(16, 20, 10, 8, 14, 8, 14, 10, 4, 14, 8),
+        // Changed ones are the user's: kept, and the later checks get their defaults.
+        Assert.Equal(new HealthWeights(16, 20, 10, 8, 14, 8, 14, 10, 4, 14, 8, 10),
                      HealthWeights.Normalize(new HealthWeights(16, 20, 10, 8, 14, 8, 14, 10, 4, 14)));
+    }
+
+    [Fact]
+    public void Weights_SavedBefore289Unchanged_TakeTodaysDefaults()
+    {
+        Assert.Equal(HealthWeights.Default, HealthWeights.Normalize(new HealthWeights(16, 12, 8, 8, 14, 6, 14, 10, 4, 14, 8)));
+
+        // Changed ones are the user's: kept, and damaged pages gets its default.
+        Assert.Equal(new HealthWeights(30, 12, 8, 8, 14, 6, 14, 10, 4, 14, 8, 10),
+                     HealthWeights.Normalize(new HealthWeights(30, 12, 8, 8, 14, 6, 14, 10, 4, 14, 8)));
     }
 
     [Fact]
     public void Weights_NormalizeFixesOutOfRange_AndAllZeroGivesTheDefaults()
     {
         var fixedUp = HealthWeights.Normalize(new HealthWeights(Cpu: 0, Blocking: 101, TempDbSpace: -1, FailedJobs: 200));
-        Assert.Equal(new HealthWeights(0, 12, 8, 8, 14, 6, 14, 10, 4, 14, 8), fixedUp);
+        Assert.Equal(new HealthWeights(0, 12, 6, 6, 12, 6, 12, 10, 4, 12, 8, 10), fixedUp);
 
-        Assert.Equal(HealthWeights.Default, HealthWeights.Normalize(new HealthWeights(0, 0, 0, 0, 0, 0, 0, 0, 0, AzureIo: 0, OpenTransaction: 0)));
+        Assert.Equal(HealthWeights.Default, HealthWeights.Normalize(new HealthWeights(0, 0, 0, 0, 0, 0, 0, 0, 0, AzureIo: 0, OpenTransaction: 0, DamagedPages: 0)));
         // Only Azure IO above 0 (#234) is the user's, as Settings accepts it.
-        Assert.Equal(new HealthWeights(0, 0, 0, 0, 0, 0, 0, 0, 0, AzureIo: 30, OpenTransaction: 0),
-                     HealthWeights.Normalize(new HealthWeights(0, 0, 0, 0, 0, 0, 0, 0, 0, AzureIo: 30, OpenTransaction: 0)));
-        // A file from before #252 with every weight 0: the open transaction, new, takes its default.
-        Assert.Equal(new HealthWeights(0, 0, 0, 0, 0, 0, 0, 0, 0, AzureIo: 0, OpenTransaction: 8),
+        Assert.Equal(new HealthWeights(0, 0, 0, 0, 0, 0, 0, 0, 0, AzureIo: 30, OpenTransaction: 0, DamagedPages: 0),
+                     HealthWeights.Normalize(new HealthWeights(0, 0, 0, 0, 0, 0, 0, 0, 0, AzureIo: 30, OpenTransaction: 0, DamagedPages: 0)));
+        // A file from before #252 with every weight 0: the checks new since take their defaults.
+        Assert.Equal(new HealthWeights(0, 0, 0, 0, 0, 0, 0, 0, 0, AzureIo: 0, OpenTransaction: 8, DamagedPages: 10),
                      HealthWeights.Normalize(new HealthWeights(0, 0, 0, 0, 0, 0, 0, 0, 0, AzureIo: 0)));
         Assert.Equal(HealthWeights.Default, HealthWeights.Normalize(null));
     }

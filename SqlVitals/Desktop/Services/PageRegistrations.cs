@@ -26,7 +26,7 @@ public static class PageRegistrations
             .AddPage("LiveMetrics",      (s, a) => new LiveMetricsDashboardPage(new LiveMetricsDashboardViewModel(a.Repo, Monitoring(s), a.ConnectionId,
                                                                                 History(s, a), a.ConnectionName, Navigator(s), Starter(s),
                                                                                 a.IsAzureSqlDatabase)), p => p.ViewModel)
-            .AddPage("Alerts",           (s, a) => new AlertsPage(new AlertsViewModel(Monitoring(s), Settings(s), Navigator(s), a.Route.AlertsConnectionId, Time(s)),
+            .AddPage("Alerts",           (s, a) => new AlertsPage(new AlertsViewModel(Monitoring(s), Settings(s), Navigator(s), Ui(s), a.Route.AlertsConnectionId, Time(s)),
                                                                   Settings(s)), p => p.ViewModel)
             .AddPage("Waits",            (s, a) => new WaitsPage(new WaitsViewModel(a.Repo, History(s, a), Navigator(s), Time(s)), Settings(s)), p => p.ViewModel)
             .AddPage("Processes",        (s, a) => new ProcessesPage(new ProcessesViewModel(a.Repo, a.Repo, Settings(s), Navigator(s), a.Route.View), Settings(s)), p => p.ViewModel)
@@ -35,7 +35,7 @@ public static class PageRegistrations
             .AddPage("AgentJobs",        (s, a) => new AgentJobsPage(new AgentJobsViewModel(a.Repo, Time(s)), Settings(s)), p => p.ViewModel)
             .AddPage("Backups",          (s, a) => new BackupsPage(new BackupsViewModel(a.Repo, Settings(s), Time(s)), Settings(s)), p => p.ViewModel)
             .AddPage("FileIo",           (s, a) => new FileIoPage(new FileIoViewModel(a.Repo, Settings(s)), Settings(s)), p => p.ViewModel)
-            .AddPage("ConfigChecks",     (s, a) => new ConfigChecksPage(new ConfigChecksViewModel(a.Repo, Dialogs(s), a.ConnectionName, Time(s)), Settings(s)), p => p.ViewModel)
+            .AddPage("ConfigChecks",     (s, a) => new ConfigChecksPage(new ConfigChecksViewModel(a.Repo, Dialogs(s), a.ConnectionName, Time(s), Settings(s)), Settings(s)), p => p.ViewModel)
             .AddPage("SecurityAudit",    (s, a) => new SecurityAuditPage(new SecurityAuditViewModel(a.Repo, Dialogs(s), a.ConnectionName, Time(s)), Settings(s)), p => p.ViewModel)
             .AddPage("TempDb",           (s, a) => new TempDbPage(new TempDbViewModel(a.Repo), Settings(s)), p => p.ViewModel)
             .AddPage("Memory",           (s, a) => new MemoryPage(new MemoryViewModel(a.Repo), Settings(s)), p => p.ViewModel)

@@ -41,7 +41,8 @@ monitoring platform first.
   chains with the head blocker named, and a transaction left open.
 - 🔔 **Watches in the background.** Start monitoring when you want it. Alerts with start, end and worst value, Windows
   notifications even with the window closed to the notification area, and a message in your team's Slack or
-  Microsoft Teams channel, or an email, when an alert starts, turns critical and ends.
+  Microsoft Teams channel, or an email, when an alert starts, turns critical and ends. Snooze an alert you know
+  about, and set maintenance windows for planned work.
 - 🕰️ **Remembers.** A local history of metrics, waits and top queries, compared with the same time last week.
 - 🧯 **The DBA checklist.** Deadlock history, failed and long-running SQL Agent jobs, backups against your RPO, file
   I/O latency, server settings checked against best practice, and a security audit of sysadmin, sa, TRUSTWORTHY and
@@ -51,7 +52,7 @@ monitoring platform first.
 - 📏 **Where the space goes.** Table Statistics lists a database's tables with table and index sizes, then the
   health of each statistics object, its histogram and density, with findings. Open it straight from Stale Stats,
   Index Health or an execution plan.
-- 🛠️ **Fix, not just find.** Scripts for missing and unused indexes, fragmentation, stale statistics,
+- 🛠️ **Fix, not just find.** Scripts for missing, unused and duplicate indexes, fragmentation, stale statistics,
   misconfigured settings and security risks. You review and run them; SqlVitals never does.
 - ⚡ **Opens fast.** Slow, rarely changing results (server info, Index Health, Stale Stats, Query Store's past
   intervals, Table Statistics, Config Checks, the Security Audit) are kept in an encrypted local

@@ -1,5 +1,6 @@
 using System.Globalization;
 using SqlVitals.Engine.Activity;
+using SqlVitals.Engine.Alerts;
 using SqlVitals.Engine.Cache;
 using SqlVitals.Engine.ChatNotifications;
 using SqlVitals.Engine.History;
@@ -37,6 +38,8 @@ internal static class SettingsActivity
             new("Query regression minimum executions", store.RegressionMinExecutions.ToString(culture)),
             new("Backup RPO (full)", Minutes(store.BackupRpo.FullMaxAge)),
             new("Backup RPO (log)", Minutes(store.BackupRpo.LogMaxAge)),
+            new("Last clean CHECKDB limit", $"{store.ConfigCheckLimits.CheckDbMaxDays} days"),
+            new("Log fragments limit", store.ConfigCheckLimits.LogFragments.ToString(culture)),
             new("File latency threshold (data)", string.Format(culture, "{0:0.##} ms", store.FileLatencyThresholds.DataMs)),
             new("File latency threshold (log)", string.Format(culture, "{0:0.##} ms", store.FileLatencyThresholds.LogMs)),
             new("File I/O refresh", $"{store.FileIoIntervalSeconds} s"),
@@ -66,6 +69,7 @@ internal static class SettingsActivity
             // preferences, which would flood the log.
         };
         settings.AddRange(Thresholds("Health threshold", store.HealthThresholds));
+        settings.AddRange(QuietActivity.Values(store.Quiet, store.Connections.ToDictionary(c => c.Id, c => c.DisplayName), TimeZoneInfo.Local));
 
         var connections = store.Connections.Select(c =>
         {

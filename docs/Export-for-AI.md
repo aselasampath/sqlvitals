@@ -32,7 +32,7 @@ Numbers and dates in the file are written the same way on every PC (`1,234.5`, `
 | TempDB Pressure | TempDB usage by session |
 | Memory Grants | Queries holding or waiting for memory |
 | Query Store Health | Query Store's state and settings, the settings checks' results, forced plans that fail, the top 5 wait categories of the last 24 hours (SQL Server 2017+), and the top 20 queries by CPU in the last 24 hours |
-| Missing / Unused Indexes | Index suggestions and unused indexes |
+| Missing / Unused Indexes | Index suggestions, unused indexes, and those that duplicate or overlap another (from 0.99.0) |
 | Resource-Intensive Queries | Top queries by reads and CPU |
 | Index Usage Patterns | Seeks, scans, lookups and updates per index |
 | Index Fragmentation | Fragmented indexes |

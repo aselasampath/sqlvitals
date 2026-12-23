@@ -28,6 +28,9 @@ public interface IAlertFeed
     /// <summary>Saved connections that raise no alerts because they aren't monitored, by name.</summary>
     IReadOnlyList<string> NotMonitoredNames();
 
+    /// <summary>Why a snooze wouldn't reach whatever notifies a connection's alerts (#296); null when it does.</summary>
+    string? WhyNoSnooze(Guid connectionId);
+
     /// <summary>A connection's alerts started, escalated, worsened or ended; on the UI thread.</summary>
     event Action<Guid, IReadOnlyList<AlertChange>>? AlertsChanged;
 

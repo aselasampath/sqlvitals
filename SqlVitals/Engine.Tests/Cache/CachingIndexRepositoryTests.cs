@@ -42,6 +42,7 @@ public sealed class CachingIndexRepositoryTests : IDisposable
     private static async Task ReadAll(CachingIndexRepository repo)
     {
         await repo.GetIndexHealthAsync();
+        await repo.GetDuplicateIndexesAsync();
         await repo.GetIndexUsagePatternsAsync();
         await repo.GetIndexFragmentationAsync();
         await repo.GetStaleStatisticsAsync();
@@ -75,6 +76,7 @@ public sealed class CachingIndexRepositoryTests : IDisposable
         await ReadAll(Session());
 
         Assert.Equal((2, 2, 2), (_indexes.HealthReads, _indexes.UsageReads, _indexes.StaleReads));
+        Assert.Equal(2, _indexes.DuplicateReads);
         Assert.Equal(1, _indexes.FragmentationScans);
     }
 
@@ -244,6 +246,8 @@ public sealed class CachingIndexRepositoryTests : IDisposable
 
         Assert.Equal(missing, cachedMissing);
         Assert.Equal(unused, cachedUnused);
+        Assert.Equal(_indexes.Duplicates, await second.GetDuplicateIndexesAsync());
+        Assert.Equal(1, _indexes.DuplicateReads);
         Assert.Equal(_indexes.Usage, await second.GetIndexUsagePatternsAsync());
         Assert.Equal(_indexes.Stale, await second.GetStaleStatisticsAsync());
         Assert.Equal(1, _indexes.HealthReads);
@@ -340,7 +344,7 @@ public sealed class CachingIndexRepositoryTests : IDisposable
     [Fact]
     public void TheKinds_AreKnown_AndShownByTheirPages()
     {
-        CacheKind[] kinds = [CacheKind.IndexHealth, CacheKind.IndexUsage, CacheKind.IndexFragmentation, CacheKind.StaleStatistics];
+        CacheKind[] kinds = [CacheKind.IndexHealth, CacheKind.IndexDuplicates, CacheKind.IndexUsage, CacheKind.IndexFragmentation, CacheKind.StaleStatistics];
         Assert.All(kinds, k => Assert.Same(k, CacheKind.Find(k.Name)));
         Assert.All(kinds, k => Assert.True(k.Shown));
         Assert.Equal(CacheAgeClass.FragmentationScan, CacheKind.IndexFragmentation.Age);
@@ -371,6 +375,9 @@ public sealed class CachingIndexRepositoryTests : IDisposable
                  "CREATE INDEX IX ON dbo.Orders ([CustomerId]) INCLUDE ([Total]);", Captured) { Match = MissingIndexMatch.Extend, ExistingIndex = "IX_Mine", KeyColumnsToAdd = "[CustomerId]", IncludeColumnsToAdd = "[Total]", OverlappingOthers = 1 }];
         public List<UnusedIndex> Unused { get; } =
             [new("Sales", "dbo", "Orders", "IX_Orders_Legacy", "NONCLUSTERED", false, false, false, 0, 0, 0, 912_000, null, null, Captured, 0, 48_000_000, Captured)];
+        public List<DuplicateIndex> Duplicates { get; } =
+            [new("Sales", "dbo", "Orders", "IX_A", IndexRedundancy.Duplicate, "IX_B", "Keep IX_B.", "[Customer]", null, "([Open]=(1))", 2048, 5, 90,
+                 "[Customer]", null, 1024, 9, 90, true, Captured)];
         public List<IndexUsagePattern> Usage { get; } =
             [new("Orders", "PK_Orders", "CLUSTERED", 4_000_000, 120, 0, 900_000, Captured, Captured, null, Captured, "Healthy", "Sales", Captured)];
         public List<IndexFragmentation> Fragmentation { get; set; } = [Frag("IX_Orders_Date", 41.5), Frag("IX_Orders_Cust", 18)];
@@ -379,6 +386,7 @@ public sealed class CachingIndexRepositoryTests : IDisposable
 
         public int HealthReads { get; private set; }
         public int UsageReads { get; private set; }
+        public int DuplicateReads { get; private set; }
         public int FragmentationScans { get; private set; }
         public int StaleReads { get; private set; }
         public List<(double, long)> Criteria { get; } = [];
@@ -388,6 +396,12 @@ public sealed class CachingIndexRepositoryTests : IDisposable
         {
             HealthReads++;
             return Task.FromResult<(IEnumerable<MissingIndex>, IEnumerable<UnusedIndex>)>((Missing, Unused));
+        }
+
+        public Task<IEnumerable<DuplicateIndex>> GetDuplicateIndexesAsync(CancellationToken cancellationToken = default)
+        {
+            DuplicateReads++;
+            return Task.FromResult<IEnumerable<DuplicateIndex>>(Duplicates);
         }
 
         public Task<IEnumerable<IndexUsagePattern>> GetIndexUsagePatternsAsync(CancellationToken cancellationToken = default)

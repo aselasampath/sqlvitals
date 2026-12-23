@@ -6,12 +6,16 @@ using SqlVitals.Desktop.Services.Wpf;
 using SqlVitals.Desktop.Tests.Fakes;
 using SqlVitals.Desktop.ViewModels;
 using SqlVitals.Desktop.ViewModels.Shell;
+using SqlVitals.Engine.Activity;
+using SqlVitals.Engine.Alerts;
 using SqlVitals.Engine.ChatNotifications;
 using SqlVitals.Engine.Errors;
 using SqlVitals.Engine.History;
 using SqlVitals.Engine.Loading;
 using SqlVitals.Engine.Models;
+using SqlVitals.Engine.Monitoring;
 using SqlVitals.Engine.Repositories;
+using SqlVitals.Engine.Service;
 
 namespace SqlVitals.Desktop.Tests;
 
@@ -52,6 +56,9 @@ public sealed class ShellViewModelTests : IDisposable
             Directory.Delete(_dir, recursive: true);
     }
 
+    // The collector service on this PC; null for one with nothing in it.
+    private FakeCollectorControl? _collector;
+
     // The shell over the saved connections, the first active, started and showing its first page.
     private ShellViewModel Started(params ConnectionSettings[] connections)
     {
@@ -67,7 +74,7 @@ public sealed class ShellViewModelTests : IDisposable
         _pages = new PageFactory(this);
         _shell = new ShellViewModel(_pages, _dialogs, _settings, monitoring,
                                     new ChatNotificationService(new HttpWebhookSender(), "DBA-PC01", _ => { }),
-                                    _repositories, new CollectorLink(new FakeCollectorControl(_dir), _settings, _ui, TimeProvider.System),
+                                    _repositories, new CollectorLink(_collector ?? new FakeCollectorControl(_dir), _settings, _ui, TimeProvider.System),
                                     new DirectWatchStarter(monitoring), _ui, _time, new RefreshScheduler(_time, _ui));
         _shell.Attach(_host);
         _shell.Start(windowWidth: 1320);
@@ -316,6 +323,35 @@ public sealed class ShellViewModelTests : IDisposable
 
         shell.Attach(_host);
         Assert.True(shell.IsAttached);
+    });
+
+    // ── The collector service ────────────────────────────────────────────
+
+    // Code review: it was given only when a snooze changed, so one set before the service watched
+    // the server, or while the app was closed, never reached it.
+    [Fact]
+    public void AServiceThatWatchesAServer_IsGivenItsSnoozes_WithoutOneChanging() => OnDispatcher.Run(() =>
+    {
+        var folder = Path.Combine(_dir, "collector");
+        Directory.CreateDirectory(folder);
+        _collector = new FakeCollectorControl(folder) { State = CollectorServiceState.Running };
+        var service = new CollectorSettings();
+        service.Servers.Add(new CollectorServer { Id = _a.Id, Server = _a.Server, Database = "Sales", Name = _a.Name });
+        _collector.Save(service);
+        using (var history = new HistoryStore(CollectorPaths.HistoryFile(folder)))
+        {
+            history.Open();
+            history.Write([new HealthScoreRecord(new HistoryConnection(_a.Id, _a.Name, _a.Server, "Sales"), DateTime.UtcNow.AddMinutes(-1), 81, true)]);
+        }
+        var saved = new ConnectionSettingsService(_dir);
+        saved.Upsert(_a);
+        saved.Snooze(new AlertSnooze(Guid.NewGuid(), _a.Id, HealthIndicator.Cpu, null, null, false, DateTime.UtcNow), ActivitySources.AlertsPage);
+
+        Started(_a);
+        UiThread.WaitUntil(() => _collector.Read().Settings.QuietAlerts.Snoozes.Count > 0);
+
+        Assert.Equal(_a.Id, Assert.Single(_collector.Read().Settings.QuietAlerts.Snoozes).ConnectionId);
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
     });
 
     // ── Closing with an SP Trace running (#288) ──────────────────────────

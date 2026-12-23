@@ -116,6 +116,8 @@ public class WaitStatsRepository(SqlTarget target, ServerCapabilitiesCache capab
     // ── Indexes and statistics (delegated to IndexRepository) ─────────
     public Task<(IEnumerable<MissingIndex> Missing, IEnumerable<UnusedIndex> Unused)> GetIndexHealthAsync(CancellationToken cancellationToken = default) => _indexes.GetIndexHealthAsync(cancellationToken: cancellationToken);
 
+    public Task<IEnumerable<DuplicateIndex>> GetDuplicateIndexesAsync(CancellationToken cancellationToken = default) => _indexes.GetDuplicateIndexesAsync(cancellationToken: cancellationToken);
+
     public Task<IEnumerable<IndexUsagePattern>> GetIndexUsagePatternsAsync(CancellationToken cancellationToken = default) => _indexes.GetIndexUsagePatternsAsync(cancellationToken: cancellationToken);
 
     public Task<IEnumerable<IndexFragmentation>> GetIndexFragmentationAsync(double minFragmentationPercent = 10, long minPageCount = 1000, CancellationToken cancellationToken = default) =>
@@ -286,8 +288,8 @@ public class WaitStatsRepository(SqlTarget target, ServerCapabilitiesCache capab
         => _fileIo.ReadFileIoAsync(cancellationToken: cancellationToken);
 
     // ── Configuration checks (delegated to ConfigurationRepository) ───
-    public Task<ConfigChecks.ConfigCheckList> GetConfigurationChecksAsync(CancellationToken cancellationToken = default)
-        => _configuration.GetConfigurationChecksAsync(cancellationToken: cancellationToken);
+    public Task<ConfigChecks.ConfigCheckList> GetConfigurationChecksAsync(ConfigChecks.ConfigCheckLimits? limits = null, CancellationToken cancellationToken = default)
+        => _configuration.GetConfigurationChecksAsync(limits, cancellationToken);
 
     // ── Security audit (delegated to SecurityAuditRepository) ─────────
     public Task<Security.SecurityFindingList> GetSecurityAuditAsync(CancellationToken cancellationToken = default)

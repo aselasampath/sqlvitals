@@ -11,6 +11,7 @@ using SqlVitals.Engine.Activity;
 using SqlVitals.Engine.Alerts;
 using SqlVitals.Engine.Deadlocks;
 using SqlVitals.Engine.FileIo;
+using SqlVitals.Engine.Indexes;
 using SqlVitals.Engine.Models;
 using SqlVitals.Engine.Monitoring;
 using static SqlVitals.Desktop.Tests.TemplateEverywhereTests;
@@ -124,7 +125,7 @@ public sealed class Wave3PagesTests : IDisposable
         feed.Stored.Add(new(new Alert(Guid.NewGuid(), hot.Id, HealthIndicator.Cpu, HealthLevel.Warning, DateTime.UtcNow.AddHours(-3),
                                       DateTime.UtcNow.AddHours(-2), 91, 90, "CPU at 91 %", AlertEndReason.Recovered), "Hot"));
         var navigator = new FakeNavigator();
-        var page = new AlertsPage(new AlertsViewModel(feed, settings, navigator), settings);
+        var page = new AlertsPage(new AlertsViewModel(feed, settings, navigator, new FakeUiDispatcher()), settings);
         Rendered(theme, page, page.ViewModel.OnNavigatedToAsync, "alerts-vm", () =>
         {
             TemplateRolloutTests.AssertLaidOut(page.Shell, page.AlertsGrid);
@@ -140,6 +141,15 @@ public sealed class Wave3PagesTests : IDisposable
 
             DoubleClick(page.AlertsGrid, 0);
             Assert.Equal((alert, ActivitySources.AlertsPage), Assert.Single(navigator.Investigated));
+
+            // The Notified column's menu (#296), under its cell; the past alert has none.
+            var row  = (AlertsViewModel.AlertRow)page.AlertsGrid.Items[0];
+            var link = Descendants<TextBlock>(page.AlertsGrid).Single(t => t.Text == "Snooze…");
+            link.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseUpEvent });
+            Assert.Equal(["1 hour", "4 hours", "Until tomorrow morning (08:00)", "Until it ends"],
+                         page.SnoozeMenu!.Items.OfType<MenuItem>().Select(i => (string)i.Header));
+            page.SnoozeMenu.IsOpen = false;
+            Assert.Same(row, page.AlertsGrid.Items[0]);
         });
     });
 
@@ -181,6 +191,9 @@ public sealed class Wave3PagesTests : IDisposable
     {
         GetIndexHealthAsync = () => Task.FromResult<(IEnumerable<MissingIndex>, IEnumerable<UnusedIndex>)>((
             [Missing("OrderLines", 54_000, "WARNING", 3_100), Missing("Orders", 310_000, "CRITICAL", 18_400), Missing("Notes", 900, "INFO", 12)], [])),
+        GetDuplicateIndexesAsync = () => Task.FromResult<IEnumerable<DuplicateIndex>>(
+            [IndexHealthViewModelTests.Extra("IX_Orders_Customer2", IndexRedundancy.Duplicate, canDrop: true),
+             IndexHealthViewModelTests.Extra("IX_Orders_Customer", IndexRedundancy.Overlapping, canDrop: false)]),
         GetIndexUsagePatternsAsync = () => Task.FromResult<IEnumerable<IndexUsagePattern>>([]),
         SupportsOnlineIndexRebuildAsync = () => Task.FromResult(true),
         GetIndexFragmentationAsync = (_, _) => Task.FromResult<IEnumerable<IndexFragmentation>>(
@@ -229,6 +242,27 @@ public sealed class Wave3PagesTests : IDisposable
             Assert.Same(page.TabMissing, page.Tabs.SelectedItem);
             Assert.Equal("", page.MissingFilter.Text);
             Assert.Equal("dbo.Orders", page.Details.Title);
+        });
+    });
+
+    [Theory, MemberData(nameof(Themes))]
+    public void IndexHealth_Renders_TheDuplicates(string theme) => UiThread.Run(() =>
+    {
+        using var themed = MergedPagesTests.Themed(theme);
+        var dialogs = new FakeDialogService();
+        var page = Wave3Pages.IndexHealth(IndexRepo(), Settings(), dialogs);
+        page.ViewModel.TabIndex = IndexHealthViewModel.DuplicatesTab;
+        Rendered(theme, page, page.ViewModel.OnNavigatedToAsync, "index-duplicates-vm", () =>
+        {
+            Assert.Same(page.TabDuplicates, page.Tabs.SelectedItem);
+            Assert.Equal(2, page.DuplicatesGrid.Items.Count);
+            Assert.Equal(Visibility.Collapsed, page.TxtDuplicatesError.Visibility);
+            Assert.Equal("Generate DROP Script (all)", page.BtnDropDuplicatesScript.Content);
+
+            page.DuplicatesGrid.SelectedItems.Add(page.DuplicatesGrid.Items[1]);
+            Assert.True(page.BtnDuplicateTable.IsEnabled);
+            TemplateRolloutTests.Click(page.BtnDropDuplicatesScript);
+            Assert.StartsWith("Review before running. 0 exact duplicate(s) will be dropped; 1 overlapping", Assert.Single(dialogs.Scripts).Notice);
         });
     });
 

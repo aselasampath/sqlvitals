@@ -273,6 +273,17 @@ public sealed class CollectorSettings
 
     public List<CollectorServer> Servers { get; set; } = new();
 
+    /// <summary>The snoozes and maintenance windows (#296), as the file has them; see <see cref="QuietAlerts"/>.</summary>
+    public QuietData? Quiet { get; set; }
+
+    /// <summary>What isn't notified (#296): the app's snoozes and windows for the servers it handed over, and the service's own windows.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public QuietSettings QuietAlerts { get; set; } = QuietSettings.None;
+
+    // Windows in the file that can't be read: saved back as they are.
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal List<QuietData.WindowData> UnreadWindows { get; } = new();
+
     /// <summary>The Slack and Teams channels, with the same choices as the app's (#120, #121, #170).</summary>
     public List<ChatChannel> ChatChannels { get; set; } = new();
 

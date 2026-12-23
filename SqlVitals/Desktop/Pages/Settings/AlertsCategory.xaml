@@ -75,6 +75,9 @@
                 </StackPanel>
             </Border>
 
+            <!-- Maintenance windows and snoozed alerts (#296) -->
+            <ContentControl x:Name="MaintenanceHost" Focusable="False" />
+
             <!-- Chat channels (#120) -->
             <Border Style="{StaticResource SettingsCard}">
                 <StackPanel>

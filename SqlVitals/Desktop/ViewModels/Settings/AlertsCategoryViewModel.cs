@@ -10,7 +10,7 @@ namespace SqlVitals.Desktop.ViewModels.Settings;
 /// <summary>
 /// Settings → Alerts &amp; chat (#131): when an alert starts, Windows notifications for every
 /// connection with the muted ones listed, and the Slack, Teams and email channels as cards (#120, #297), with a
-/// form to add or edit one. Each saves as it changes; the form with its own Save.
+/// form to add or edit one. The maintenance windows are a section of their own. Each saves as it changes; the form with its own Save.
 /// </summary>
 public sealed partial class AlertsCategoryViewModel : SettingsCategoryViewModel
 {
@@ -23,9 +23,13 @@ public sealed partial class AlertsCategoryViewModel : SettingsCategoryViewModel
         var store = context.Service.Load();
         _alertSamples   = store.AlertSamples;
         ChannelsDropped = store.ChatChannelsDropped;
+        Maintenance     = new MaintenanceSectionViewModel(context, store);
         ShowNotifications(store);
         ShowChannels(store);
     }
+
+    /// <summary>Maintenance windows and the alerts snoozed now (#296).</summary>
+    public MaintenanceSectionViewModel Maintenance { get; }
 
     public override string Subtitle => SettingsNav.Info(SettingsCategory.Alerts).Subtitle;
 
@@ -55,6 +59,7 @@ public sealed partial class AlertsCategoryViewModel : SettingsCategoryViewModel
     private void Reload()
     {
         var store = _context.Service.Load();
+        Maintenance.Show(store);
         ShowNotifications(store);
         ShowChannels(store);
     }
