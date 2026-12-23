@@ -188,7 +188,8 @@ public class TableStatisticsTests(SqlServerFixture server)
             CREATE TABLE sizes.IdDown (Id smallint IDENTITY(-1, -2) NOT NULL, V int NULL);
             INSERT sizes.IdDown (V) VALUES (1), (2);
             CREATE TABLE sizes.IdWide (Id decimal(38, 0) IDENTITY(1, 1) NOT NULL, V int NULL);
-            DBCC CHECKIDENT (N'sizes.IdWide', RESEED, 99999999999999999999999999999999999998) WITH NO_INFOMSGS;
+            -- With no row inserted yet, the first one takes the reseeded value itself.
+            DBCC CHECKIDENT (N'sizes.IdWide', RESEED, 99999999999999999999999999999999999999) WITH NO_INFOMSGS;
             INSERT sizes.IdWide (V) VALUES (1);
             CREATE TABLE sizes.IdUnused (Id numeric(9, 0) IDENTITY(5, 5) NOT NULL, V int NULL);
             CREATE TABLE sizes.IdAlias (Id sizes.OrderNumber IDENTITY(1, 1), V int NULL);
