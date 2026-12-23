@@ -213,7 +213,7 @@ public static class TraceCalls
         if (capture.Queries)
             return false;
         return !capture.Procedures || call.Children.Count == 0
-               && (call.Event.Text is { } text ? text.Calls.Count == 0
+               && (call.Event.Text is { } text ? text.Calls.All(c => CallTextReader.IsQueryRunner(c.Procedure))   // EXEC sp_executesql @sql
                    : !Is(call.Event, SpTraceEvent.Batch) || Repositories.SpTraceXmlParser.ExtractProcedureName(call.Event.Statement) is null);
     }
 
@@ -263,7 +263,7 @@ public static class TraceCalls
     {
         var captured = call.IsQuery && call.Own is not null ? call.Own.Event.ObjectName : call.Event.ObjectName ?? call.Own?.Event.ObjectName;
         if (call.IsStatement)
-            return captured;
+            return Caller(call) is { } caller && Name(caller) is { } its && SameProcedure(its, captured) ? its : captured;
         var written  = call.Event.Text is { IsOneCall: true } text ? text.Calls[0].Procedure : null;
         if (written is not null && (captured is null || call.IsQuery && call.Own is null || SameProcedure(written, captured)))
             return written;

@@ -141,9 +141,10 @@
                           ToolTip="Each statement a procedure runs, with its own CPU and reads. This can mean far more events: on a busy server, set a Min duration."/>
 
                 <TextBlock Text="Databases:" Style="{StaticResource TraceLabel}" Margin="20,0,5,0"/>
-                <RadioButton x:Name="RadThisDatabase" Content="This one" GroupName="CaptureDatabases" IsChecked="{Binding CaptureThisDatabase}"
+                <!-- No GroupName: it would group them with those of another copy of the page too. -->
+                <RadioButton x:Name="RadThisDatabase" Content="This one" IsChecked="{Binding CaptureThisDatabase}"
                              Style="{StaticResource CaptureRadio}" ToolTip="The connection's database."/>
-                <RadioButton x:Name="RadAllDatabases" Content="All" GroupName="CaptureDatabases" IsChecked="{Binding CaptureAllDatabases}"
+                <RadioButton x:Name="RadAllDatabases" Content="All" IsChecked="{Binding CaptureAllDatabases}"
                              Style="{StaticResource CaptureRadio}"
                              Visibility="{Binding OffersAllDatabases, Converter={StaticResource Visible}}"
                              ToolTip="Every database on the server. This can mean far more events: on a busy server, set a Min duration."/>

@@ -92,11 +92,13 @@ internal static class TraceSessionSql
     }
 
     // Not a query sent through sp_executesql or its like, unless that calls a procedure itself, as EF
-    // Core and Dapper do: exec sp_executesql N'EXEC dbo.usp_X @p0'.
+    // Core and Dapper do: exec sp_executesql N'EXEC dbo.usp_X @p0'. sp_execute has only a handle, so what
+    // it runs can't be told here, and a driver that prepares its queries sends one for each: letting
+    // them all in would push the calls out of the buffer. T-SQL captures them.
     private static string ProcedureCalls { get; } =
         $"(({string.Join(" AND ", CallTextReader.QueryRunners.Order(StringComparer.Ordinal).Select(name => $"object_name <> N'{name}'"))})" +
-        " OR sqlserver.like_i_sql_unicode_string(statement, N'%sp_executesql%EXEC%')" +
-        " OR sqlserver.like_i_sql_unicode_string(statement, N'%sp_prepexec%EXEC%'))";
+        string.Concat(((string[])["sp_executesql", "sp_prepexec", "sp_cursoropen", "sp_cursorprepexec"])
+            .Select(name => $" OR sqlserver.like_i_sql_unicode_string(statement, N'%{name}%EXEC%')")) + ")";
 
     private static string Queries { get; } =
         $"({string.Join(" OR ", CallTextReader.QueryRunners.Order(StringComparer.Ordinal).Select(name => $"object_name = N'{name}'"))})";

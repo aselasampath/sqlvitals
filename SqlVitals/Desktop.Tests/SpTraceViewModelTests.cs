@@ -404,8 +404,8 @@ public sealed class SpTraceViewModelTests
         var calls = new List<string>();
         var own   = new[]
         {
-            Call(8, "sys.sp_executesql", 3, 55, "SqlVitals"),
-            Call(6, "sys.sp_executesql", 4, 56, "sqlvitals collector"),   // either name, in any case
+            Call(8, "sys.sp_spaceused", 3, 55, "SqlVitals"),
+            Call(6, "sys.sp_spaceused", 4, 56, "sqlvitals collector"),   // either name, in any case
             Call(5, "dbo.usp_Report", 20, 57, "SqlVitals - Prod"),         // the user's own Application Name: not ours
         };
         var polls = new Queue<IReadOnlyList<SpTraceEvent>>([[.. Calls, .. own]]);
@@ -571,7 +571,7 @@ public sealed class SpTraceViewModelTests
     public async Task SqlVitalsOwnCalls_WhileHidden_AreLeftOutOfTheVerdict_AndTheSlowest()
     {
         var repo  = Repo();
-        var ours  = Call(3, "sys.sp_executesql", 9_000, 55, "SqlVitals");
+        var ours  = Call(3, "sys.sp_spaceused", 9_000, 55, "SqlVitals");
         var polls = new Queue<IReadOnlyList<SpTraceEvent>>([[Calls[0], ours]]);
         repo.PollTraceEventsAsync = () => Task.FromResult(polls.Count > 0 ? polls.Dequeue() : []);
         var (model, _) = Connected(repo);
@@ -946,5 +946,7 @@ public sealed class SpTraceViewModelTests
         Assert.True(model.CaptureThisDatabase);
         Assert.True(model.HasPlan(Call(1, "dbo.usp_A", 1, 61, "x", "salesdb")));
         Assert.False(model.HasPlan(Call(1, "dbo.usp_A", 1, 61, "x", "BillingDb")));
+        Assert.True(model.HasPlan(Call(1, "sales.usp_A", 1, 61, "x") with { EventName = SpTraceEvent.StatementCompleted }));
+        Assert.False(model.HasPlan(Call(1, "usp_A", 1, 61, "x") with { EventName = SpTraceEvent.StatementCompleted }));   // whose schema?
     }
 }

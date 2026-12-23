@@ -135,6 +135,18 @@ public class SpTraceSessionTests
         Assert.Empty(errors);
     }
 
+    // Each attempt would wait as long again (#308).
+    [Fact]
+    public async Task AServerThatDoesntAnswer_IsAskedOnce()
+    {
+        var slow = new WaitStatsException("SpTraceRepository", "Start", new TimeoutException("Timeout expired."), new SqlFailure(SqlFailureKind.Timeout, SqlFailure.CommandTimeoutError));
+        var conn = new RecordingConnection { Answer = sql => Answer(sql), Fails = (Create, slow) };
+
+        await Assert.ThrowsAsync<WaitStatsException>(() => Repository(conn).StartTraceAsync(SpTraceOptions.Default));
+
+        Assert.Equal(1, conn.Commands.Count(c => c.Sql.Contains(Create, StringComparison.Ordinal)));
+    }
+
     // Only what was ticked is asked of the server, narrowed there (#308).
     [Theory]
     [InlineData(true, false, false, "rpc_completed sql_batch_completed module_end", "object_name <> N'sp_executesql'", "batch_text, N'%EXEC%'", "N'%sp_executesql%EXEC%'")]

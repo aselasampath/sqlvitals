@@ -138,13 +138,14 @@ public record SpTraceEvent(
 
     /// <summary>
     /// True when this event represents a stored procedure. <c>rpc_completed</c> always is;
-    /// <c>module_end</c> also fires for functions and triggers, which this feature excludes.
+    /// <c>module_end</c> and <c>sp_statement_completed</c> also fire for functions and triggers, which
+    /// this feature excludes.
     /// An event with no captured object_type is kept rather than guessed away. SQL Server 2017-2025
     /// write it as an ansi_string padded to two characters, "P " (#238: untrimmed, every module_end
     /// was dropped where the server took no object_type predicate).
     /// </summary>
     public bool IsStoredProcedure =>
-        !EventName.Equals("module_end", StringComparison.OrdinalIgnoreCase)
+        !(EventName.Equals(Module, StringComparison.OrdinalIgnoreCase) || IsStatement)
         || ObjectType is null
         || ObjectType.Trim() is "P" or "PC" or "RF" or "8272";
 }

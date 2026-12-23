@@ -216,8 +216,8 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
             var fresh = new List<SpTraceEvent>();
             foreach (var ev in snapshot.Events)
             {
-                // When the server would not take the object_type predicate, module_end is
-                // also carrying functions and triggers. Drop them here.
+                // When the server would not take the object_type predicate, module_end and
+                // sp_statement_completed also carry functions and triggers. Drop them here.
                 if (!ev.IsStoredProcedure) continue;
                 if (!MarkSeen(ev.DedupKey)) continue;
                 if (!ev.IsStatement) _ = ev.Text;   // parsed here, off the window's thread (#308)
@@ -319,7 +319,8 @@ public partial class SpTraceRepository(SqlTarget target, ServerCapabilitiesCache
                 await Exec(conn, TraceSessionSql.Create(_sessionName, scope, dbPredicate, options, attempts[i]), cancellationToken);
                 break;
             }
-            catch (WaitStatsException) when (i < attempts.Count - 1)
+            // A server that doesn't answer, or refuses the login, would do so again.
+            catch (WaitStatsException ex) when (i < attempts.Count - 1 && ex.Failure is { Kind: SqlFailureKind.Other })
             {
                 // A failed CREATE leaves nothing behind, but drop defensively in case the
                 // statement partially applied before erroring.

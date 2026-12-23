@@ -274,7 +274,7 @@ public class SpTraceTests(SqlServerFixture server)
             var events = await ReadAsync(repo, App);
             var rows = TraceCalls.Resolve(events, options);
             var all = Describe(rows);
-            Assert.DoesNotContain(events, e => e.EventName == SpTraceEvent.Module || e.EventName == SpTraceEvent.Rpc && !e.IsQuery && e.Text?.IsOneCall != true);
+            Assert.DoesNotContain(events, e => e.EventName == SpTraceEvent.Module || e.EventName == SpTraceEvent.Rpc && !CallTextReader.IsQueryRunner(e.ObjectName));
             Assert.All(rows, r => Assert.True(r.Event.IsQuery, all));
             Assert.True(rows.Count(r => r.Event.ParametersText == SqlServerFixture.AdHoc) == 1, all);
             Assert.True(rows.Count(r => r.Event.EventName == SpTraceEvent.Rpc) == 1, all);

@@ -287,6 +287,7 @@ public class TraceCallsTests
     [Theory]
     [InlineData("SELECT 1 -- EXEC dbo.A", 0)]
     [InlineData("EXEC('SELECT 5')", 0)]
+    [InlineData("DECLARE @s nvarchar(max) = N'SELECT * FROM dbo.T'; EXEC sp_executesql @s", 0)]
     [InlineData("EXEC dbo.Fast; EXEC dbo.Fast", 1)]        // each under Min duration: the batch still says what was slow
     [InlineData("EXEC dbo.usp_X N'cut off", 1)]            // can't be parsed: as captured
     public void ABatchThatRanNoProcedure_IsLeftOut(string sql, int rows) =>
@@ -378,6 +379,7 @@ public class TraceCallsTests
         Assert.Equal(["(statement)", "dbo.A"], rows.Select(r => r.Event.ProcedureText));
         Assert.Equal(("SELECT * FROM dbo.T WHERE Id = @Id", 5L), (rows[0].Event.ParametersText, rows[0].Event.LogicalReads));
         Assert.Equal(new CallNesting("dbo.A", 2), rows[0].Nesting);
+        Assert.Equal("dbo.A", rows[0].Event.ObjectName);   // with the schema, which its own event doesn't have
     }
 
     // The EXEC in A that ran B ends just after B: one call, with what the EXEC cost.

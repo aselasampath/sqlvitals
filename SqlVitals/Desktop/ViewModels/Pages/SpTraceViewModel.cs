@@ -520,6 +520,7 @@ public sealed partial class SpTraceViewModel : PageViewModel
     /// </summary>
     public bool HasPlan(SpTraceEvent call) =>
         call is { IsQuery: false, ObjectName.Length: > 0 }
+        && (!call.IsStatement || call.ObjectName.Contains('.', StringComparison.Ordinal))   // its event doesn't have the schema
         && (call.DatabaseName is null || _permissions is not { Database.Length: > 0 } known || Same(call.DatabaseName, known.Database));
 
     /// <summary>The cached plan of the procedure a call ran.</summary>

@@ -101,6 +101,7 @@ A procedure that calls itself shows the outer call as its caller.
 
 - **The caller hasn't ended yet.** A caller's event comes in after its children's, so a procedure still running leaves its children without one. Until it ends they show level 1, and **Top-level only** shows them; Called by and Level fill in at the poll after it ends, on the same rows.
 - **The procedure was run without the word `EXEC`** (`dbo.A 1` as the first line of a batch). With only stored procedures ticked, only batches that contain `EXEC` are captured, so its caller isn't known, and it has no CPU, reads or result.
+- **The application prepared the call and runs it by its handle** (`sp_execute`, as some ODBC and JDBC drivers do). What a handle runs isn't known on the server, so only **T-SQL** captures these. Tick it for their values, CPU and result.
 - **The caller's event was lost**: dropped by the ring buffer under load (the verdict says so), or the caller is in another database and only **This one** is captured.
 - **The event has no activity id.** Then Level is empty too; a client's event is still the client's.
 

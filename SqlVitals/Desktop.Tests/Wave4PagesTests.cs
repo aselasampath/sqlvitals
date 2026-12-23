@@ -356,4 +356,19 @@ public sealed class Wave4PagesTests : IDisposable
         try { Directory.Delete(_dir, recursive: true); }
         catch (DirectoryNotFoundException) { }
     }
+
+    // A GroupName spans every page not in a window: another page's choice changed this one's (#308).
+    [Fact]
+    public void SpTrace_TheDatabaseChosen_IsEachPagesOwn() => UiThread.Run(() =>
+    {
+        var one = Wave4Pages.SpTrace(new FakeRepository(), Settings());
+        var two = Wave4Pages.SpTrace(new FakeRepository(), Settings());
+        UiThread.Layout(one, 1400, 860);
+        Assert.Equal((true, false, true), (one.RadThisDatabase.IsChecked, one.RadAllDatabases.IsChecked, one.ViewModel.CaptureThisDatabase));
+
+        two.RadAllDatabases.IsChecked = true;
+        UiThread.Layout(one, 1400, 860);
+        Assert.Equal((false, true), (two.RadThisDatabase.IsChecked, two.ViewModel.CaptureAllDatabases));
+        Assert.True(one.ViewModel.CaptureThisDatabase);
+    });
 }
