@@ -181,6 +181,7 @@ public class TableStatisticsTests(SqlServerFixture server)
     [SqlServerFact]
     public async Task IdentityColumns_HaveTheirRangeUsed_WhateverTheirType()
     {
+        await server.RunAsync("CREATE TYPE sizes.OrderNumber FROM bigint NOT NULL;");
         await server.RunAsync("""
             CREATE TABLE sizes.IdTiny (Id tinyint IDENTITY(1, 1) NOT NULL PRIMARY KEY, V int NULL);
             INSERT sizes.IdTiny (V) SELECT TOP (245) 1 FROM sys.all_columns;
@@ -190,7 +191,6 @@ public class TableStatisticsTests(SqlServerFixture server)
             DBCC CHECKIDENT (N'sizes.IdWide', RESEED, 99999999999999999999999999999999999998) WITH NO_INFOMSGS;
             INSERT sizes.IdWide (V) VALUES (1);
             CREATE TABLE sizes.IdUnused (Id numeric(9, 0) IDENTITY(5, 5) NOT NULL, V int NULL);
-            CREATE TYPE sizes.OrderNumber FROM bigint NOT NULL;
             CREATE TABLE sizes.IdAlias (Id sizes.OrderNumber IDENTITY(1, 1), V int NULL);
             INSERT sizes.IdAlias (V) VALUES (1);
             """);
