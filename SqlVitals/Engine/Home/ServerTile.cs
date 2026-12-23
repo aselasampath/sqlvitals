@@ -145,6 +145,7 @@ public sealed record ServerTile(
         HealthIndicator.DiskFree            => "Disk",
         HealthIndicator.BackupsPastRpo      => "RPO",
         HealthIndicator.FailedJobs          => "Jobs",
+        HealthIndicator.DamagedPages        => "Pages",
         _                                   => indicator.ToString(),
     };
 

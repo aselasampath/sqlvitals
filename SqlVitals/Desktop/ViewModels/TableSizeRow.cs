@@ -31,6 +31,34 @@ public sealed class TableSizeRow(TableSize table, long largestPages) : Observabl
 
     public double BarWidth { get; } = largestPages > 0 ? MaxBarWidth * (table.TotalPages ?? 0) / largestPages : 0;
 
+    // ── Its identity column (#291) ───────────────────────────────────────
+
+    private readonly IdentityUse? _identityUse = IdentityRange.Use(table.Identity);
+
+    /// <summary>"OrderID (int)"; empty for a table without one.</summary>
+    public string IdentityText => Table.Identity is { } column ? $"{column.Name} ({column.TypeText})" : "";
+
+    /// <summary>The last number given out, sorted as one: see <see cref="IdentityLastOrder"/>.</summary>
+    public string IdentityLastText => Table.Identity is not { } column ? "" : IdentityRange.NumberText(column.LastValue) ?? TableSpace.Unknown;
+
+    /// <summary>Large numbers lose their last digits here, which an order doesn't need.</summary>
+    public double? IdentityLastOrder => double.TryParse(Table.Identity?.LastValue, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var last) ? last : null;
+
+    /// <summary>"96.3 %", "Unused", a dash while the table is locked; empty without an identity column.</summary>
+    public string IdentityUsedText => Table.Identity is null ? "" : _identityUse is { } use ? IdentityRange.UsedText(use) : TableSpace.Unknown;
+
+    public double? IdentityUsedPct => _identityUse?.UsedPct;
+
+    public IdentityLevel IdentityLevel => _identityUse?.Level ?? IdentityLevel.Fine;
+
+    /// <summary>The column and how much is left; null without an identity column.</summary>
+    public string? IdentityLine => Table.Identity is { } column ? IdentityRange.Describe(column) : null;
+
+    /// <summary>The column, how much is left, and what to do when that's little; null without an identity column.</summary>
+    public string? IdentityNote => Table.Identity is not { } column ? null
+        : _identityUse is { Level: not IdentityLevel.Fine } use ? $"{IdentityRange.Describe(column)} {IdentityRange.Advice(column, use)}"
+        : IdentityRange.Describe(column);
+
     // ── Statistics health ────────────────────────────────────────────────
 
     /// <summary>What was read of its statistics; null until it arrives, or if it never does.</summary>

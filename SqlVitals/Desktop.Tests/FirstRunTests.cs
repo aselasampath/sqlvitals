@@ -47,7 +47,7 @@ public sealed class FirstRunTests : IDisposable
         Bare() with
         {
             ServerState = true, AnyDefinition = true,
-            MsdbReadable = PermissionCheck.BackupTables.Concat(PermissionCheck.JobTables).ToHashSet(StringComparer.OrdinalIgnoreCase),
+            MsdbReadable = PermissionCheck.BackupTables.Concat(PermissionCheck.JobTables).Concat(PermissionCheck.SuspectPageTables).ToHashSet(StringComparer.OrdinalIgnoreCase),
         };
 
     private static ConnectionSettings Conn(string name) => new()
@@ -150,15 +150,15 @@ public sealed class FirstRunTests : IDisposable
 
         Assert.Equal(conn.Id, Assert.Single(_checked).Id);
         Assert.Equal(PermissionCheckState.Done, model.State);
-        Assert.Equal("4 of 4 permissions are missing.", model.Status);
-        Assert.Equal(4, model.Rows.Count);
+        Assert.Equal("5 of 5 permissions are missing.", model.Status);
+        Assert.Equal(5, model.Rows.Count);
         Assert.All(model.Rows, r => Assert.Equal("✗  Missing", r.StateText));
         Assert.Contains("Overview", model.Rows[0].Affects, StringComparison.Ordinal);
         Assert.Contains("Monitoring and the health score", model.Rows[0].Affects, StringComparison.Ordinal);
         Assert.Contains("GRANT VIEW SERVER STATE TO [CONTOSO\\svc_vitals];", model.Script, StringComparison.Ordinal);
         Assert.Equal(Visibility.Visible, flow.Check.ScriptPanel.Visibility);
         Assert.Equal(model.Script, flow.Check.TxtScript.Text);
-        Assert.Equal(4, UiThread.Find<ContentPresenter>(flow.Check.Rows).Count(p => p.Content is PermissionRow));
+        Assert.Equal(5, UiThread.Find<ContentPresenter>(flow.Check.Rows).Count(p => p.Content is PermissionRow));
 
         flow.Check.BtnCopy.Command.Execute(null);
         Assert.Equal(model.Script, _clipboard.Text);
@@ -175,7 +175,7 @@ public sealed class FirstRunTests : IDisposable
         WaitForCheck(check.Model);
         UiThread.Layout(page, 1200, 900);
 
-        Assert.Equal("All 4 permissions SqlVitals reads with are there.", check.Model.Status);
+        Assert.Equal("All 5 permissions SqlVitals reads with are there.", check.Model.Status);
         Assert.False(check.Model.HasScript);
         Assert.Equal(Visibility.Collapsed, check.ScriptPanel.Visibility);
         Assert.Equal(((SolidColorBrush)Application.Current.Resources["Success"]).Color, ((SolidColorBrush)check.TxtStatus.Foreground).Color);
@@ -224,7 +224,7 @@ public sealed class FirstRunTests : IDisposable
         var model = page.FirstRun!.Check!.Model;
         WaitForCheck(model);
 
-        Assert.Equal(["✗  Missing", "Not needed", "Not needed", "Not needed"], model.Rows.Select(r => r.StateText));
+        Assert.Equal(["✗  Missing", "Not needed", "Not needed", "Not needed", "Not needed"], model.Rows.Select(r => r.StateText));
         Assert.Equal("", model.Rows[1].Affects);
         Assert.Contains("GRANT VIEW DATABASE STATE TO [svc_vitals];", model.Script, StringComparison.Ordinal);
         Assert.StartsWith("Ask an admin of Sales", model.ScriptIntro, StringComparison.Ordinal);
@@ -341,7 +341,7 @@ public sealed class FirstRunTests : IDisposable
 
         Assert.Equal(conn.Id, Assert.Single(_checked).Id);
         Assert.Equal("Permissions of Sales DB", check.TxtTitle.Text);
-        Assert.Equal("4 of 4 permissions are missing.", check.Check.Model.Status);
+        Assert.Equal("5 of 5 permissions are missing.", check.Check.Model.Status);
 
         Assert.Same(check.ViewModel.BackCommand, check.LnkBack.Command);
         check.ViewModel.BackCommand.Execute(null);

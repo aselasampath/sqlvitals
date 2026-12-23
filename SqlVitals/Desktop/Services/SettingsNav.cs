@@ -177,6 +177,8 @@ public static class SettingsNav
         ["Query regression minimum executions"]   = SettingPlace.OnPage("Query Regressions"),
         ["Backup RPO (full)"]                     = SettingPlace.OnPage("Backups"),
         ["Backup RPO (log)"]                      = SettingPlace.OnPage("Backups"),
+        ["Last clean CHECKDB limit"]              = SettingPlace.OnPage("Config Checks"),
+        ["Log fragments limit"]                   = SettingPlace.OnPage("Config Checks"),
         ["File latency threshold (data)"]         = SettingPlace.OnPage("File I/O"),
         ["File latency threshold (log)"]          = SettingPlace.OnPage("File I/O"),
         ["File I/O refresh"]                      = SettingPlace.OnPage("File I/O"),

@@ -321,7 +321,7 @@ public sealed class SettingsPageTests : IDisposable
 
         Assert.Equal(["Down", "Hot", "Quiet"], cards.Select(c => c.Name));
         Assert.Equal([ConnectionRole.Background, ConnectionRole.Active, ConnectionRole.Off], cards.Select(c => c.Role));
-        Assert.Equal(["Unreachable · can't connect", "Critical: CPU at 99 % · score 84", "No score: not monitored"], cards.Select(c => c.StateText));
+        Assert.Equal(["Unreachable · can't connect", "Critical: CPU at 99 % · score 86", "No score: not monitored"], cards.Select(c => c.StateText));
         Assert.Equal(["Windows auth", "Monitor in background", "Default thresholds"], cards[0].Tags);
         Assert.Equal(["Windows auth", "Monitored", "Default thresholds"], cards[1].Tags);
         Assert.Equal(["Windows auth", "Not monitored", "Default thresholds"], cards[2].Tags);
@@ -575,7 +575,7 @@ public sealed class SettingsPageTests : IDisposable
         // The defaults, read-only, with the sample graded on them: CPU 99 % is critical.
         Assert.True(editor.Thresholds.IsReadOnly);
         Assert.True(view.ConnectionThresholds.BoxOf(cpu.Warning).IsReadOnly);
-        Assert.Equal(("99 %", "−16"), (cpu.NowText, cpu.PointsText));
+        Assert.Equal(("99 %", "−14"), (cpu.NowText, cpu.PointsText));
         Assert.Equal(Visibility.Collapsed, view.TxtPreview.Visibility);
 
         view.ChkCustomThresholds.IsChecked = true;
@@ -585,7 +585,7 @@ public sealed class SettingsPageTests : IDisposable
 
         Assert.False(view.ConnectionThresholds.BoxOf(cpu.Warning).IsReadOnly);
         Assert.Equal(Visibility.Visible, view.TxtPreview.Visibility);
-        Assert.Equal("On the latest sample, Hot would score 84 → 100", view.TxtPreview.Text);
+        Assert.Equal("On the latest sample, Hot would score 86 → 100", view.TxtPreview.Text);
         Assert.Equal(("99 %", "0"), (cpu.NowText, cpu.PointsText));
 
         // Turning it off again shows the defaults: nothing left to save.
@@ -659,18 +659,18 @@ public sealed class SettingsPageTests : IDisposable
         var logged = new List<ActivityEntry>();
         _settings!.Changed += logged.AddRange;
 
-        // CPU at 99 % costs Hot 16 points; weighted 0, it costs none (#173).
-        Assert.Equal("On the latest sample, Hot would still score 84", category.Preview);
+        // CPU at 99 % costs Hot 14 points; weighted 0, it costs none (#173).
+        Assert.Equal("On the latest sample, Hot would still score 86", category.Preview);
         category.Thresholds.Row(HealthIndicator.Cpu).Weight.Text = "0";
         Assert.True(category.IsDirty);
-        Assert.Equal("On the latest sample, Hot would score 84 → 100", category.Preview);
+        Assert.Equal("On the latest sample, Hot would score 86 → 100", category.Preview);
 
         Assert.True(category.Save());
         Assert.Equal(0, _settings.Load().HealthThresholds.Weight(HealthIndicator.Cpu));
         Assert.Equal(0, _monitoring!.Get(_hot.Id)!.Thresholds.Weight(HealthIndicator.Cpu));
         Assert.Equal(100, _monitoring.Get(_hot.Id)!.Score!.Value);
         var row = Assert.Single(logged, r => r.Setting == "Health weight: CPU");
-        Assert.Equal(("16", "0"), (row.OldValue, row.NewValue));
+        Assert.Equal(("14", "0"), (row.OldValue, row.NewValue));
         Assert.Equal(SettingPlace.In(SettingsCategory.Thresholds), SettingsNav.PlaceOf(row.Setting!));
     });
 

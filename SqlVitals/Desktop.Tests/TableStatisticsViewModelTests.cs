@@ -49,6 +49,29 @@ public sealed class TableStatisticsViewModelTests
     }
 
     [Fact]
+    public async Task ShowIt_OnAnIdentityRunningOut_SelectsItsTable_OnTheSizesTab()
+    {
+        var model = Connected(Repo(
+            Table(1, "Large", 900 * Mb, 0),
+            Table(2, "Orders", Mb, 0) with { Identity = new IdentityColumn("OrderID", "int", 10, "1", "1", "2147483647") },
+            Table(3, "Codes", Mb, 0) with { Identity = new IdentityColumn("Id", "tinyint", 3, "1", "1", null) }));
+        await model.OnNavigatedToAsync();
+        model.DetailTab = TableStatisticsViewModel.StatisticsTab;
+
+        var rows = model.Tables.ToDictionary(r => r.TableName);
+        Assert.Equal(("", "", null), (rows["Large"].IdentityText, rows["Large"].IdentityUsedText, rows["Large"].IdentityUsedPct));
+        Assert.Equal(("OrderID (int)", IdentityLevel.Critical, 100.0), (rows["Orders"].IdentityText, rows["Orders"].IdentityLevel, rows["Orders"].IdentityUsedPct));
+        Assert.Equal(("Unused", "\u2013"), (rows["Codes"].IdentityUsedText, rows["Codes"].IdentityLastText));
+
+        await model.ActCommand.ExecuteAsync(model.Verdict!.Actions[0]);
+
+        Assert.Equal("Orders", model.SelectedTable!.TableName);
+        Assert.Equal((0, IdentityLevel.Critical), (model.DetailTab, model.IdentityLevel));
+        Assert.Contains("change the column to bigint", model.IdentityNote);
+        model.OnNavigatedFrom();
+    }
+
+    [Fact]
     public async Task Opened_ListsTheConnectionsDatabase_AndReadsNoTablesIndexes()
     {
         string? read = "none";

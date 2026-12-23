@@ -162,6 +162,7 @@ Below level 130 it is `500 + 20 % of rows` at any size. If the compatibility lev
 | Unused / usage | `sys.dm_db_index_usage_stats` + `sys.indexes` | `Engine/Scripting/UnusedIndexDropScript.cs` |
 | Fragmentation | `sys.dm_db_index_physical_stats` | `Engine/Scripting/IndexMaintenanceScript.cs` |
 | Stale statistics | `sys.stats` + `sys.dm_db_stats_properties` | `Engine/Scripting/UpdateStatisticsScript.cs` |
+| Table Statistics: identity columns (`Engine/TableStatistics/IdentityRange.cs`) | `sys.identity_columns` | None |
 | Table Statistics: health and details (ratings in `Engine/TableStatistics/StatisticsFindings.cs`) | `sys.stats`, `sys.dm_db_stats_properties`, `sys.dm_db_stats_histogram`, `DBCC SHOW_STATISTICS` | `Engine/Scripting/UpdateStatisticsScript.cs` |
 
 - **Impact Score** = `(user_seeks + user_scans) × avg_total_user_cost × avg_user_impact / 100`.
@@ -198,11 +199,13 @@ One row per user table, largest first:
 | **Data size** | Space reserved for the heap or clustered index, LOB and row-overflow included. A clustered index is the table's data, so it counts here |
 | **Index size** | Space reserved for its other indexes |
 | **Total size** | Data + index size, with a bar against the largest table. It matches `sp_spaceused`'s *reserved* for a table with no XML or spatial index |
+| **Identity used** | How much of its numbers the table's identity column has given out, amber from 80 % and red from 95 %: see [Identity columns](#identity-columns). *Unused* when it has given out none; empty for a table without one |
 | **Statistics health** | The worst rating among the table's statistics: **Good**, **Fair**, **Poor** or **Locked**, or a dash, with a tooltip saying why, when there's nothing to rate or the login can't read them. Sorting on it puts the worst first |
 | **Most changed** | The largest share of rows changed since one of its statistics was last updated |
 | **Oldest update** | When the least recently updated of its statistics was last updated |
+| **Identity column**, **Last identity value** | The column and its type, and the last number it gave out |
 
-The verdict names the largest table and how much of it its indexes take; **Show it** selects it. Memory-optimized tables show as 0, because their memory isn't in these pages.
+The verdict names the largest table and how much of it its indexes take; **Show it** selects it. When an identity column is running out of numbers, that comes first. Memory-optimized tables show as 0, because their memory isn't in these pages.
 
 **Locked** means a schema change (`ALTER TABLE`, an offline rebuild, `TRUNCATE`) holds the table right now. The other tables still load, without waiting for it, and **Refresh** reads it again once the change is over.
 
@@ -221,6 +224,27 @@ Health rates each statistics object from its header only: changes, sample rate, 
 **The auto-update threshold:** 500 changes for a table of up to 500 rows, including statistics built on an empty table. Above that, at compatibility level 130 and later, the lower of `500 + 20 % of rows` and `SQRT(1000 × rows)`; below 130, `500 + 20 % of rows`. A million rows at level 130 gives 31,623.
 
 An object you open can rate differently from the grid. It usually rates lower, because the tab can see its density and histogram. It can also rate higher: a sample under 1 % is Fair in the grid, but does little harm on a nearly unique column, so the tab leaves it Good.
+
+### Identity columns
+
+From 0.98.0 ([#291](https://github.com/aselasampath/sqlvitals/issues/291)). An `int` identity column stops at 2,147,483,647. After that every insert into the table fails with error 8115, and changing the column to `bigint` can take hours on a large table, so it pays to know early.
+
+**Identity used** is the share of the column's numbers already given out, counted from its seed to its type's limit in the direction of its increment. So a column that starts at -2,147,483,648 has twice the range, and one that counts down runs to the smallest number. It works for `tinyint`, `smallint`, `int`, `bigint`, `decimal` and `numeric`, and is rounded down.
+
+| Share | Shown | |
+|---|---|---|
+| Under 80 % | As text | Nothing to do |
+| 80 % and over | Amber, and a warning verdict | Plan the change |
+| 95 % and over | Red, and a critical verdict | Do it now |
+
+The verdict names the table nearest to running out and says how many more are over 80 %; **Show it** selects it, and the **Sizes** tab says how many numbers are left. Hover **Identity used** on any table for the advice. SqlVitals writes no script for this, as the right one depends on your keys and applications. The choices:
+
+- **Change the column to a wider type** (`bigint`), together with every foreign key column that refers to it. On a large table this rewrites the rows and blocks the table meanwhile, so plan the downtime. This is the lasting fix.
+- **Reseed to the unused negative numbers**, as a stopgap: `DBCC CHECKIDENT` with `RESEED` restarts an `int` column at -2,147,483,648. It is quick, but check first that no row uses those numbers and that your applications accept them, and that nothing relies on newer rows having higher numbers. `tinyint` has no negative numbers.
+
+A column reseeded to before its seed shows **0 %**, since none of the range from the seed on counts as used again, and the **Sizes** tab says it was reseeded. Watch those yourself: when it reaches the seed, it meets the numbers of older rows.
+
+The figures are of the numbers given out, not of the rows: deleted rows, rolled back inserts and gaps after a restart use numbers too. A table under a schema change shows a dash. Sequences aren't covered.
 
 ### A table's sizes
 

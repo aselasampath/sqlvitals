@@ -1,4 +1,5 @@
 using System.Globalization;
+using SqlVitals.Engine.Monitoring;
 
 namespace SqlVitals.Engine.ConfigChecks;
 
@@ -57,6 +58,33 @@ public sealed record ServerConfiguration(
 {
     public const int AzureSqlDatabaseEdition = 5;
     public const int ManagedInstanceEdition  = 8;
+
+    // What each later check reads on its own: without it, that check says why and the others stand.
+
+    /// <summary>The databases' last clean DBCC CHECKDB (#289).</summary>
+    public ConfigRead<IReadOnlyList<DatabaseIntegrity>> Integrity { get; init; } = new(null);
+
+    /// <summary>The pages msdb has recorded as damaged, or put right since (#289).</summary>
+    public ConfigRead<IReadOnlyList<SuspectPage>> SuspectPages { get; init; } = new(null);
+
+    /// <summary>Every data and log file outside TempDB, with how it grows (#294).</summary>
+    public ConfigRead<IReadOnlyList<DatabaseFileGrowth>> FileGrowth { get; init; } = new(null);
+
+    /// <summary>Each online database's log in virtual log files (#295).</summary>
+    public ConfigRead<IReadOnlyList<LogFragmentation>> Logs { get; init; } = new(null);
+
+    /// <summary>The connected database's foreign keys and check constraints (#293).</summary>
+    public ConfigRead<ConstraintState> Constraints { get; init; } = new(null);
+
+    /// <summary>"CU28", as SERVERPROPERTY('ProductUpdateLevel') has it; null on a build without one.</summary>
+    public string? UpdateLevel { get; init; }
+
+    public ConfigCheckLimits Limits { get; init; } = ConfigCheckLimits.Default;
+
+    /// <summary>The builds and support dates the server is held to (#290), and today, which says how old the list is.</summary>
+    public SqlServerBuilds Builds { get; init; } = SqlServerBuilds.Known;
+
+    public DateOnly Today { get; init; } = DateOnly.FromDateTime(DateTime.Today);
 
     public bool IsAzureSqlDatabase => Edition == AzureSqlDatabaseEdition;
 

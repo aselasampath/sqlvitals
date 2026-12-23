@@ -12,7 +12,7 @@ public sealed class PermissionCheckTests
     private const int Mi        = ServerCapabilities.ManagedInstanceEdition;
     private const int AzureDb   = ServerCapabilities.AzureSqlDatabaseEdition;
 
-    private static readonly string[] AllTables = [.. PermissionCheck.BackupTables, .. PermissionCheck.JobTables];
+    private static readonly string[] AllTables = [.. PermissionCheck.BackupTables, .. PermissionCheck.JobTables, .. PermissionCheck.SuspectPageTables];
 
     private static PermissionProbe Probe(int edition = SqlServer, bool serverState = true, bool anyDefinition = true,
                                          IEnumerable<string>? readable = null, string login = "CONTOSO\\svc_vitals",
@@ -32,22 +32,24 @@ public sealed class PermissionCheckTests
         Assert.True(report.AllGranted);
         Assert.All(report.Results, r => Assert.Equal(PermissionState.Granted, r.State));
         Assert.Null(report.GrantScript);
-        Assert.Equal("All 4 permissions SqlVitals reads with are there.", report.Summary);
+        Assert.Equal("All 5 permissions SqlVitals reads with are there.", report.Summary);
     }
 
     [Fact]
-    public void ABareLogin_MissesAllFour_AndEachSaysWhichPagesItAffects()
+    public void ABareLogin_MissesAllFive_AndEachSaysWhichPagesItAffects()
     {
         var report = PermissionCheck.Evaluate(Probe(serverState: false, anyDefinition: false, readable: []));
 
         Assert.Equal(
-            [PermissionArea.ServerState, PermissionArea.BackupHistory, PermissionArea.AgentJobs, PermissionArea.Definitions],
+            [PermissionArea.ServerState, PermissionArea.BackupHistory, PermissionArea.AgentJobs, PermissionArea.DamagedPages, PermissionArea.Definitions],
             report.Missing.Select(r => r.Area));
-        Assert.Equal("4 of 4 permissions are missing.", report.Summary);
+        Assert.Equal("5 of 5 permissions are missing.", report.Summary);
         Assert.Contains("Overview", Area(report, PermissionArea.ServerState).Pages);
         Assert.Contains("Monitoring", Area(report, PermissionArea.ServerState).Also, StringComparison.Ordinal);
         Assert.Equal(["Backups"], Area(report, PermissionArea.BackupHistory).Pages);
         Assert.Equal(["Agent Jobs"], Area(report, PermissionArea.AgentJobs).Pages);
+        Assert.Equal(["Config Checks"], Area(report, PermissionArea.DamagedPages).Pages);
+        Assert.Equal(PermissionCheck.SuspectPageTables, Area(report, PermissionArea.DamagedPages).MissingTables);
         Assert.Equal(["Security Audit"], Area(report, PermissionArea.Definitions).Pages);
         Assert.Equal(PermissionCheck.BackupTables, Area(report, PermissionArea.BackupHistory).MissingTables);
         Assert.Equal(PermissionCheck.JobTables, Area(report, PermissionArea.AgentJobs).MissingTables);
@@ -70,19 +72,19 @@ public sealed class PermissionCheckTests
     {
         var report = PermissionCheck.Evaluate(Probe(anyDefinition: false));
 
-        Assert.Equal("1 of 4 permissions is missing.", report.Summary);
+        Assert.Equal("1 of 5 permissions is missing.", report.Summary);
     }
 
     [Fact]
     public void Express_HasNoAgent_SoItsTablesAreNotNeeded()
     {
-        var report = PermissionCheck.Evaluate(Probe(Express, readable: PermissionCheck.BackupTables));
+        var report = PermissionCheck.Evaluate(Probe(Express, readable: AllTables.Except(PermissionCheck.JobTables)));
 
         var jobs = Area(report, PermissionArea.AgentJobs);
         Assert.Equal(PermissionState.NotNeeded, jobs.State);
         Assert.Contains("Express", jobs.Note, StringComparison.Ordinal);
         Assert.True(report.AllGranted);
-        Assert.Equal("All 3 permissions SqlVitals reads with are there.", report.Summary);
+        Assert.Equal("All 4 permissions SqlVitals reads with are there.", report.Summary);
     }
 
     [Fact]
@@ -106,7 +108,7 @@ public sealed class PermissionCheckTests
 
         Assert.Equal(AzureKind.ManagedInstance, report.Probe.Azure);
         Assert.Equal("VIEW SERVER STATE", Area(report, PermissionArea.ServerState).Needs);
-        Assert.Equal(3, report.Missing.Count);
+        Assert.Equal(4, report.Missing.Count);
     }
 
     // ── The GRANT script ─────────────────────────────────────────────────
@@ -123,6 +125,7 @@ public sealed class PermissionCheckTests
         Assert.Contains("IF DATABASE_PRINCIPAL_ID(N'CONTOSO\\svc_vitals') IS NULL", script, StringComparison.Ordinal);
         Assert.Contains("CREATE USER [CONTOSO\\svc_vitals] FOR LOGIN [CONTOSO\\svc_vitals];", script, StringComparison.Ordinal);
         Assert.Contains("GRANT SELECT ON dbo.backupset TO [CONTOSO\\svc_vitals];", script, StringComparison.Ordinal);
+        Assert.Contains("GRANT SELECT ON dbo.suspect_pages TO [CONTOSO\\svc_vitals];", script, StringComparison.Ordinal);
         Assert.Contains("GRANT SELECT ON dbo.sysjobhistory TO [CONTOSO\\svc_vitals];", script, StringComparison.Ordinal);
         Assert.DoesNotContain("dbo.sysjobs ", script, StringComparison.Ordinal);
         Assert.DoesNotContain("CREATE LOGIN", script, StringComparison.Ordinal);

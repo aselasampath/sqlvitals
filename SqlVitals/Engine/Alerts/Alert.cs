@@ -158,7 +158,7 @@ public static class AlertText
     /// </summary>
     public static string? Context(Alert alert) =>
         alert.Indicator is HealthIndicator.Blocking or HealthIndicator.OpenTransaction or HealthIndicator.LogSpace or HealthIndicator.DiskFree
-                        or HealthIndicator.BackupsPastRpo or HealthIndicator.FailedJobs && !string.IsNullOrWhiteSpace(alert.Detail)
+                        or HealthIndicator.BackupsPastRpo or HealthIndicator.FailedJobs or HealthIndicator.DamagedPages && !string.IsNullOrWhiteSpace(alert.Detail)
             ? alert.Detail
             : null;
 
@@ -192,6 +192,8 @@ public static class AlertText
                                                    $" past their backup RPO{limit}: a restore would lose more than it allows." + Also(alert.Detail),
             HealthIndicator.FailedJobs          => (alert.Value == 1 ? "1 SQL Server Agent job" : $"{value} SQL Server Agent jobs") +
                                                    $" failed{limit}." + Also(alert.Detail),
+            HealthIndicator.DamagedPages        => (alert.Value == 1 ? "SQL Server has met 1 damaged page" : $"SQL Server has met {value} damaged pages") +
+                                                   $"{limit}." + Also(alert.Detail) + " Check that you have a clean backup before you repair anything.",
             _                                   => Describe(alert),
         };
 

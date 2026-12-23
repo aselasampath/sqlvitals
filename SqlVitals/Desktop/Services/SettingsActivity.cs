@@ -38,6 +38,8 @@ internal static class SettingsActivity
             new("Query regression minimum executions", store.RegressionMinExecutions.ToString(culture)),
             new("Backup RPO (full)", Minutes(store.BackupRpo.FullMaxAge)),
             new("Backup RPO (log)", Minutes(store.BackupRpo.LogMaxAge)),
+            new("Last clean CHECKDB limit", $"{store.ConfigCheckLimits.CheckDbMaxDays} days"),
+            new("Log fragments limit", store.ConfigCheckLimits.LogFragments.ToString(culture)),
             new("File latency threshold (data)", string.Format(culture, "{0:0.##} ms", store.FileLatencyThresholds.DataMs)),
             new("File latency threshold (log)", string.Format(culture, "{0:0.##} ms", store.FileLatencyThresholds.LogMs)),
             new("File I/O refresh", $"{store.FileIoIntervalSeconds} s"),

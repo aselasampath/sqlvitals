@@ -11,15 +11,27 @@ public class ConfigurationChecksTests
         long maxDop = 0, long costThreshold = 5, long maxMemoryMb = ConfigurationChecks.UnlimitedServerMemoryMb,
         ServerHardware? hardware = null, bool noHardware = false,
         IReadOnlyList<DatabaseOptions>? databases = null, IReadOnlyList<TempDbDataFile>? tempDb = null,
-        string version = "16.0.4135.4", int edition = 3) => new(
+        string? version = null, int edition = 3) => new(
         edition,
-        version,
+        version ?? Newest.ToString(),
         new ConfigOption(maxDop, maxDop),
         new ConfigOption(costThreshold, costThreshold),
         new ConfigOption(maxMemoryMb, maxMemoryMb),
         noHardware ? null : hardware ?? Box,
         databases ?? [new("master", 160, false, "CHECKSUM"), new("Sales", 160, false, "CHECKSUM")],
-        tempDb ?? Files(8, 1024));
+        tempDb ?? Files(8, 1024))
+    {
+        // The checks with tests of their own (DatabaseChecksTests, SqlServerBuildsTests), all healthy.
+        Integrity    = new([new("Sales", new DateTime(2026, 12, 1), 1)]),
+        SuspectPages = new([]),
+        FileGrowth   = new([new("Sales", "Sales", false, 500, false, 8192)]),
+        Logs         = new([new("Sales", 12, 500, "FULL", "Sales_log")]),
+        Constraints  = new(new ConstraintState(1, 1, 0, 0, 0, 0, 0, true, [])),
+        Today        = SqlServerBuilds.Known.AsOf,
+    };
+
+    // The newest build of SQL Server 2022 SqlVitals knows: nothing to say about it.
+    private static Version Newest => SqlServerBuilds.Known.Find(16)!.Branches[^1].Newest;
 
     private static IReadOnlyList<TempDbDataFile> Files(int count, long sizeMb, long growthMb = 64) =>
         Enumerable.Range(1, count)

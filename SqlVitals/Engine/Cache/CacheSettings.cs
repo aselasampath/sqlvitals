@@ -147,9 +147,10 @@ public sealed record CacheKind(string Name, int SchemaVersion, CacheAgeClass Age
     /// Table Statistics' table list and sizes, per database (#260): checked against the database's
     /// create date and its user tables (how many, and the last one created or altered), and shown
     /// past its maximum age while it is read again. A list with a locked table or a failure isn't kept.
+    /// Version 2 has the identity columns (#291).
     /// </summary>
     public static CacheKind TableSizes { get; } =
-        new("table-sizes", 1, CacheAgeClass.CatalogSnapshot) { Title = "Table sizes", RefreshedInBackground = true };
+        new("table-sizes", 2, CacheAgeClass.CatalogSnapshot) { Title = "Table sizes", RefreshedInBackground = true };
 
     /// <summary>
     /// One table's index sizes and usage (#260): checked against the server's start time (usage
@@ -170,10 +171,10 @@ public sealed record CacheKind(string Name, int SchemaVersion, CacheAgeClass Age
     /// Config Checks (#261): checked against the server's version and start time and, in one cheap
     /// query, everything the checks read that changes while it runs (the options, each database's
     /// settings, TempDB's files, VIEW SERVER STATE, and the processors and memory when the login may
-    /// read them). A list with a part it couldn't read isn't kept.
+    /// read them). A list with a part it couldn't read isn't kept. Version 2 has the checks of #289 to #295.
     /// </summary>
     public static CacheKind ConfigChecks { get; } =
-        new("config-checks", 1, CacheAgeClass.CatalogSnapshot) { Title = "Config checks", ReadAgainAfterPermissionCheck = true };
+        new("config-checks", 2, CacheAgeClass.CatalogSnapshot) { Title = "Config checks", ReadAgainAfterPermissionCheck = true };
 
     /// <summary>
     /// Security Audit (#261): kept by age alone, since nothing cheap says a login, a role member or a

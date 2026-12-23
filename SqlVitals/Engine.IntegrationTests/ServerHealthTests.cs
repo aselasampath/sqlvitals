@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using SqlVitals.Engine.Backups;
+using SqlVitals.Engine.ConfigChecks;
 using SqlVitals.Engine.Deadlocks;
 using SqlVitals.Engine.Monitoring;
 using SqlVitals.Engine.Repositories;
@@ -59,7 +60,8 @@ public class ServerHealthTests(SqlServerFixture server)
         var checks = await _repo.GetConfigurationChecksAsync();
 
         Assert.Null(checks.Problem);
-        Assert.NotEmpty(checks.Checks);
+        Assert.False(checks.PartlyFailed, string.Join("; ", checks.Checks.Where(c => c.Status == ConfigCheckStatus.NotChecked).Select(c => c.Explanation)));
+        Assert.Equal(Enum.GetValues<ConfigCheckKind>().ToHashSet(), checks.Checks.Select(c => c.Kind).ToHashSet());
     }
 
     [SqlServerFact]
@@ -94,7 +96,7 @@ public class ServerHealthTests(SqlServerFixture server)
         // The first read counts the failures of the last ten years: the fixture's failed run.
         var first = await _repo.GetServerChecksAsync(new ServerChecksRequest(Rpo, null, TimeSpan.FromDays(3650)));
 
-        Assert.Equal((null, null, null), (first.VolumesNoData, first.BackupsNoData, first.JobsNoData));
+        Assert.Equal((null, null, null, null), (first.VolumesNoData, first.BackupsNoData, first.JobsNoData, first.SuspectPagesNoData));
         Assert.True(first.Volumes!.Count > 0, "No volume: " + await server.DescribeAsync("SELECT COUNT(*) AS files FROM sys.master_files") +
                     " · " + await server.DescribeAsync("SELECT TOP (3) vs.* FROM sys.master_files mf CROSS APPLY sys.dm_os_volume_stats(mf.database_id, mf.file_id) vs"));
         Assert.All(first.Volumes!, v => Assert.True(v.TotalGb > 0 && v.FreeGb >= 0 && v.FreeGb <= v.TotalGb, $"{v}"));

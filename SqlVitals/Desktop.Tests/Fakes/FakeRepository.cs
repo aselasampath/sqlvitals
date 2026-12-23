@@ -73,15 +73,20 @@ internal sealed class FakeRepository : IWaitStatsRepository
 
     /// <summary>The slow checks of a healthy server (#174): half of a 1 TB disk free, no backup past its RPO, no job failed.</summary>
     public static Func<ServerChecksRequest, Task<ServerCheckFigures>> HealthyChecks { get; } = _ =>
-        Task.FromResult(new ServerCheckFigures([new VolumeSpace(@"D:\", 1000, 500)], null, [], null, [], null, LastJobInstanceId: 1));
+        Task.FromResult(new ServerCheckFigures([new VolumeSpace(@"D:\", 1000, 500)], null, [], null, [], null, LastJobInstanceId: 1, SuspectPages: []));
 
     public Func<ServerChecksRequest, Task<ServerCheckFigures>>? GetServerChecksAsync { get; set; }
     Task<ServerCheckFigures> IServerChecksRepository.GetServerChecksAsync(ServerChecksRequest request, CancellationToken cancellationToken) =>
         GetServerChecksAsync is { } answer ? Answered(nameof(GetServerChecksAsync), answer(request), cancellationToken) : Unanswered<Task<ServerCheckFigures>>(nameof(GetServerChecksAsync), cancellationToken);
 
     public Func<Task<ConfigCheckList>>? GetConfigurationChecksAsync { get; set; }
-    Task<ConfigCheckList> IConfigurationRepository.GetConfigurationChecksAsync(CancellationToken cancellationToken) =>
-        GetConfigurationChecksAsync is { } answer ? Answered(nameof(GetConfigurationChecksAsync), answer(), cancellationToken) : Unanswered<Task<ConfigCheckList>>(nameof(GetConfigurationChecksAsync), cancellationToken);
+    /// <summary>The limits each read of the config checks was given.</summary>
+    public List<ConfigCheckLimits?> ConfigCheckLimits { get; } = [];
+    Task<ConfigCheckList> IConfigurationRepository.GetConfigurationChecksAsync(ConfigCheckLimits? limits, CancellationToken cancellationToken)
+    {
+        ConfigCheckLimits.Add(limits);
+        return GetConfigurationChecksAsync is { } answer ? Answered(nameof(GetConfigurationChecksAsync), answer(), cancellationToken) : Unanswered<Task<ConfigCheckList>>(nameof(GetConfigurationChecksAsync), cancellationToken);
+    }
 
     public Func<Task<DeadlockHistory>>? GetDeadlockHistoryAsync { get; set; }
     Task<DeadlockHistory> IDeadlockRepository.GetDeadlockHistoryAsync(CancellationToken cancellationToken) =>

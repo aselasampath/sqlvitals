@@ -14,17 +14,25 @@ public static class ConfigChecksVerdict
     public const string Script = "script";
 
     /// <summary>
-    /// The checks from the most harmful when wrong: memory that starves Windows and corruption
-    /// that goes unnoticed, then shrinking and parallelism, TempDB contention, plan changes.
+    /// The checks from the most harmful when wrong: damaged data, memory that starves Windows and
+    /// corruption that goes unnoticed, a version nobody patches any more, then growths and
+    /// shrinking, parallelism, a slow restart, TempDB contention, constraints and plan changes.
     /// </summary>
     public static readonly IReadOnlyList<ConfigCheckKind> RiskOrder =
     [
+        ConfigCheckKind.DamagedPages,
         ConfigCheckKind.MaxServerMemory,
         ConfigCheckKind.PageVerify,
+        ConfigCheckKind.LastCheckDb,
+        ConfigCheckKind.Support,
+        ConfigCheckKind.SqlServerBuild,
         ConfigCheckKind.AutoShrink,
+        ConfigCheckKind.Autogrowth,
         ConfigCheckKind.MaxDop,
+        ConfigCheckKind.LogFragments,
         ConfigCheckKind.TempDbFileCount,
         ConfigCheckKind.CostThreshold,
+        ConfigCheckKind.Constraints,
         ConfigCheckKind.CompatibilityLevel,
         ConfigCheckKind.TempDbFileSizes,
     ];

@@ -4,7 +4,7 @@ namespace SqlVitals.Engine.Monitoring;
 
 /// <summary>
 /// The figures the health dot is graded on. The first eight are read with every sample (Azure IO
-/// only on Azure SQL Database, #234); the last three change slowly and are read every few minutes
+/// only on Azure SQL Database, #234); the last four change slowly and are read every few minutes
 /// (#174, <see cref="ServerChecks"/>). Stored by name, so a new one can go anywhere.
 /// </summary>
 public enum HealthIndicator
@@ -21,6 +21,8 @@ public enum HealthIndicator
     DiskFree,
     BackupsPastRpo,
     FailedJobs,
+    /// <summary>Pages msdb still marks damaged (#289).</summary>
+    DamagedPages,
 }
 
 /// <summary>
@@ -57,7 +59,8 @@ public sealed record HealthWeights(
     int? BackupsPastRpo      = null,
     int? FailedJobs          = null,
     int? AzureIo             = null,
-    int? OpenTransaction     = null)
+    int? OpenTransaction     = null,
+    int? DamagedPages        = null)
 {
     public const int MaxWeight = 100;
 
@@ -65,7 +68,7 @@ public sealed record HealthWeights(
         DefaultOf(HealthIndicator.Cpu), DefaultOf(HealthIndicator.Blocking), DefaultOf(HealthIndicator.PageLifeExpectancy),
         DefaultOf(HealthIndicator.MemoryGrantsPending), DefaultOf(HealthIndicator.LogSpace), DefaultOf(HealthIndicator.TempDbSpace),
         DefaultOf(HealthIndicator.DiskFree), DefaultOf(HealthIndicator.BackupsPastRpo), DefaultOf(HealthIndicator.FailedJobs),
-        DefaultOf(HealthIndicator.AzureIo), DefaultOf(HealthIndicator.OpenTransaction));
+        DefaultOf(HealthIndicator.AzureIo), DefaultOf(HealthIndicator.OpenTransaction), DefaultOf(HealthIndicator.DamagedPages));
 
     /// <summary>
     /// The default points of a check; the checks every server has add up to 100. CPU stops users'
@@ -73,20 +76,23 @@ public sealed record HealthWeights(
     /// left open (#252) is most often what causes it, so the two share what blocking alone was
     /// worth with some from memory and TempDB; memory pressure slows everything and a database
     /// past its backup RPO risks data; queued memory grants and a full TempDB hit fewer queries;
-    /// a failed job is one task. Azure IO (#234), on Azure SQL Database only, is worth a full
-    /// log's: at the tier's limit Azure throttles every query that reads or writes.
+    /// a failed job is one task. Damaged pages (#289) are rare and lose data, so they weigh as much
+    /// as a database past its RPO, taken from CPU, the log, the disk and memory. Azure IO
+    /// (#234), on Azure SQL Database only, is worth a full log's: at the tier's limit Azure throttles
+    /// every query that reads or writes.
     /// </summary>
     public static int DefaultOf(HealthIndicator indicator) => indicator switch
     {
-        HealthIndicator.Cpu                 => 16,
-        HealthIndicator.LogSpace            => 14,
-        HealthIndicator.DiskFree            => 14,
-        HealthIndicator.AzureIo             => 14,
+        HealthIndicator.Cpu                 => 14,
+        HealthIndicator.LogSpace            => 12,
+        HealthIndicator.DiskFree            => 12,
+        HealthIndicator.AzureIo             => 12,
         HealthIndicator.Blocking            => 12,
+        HealthIndicator.DamagedPages        => 10,
         HealthIndicator.BackupsPastRpo      => 10,
         HealthIndicator.OpenTransaction     => 8,
-        HealthIndicator.PageLifeExpectancy  => 8,
-        HealthIndicator.MemoryGrantsPending => 8,
+        HealthIndicator.PageLifeExpectancy  => 6,
+        HealthIndicator.MemoryGrantsPending => 6,
         HealthIndicator.TempDbSpace         => 6,
         HealthIndicator.FailedJobs          => 4,
         _                                   => 0,
@@ -105,6 +111,9 @@ public sealed record HealthWeights(
     /// </summary>
     internal static HealthWeights Before252 { get; } = new(16, 16, 10, 8, 14, 8, 14, 10, 4, 14);
 
+    /// <summary>The defaults before #289 added damaged pages: like <see cref="Before252"/>, never changed, so today's are taken.</summary>
+    internal static HealthWeights Before289 { get; } = new(16, 12, 8, 8, 14, 6, 14, 10, 4, 14, 8);
+
     /// <summary>One check's weight; the default when it is missing.</summary>
     public int Get(HealthIndicator indicator) => indicator switch
     {
@@ -119,6 +128,7 @@ public sealed record HealthWeights(
         HealthIndicator.FailedJobs          => FailedJobs,
         HealthIndicator.AzureIo             => AzureIo,
         HealthIndicator.OpenTransaction     => OpenTransaction,
+        HealthIndicator.DamagedPages        => DamagedPages,
         _                                   => null,
     } ?? DefaultOf(indicator);
 
@@ -135,18 +145,19 @@ public sealed record HealthWeights(
         HealthIndicator.FailedJobs          => this with { FailedJobs          = weight },
         HealthIndicator.AzureIo             => this with { AzureIo             = weight },
         HealthIndicator.OpenTransaction     => this with { OpenTransaction     = weight },
+        HealthIndicator.DamagedPages        => this with { DamagedPages        = weight },
         _                                   => this,
     };
 
     /// <summary>
     /// Saved weights made safe to use: one missing or out of range gets its default, and all of
     /// them 0, which would leave nothing to score, gives <see cref="Default"/>. So do the defaults
-    /// as they were before #174 (<see cref="Before174"/>) and before #252 (<see cref="Before252"/>):
+    /// as they were before #174 (<see cref="Before174"/>), #252 (<see cref="Before252"/>) and #289 (<see cref="Before289"/>):
     /// weights nobody changed follow the defaults.
     /// </summary>
     public static HealthWeights Normalize(HealthWeights? saved)
     {
-        if (saved is null || saved == Before174 || saved == Before252 || saved == Before252 with { AzureIo = null })
+        if (saved is null || saved == Before174 || saved == Before252 || saved == Before252 with { AzureIo = null } || saved == Before289)
             return Default;
 
         var result = Default;
@@ -202,7 +213,8 @@ public sealed record HealthThresholds(
     HealthThreshold? BackupsPastRpo          = null,
     HealthThreshold? FailedJobs              = null,
     HealthThreshold? AzureIoPct              = null,
-    HealthThreshold? OpenTransactionMin      = null)
+    HealthThreshold? OpenTransactionMin      = null,
+    HealthThreshold? DamagedPages            = null)
 {
     /// <summary>The buffer pool size a scaled page life expectancy threshold is given for: 300 s per 4 GB.</summary>
     public const double PageLifeExpectancyPerGb = 4;
@@ -250,6 +262,10 @@ public sealed record HealthThresholds(
         new(HealthIndicator.FailedJobs, "Failed Agent jobs", "",
             "SQL Server Agent jobs that failed since the last check, read every few minutes.",
             LowerIsWorse: false, WholeNumber: true, Min: 1, Max: 10_000, new(1, null)),
+        new(HealthIndicator.DamagedPages, "Damaged pages", "",
+            "Pages SQL Server has met damaged and msdb still marks so (dbo.suspect_pages), read every few minutes. " +
+            "A page restored, repaired or deallocated since, or before a clean DBCC CHECKDB, doesn't count.",
+            LowerIsWorse: false, WholeNumber: true, Min: 1, Max: 1_000, new(null, 1)),
     ];
 
     /// <summary>Disk free's second threshold, in GB (see <see cref="DiskFreeGb"/>); it has no weight of its own.</summary>
@@ -273,7 +289,8 @@ public sealed record HealthThresholds(
         Info(HealthIndicator.BackupsPastRpo).Default,
         Info(HealthIndicator.FailedJobs).Default,
         Info(HealthIndicator.AzureIo).Default,
-        Info(HealthIndicator.OpenTransaction).Default);
+        Info(HealthIndicator.OpenTransaction).Default,
+        Info(HealthIndicator.DamagedPages).Default);
 
     public static HealthIndicatorInfo Info(HealthIndicator indicator) =>
         Indicators.First(i => i.Indicator == indicator);
@@ -317,6 +334,7 @@ public sealed record HealthThresholds(
         HealthIndicator.FailedJobs          => FailedJobs,
         HealthIndicator.AzureIo             => AzureIoPct,
         HealthIndicator.OpenTransaction     => OpenTransactionMin,
+        HealthIndicator.DamagedPages        => DamagedPages,
         _                                   => null,
     } ?? Info(indicator).Default;
 
@@ -333,6 +351,7 @@ public sealed record HealthThresholds(
         HealthIndicator.FailedJobs          => this with { FailedJobs            = threshold },
         HealthIndicator.AzureIo             => this with { AzureIoPct            = threshold },
         HealthIndicator.OpenTransaction     => this with { OpenTransactionMin    = threshold },
+        HealthIndicator.DamagedPages        => this with { DamagedPages          = threshold },
         _                                   => this,
     };
 
