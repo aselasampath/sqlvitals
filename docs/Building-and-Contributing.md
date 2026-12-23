@@ -194,6 +194,8 @@ The SQL Server images `sql-integration.yml` runs are still named by tag (`2022-l
 Releases are built by `.github/workflows/release.yml` when a version tag is pushed. Nobody builds or uploads Setup by hand.
 
 1. **Bump the version** in a PR: `<Version>` in `SqlVitals/Desktop/SqlVitals.Desktop.csproj` (and the version in this wiki's Home banner and footer). Merge it.
+
+   In the same PR, **bring the list of SQL Server builds up to date** (#290): `SqlVitals/Engine/Data/SqlServerBuilds.json`. Open each version's `buildsUrl`, put the newest build of each branch in `newest`, with its `label`, `released` and `kb`; check the support dates on `supportUrl`; add a version that has come out; then set `asOf` to today. SqlVitals never downloads it, and says *Not checked* instead of *Pass* once it is 90 days old. `SqlServerBuildsTests` fails on a version without a support date or a link.
 2. **Tag the merge commit on `main` and push the tag.** The workflow refuses a tag on a commit that isn't on `main`:
 
    ```powershell

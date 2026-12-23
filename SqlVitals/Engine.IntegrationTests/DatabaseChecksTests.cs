@@ -148,7 +148,8 @@ public sealed class DatabaseChecksTests(SqlServerFixture server) : IAsyncLifetim
 
         var checks = await ChecksAsync(ConfigCheckKind.LogFragments);
 
-        var offline = Assert.Single(checks, c => c.Scope == Db);
+        // One row for every database not online: the fixture has another.
+        var offline = Assert.Single(checks, c => c.Explanation.Contains(Db, StringComparison.Ordinal));
         Assert.Equal(ConfigCheckStatus.NotChecked, offline.Status);
         Assert.Contains("isn't online (offline)", offline.Explanation, StringComparison.Ordinal);
         Assert.Contains(checks, c => c.Status == ConfigCheckStatus.Pass);
@@ -201,10 +202,12 @@ public sealed class DatabaseChecksTests(SqlServerFixture server) : IAsyncLifetim
     }
 
     [SqlServerFact]
-    public async Task ALoginWithoutMsdb_SeesNotChecked_NeverAPass()
+    public async Task ALoginWithoutThePermissions_SeesNotChecked_NeverAPass()
     {
         const string login = "sqlvitals_it_checks", password = "Bare-login-1!";
         await server.RunAsync($"CREATE LOGIN [{login}] WITH PASSWORD = N'{password}', CHECK_POLICY = OFF; CREATE USER [{login}] FOR LOGIN [{login}];");
+        // Every login may read suspect_pages as SQL Server is installed: this is a server where that was taken away.
+        await server.RunAsync($"USE msdb; CREATE USER [{login}] FOR LOGIN [{login}]; DENY SELECT ON dbo.suspect_pages TO [{login}];");
         try
         {
             var bare = new ConfigurationRepository(new SqlTarget(new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(server.Target.ConnectionString)
@@ -230,7 +233,7 @@ public sealed class DatabaseChecksTests(SqlServerFixture server) : IAsyncLifetim
         }
         finally
         {
-            await server.RunAsync($"DROP USER [{login}]; DROP LOGIN [{login}];");
+            await server.RunAsync($"DROP USER [{login}]; USE msdb; DROP USER [{login}]; DROP LOGIN [{login}];");
         }
     }
 }

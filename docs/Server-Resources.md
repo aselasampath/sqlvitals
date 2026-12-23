@@ -71,7 +71,7 @@ Under the cards, a **Trend** chart of SQL Server memory, its target, the buffer 
 
 | Tab | Shows | Look for |
 |---|---|---|
-| **Database Files** | Every data and log file of every online database: state, recovery model, compatibility level, size, used, free, max size, auto-growth, auto-shrink, Query Store on, encrypted, path. **Used** and **Free** are blank for a database your login can't open | Files close to **Max MB**; **percent** auto-growth on big files; **Auto-Shrink on** (almost always bad) |
+| **Database Files** | Every data and log file of every online database: state, recovery model, compatibility level, size, used, free, max size, auto-growth (from 0.97.0 a file of 1 GB or more that grows by a percentage is marked ⚠: [Config Checks](Configuration-Checks.md#what-is-checked) has the script for a fixed size), auto-shrink, Query Store on, encrypted, path. **Used** and **Free** are blank for a database your login can't open | Files close to **Max MB**; **percent** auto-growth on big files; **Auto-Shrink on** (almost always bad) |
 | **TempDB Files** | TempDB data and log files | Data files of unequal size |
 | **Server Config** | Key `sp_configure` settings, with min, max, whether dynamic, and a description | *max server memory* left at the default; *cost threshold for parallelism* at 5 |
 | **Top Tables** | The 20 largest tables in the current database: rows, data, index and unused MB | Tables with more index than data |

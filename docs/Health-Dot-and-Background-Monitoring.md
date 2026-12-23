@@ -32,15 +32,17 @@ The dot shows the state **now**. When an indicator stays past a threshold for a 
 | **Disk free** | The volume holding database files with the least free space. *Lower is worse.* | < 20 % **and** < 50 GB | < 10 % **and** < 20 GB |
 | **Backups past RPO** | Databases whose last full or log backup is older than the RPO set on the [Backups](Backups.md) page, or that have none | off | ≥ 1 |
 | **Failed Agent jobs** | SQL Server Agent jobs that failed since the last check | ≥ 1 | off |
+| **Damaged pages** (from 0.97.0) | Pages SQL Server has met damaged and msdb still marks so | off | ≥ 1 |
 
 These are the defaults. **off** means that level isn't checked.
 
-**Disk, backups and jobs are read every 5 minutes (from 0.76.0).** They change slowly, so they aren't read with every 10-second sample: they are read with the [history](Monitoring-History-Database.md) snapshots, every 5 minutes by default (Settings → Monitoring), and each sample is graded on the last read. They are read after a sample, so with samples further apart than that interval they are read with every sample instead. A read older than **two reads' time and a minute** (11 minutes by default) is too old to trust: one late read is fine, two aren't. Its checks are then **Unknown**, grey and left out of the score, and the panel's tooltip says when they were last read. They are Unknown too until the first read, a few seconds after monitoring starts. An [alert](Alerts.md#how-an-alert-starts-and-ends) on one of them stays open while it is Unknown: it ends only when a read says the problem is gone.
+**Disk, backups, jobs and damaged pages are read every 5 minutes (from 0.76.0).** They change slowly, so they aren't read with every 10-second sample: they are read with the [history](Monitoring-History-Database.md) snapshots, every 5 minutes by default (Settings → Monitoring), and each sample is graded on the last read. They are read after a sample, so with samples further apart than that interval they are read with every sample instead. A read older than **two reads' time and a minute** (11 minutes by default) is too old to trust: one late read is fine, two aren't. Its checks are then **Unknown**, grey and left out of the score, and the panel's tooltip says when they were last read. They are Unknown too until the first read, a few seconds after monitoring starts. An [alert](Alerts.md#how-an-alert-starts-and-ends) on one of them stays open while it is Unknown: it ends only when a read says the problem is gone.
 
 - **Disk free is per volume, on two thresholds.** Every volume that holds a file of an online database is checked (`sys.dm_os_volume_stats`), and the one past the worst level with the least free space is reported: *Disk E:\ 8% free (8 GB)*. A volume is past a level only when **both** its free share and its free GB are below that level's thresholds, so a 4 TB volume at 12 % (480 GB free) isn't flagged, while a 100 GB one at 12 % is. Leave the GB blank to judge a level on the % alone; a blank % turns the level off, as for every check. When a volume is spared by its GB, the tooltip says so.
 - **Backups past RPO** uses the Backups page's RPO, *full backups older than 7 d, log backups older than 1 h* by default, and counts what that page flags: no full backup, a broken log chain, no log backup, a full or log backup overdue. In an availability group a database counts only on the replica its backup preference picks (`sys.fn_hadr_backup_is_preferred_replica`), so a secondary that isn't meant to take backups doesn't turn red. A change on the Backups page applies from the next read.
 - **Failed Agent jobs** counts the jobs whose outcome was *failed* (not *cancelled*) since the last read, from msdb's job history. The first read looks back one interval. A failure counts until the next read, or longer when an [alert](Alerts.md) needs more samples than that to start (*Raise an alert after* × the sample interval), so every failure can raise one. The alert keeps the record. The job history row last seen is remembered per server: after a failover to another replica, the next read starts again as a first one.
-- **Where a check can't be read it is Unknown, never passing:** on **Azure SQL Database** all three (no msdb jobs or backups, no volumes), a login that can't read msdb's history or the volumes (the tooltip says which permission), or a read that failed. SQL Server Express has no Agent, so its jobs check passes with nothing to fail.
+- **Damaged pages** (from 0.97.0, [#289](https://github.com/aselasampath/sqlvitals/issues/289)) counts the pages in `msdb.dbo.suspect_pages` whose newest row is an 823 or 824 error, a bad checksum or a torn page: *2 damaged pages in Sales*. One since restored, repaired or deallocated doesn't count. The evidence opens [Config Checks](Configuration-Checks.md#reading-it), which lists each page and what to do: **check your backups before you repair anything**. It only knows pages SQL Server has read; `DBCC CHECKDB` reads them all.
+- **Where a check can't be read it is Unknown, never passing:** on **Azure SQL Database** all four (no msdb jobs or backups, no volumes, and Microsoft checks integrity there), a login that can't read msdb's history or the volumes (the tooltip says which permission), or a read that failed. SQL Server Express has no Agent, so its jobs check passes with nothing to fail.
 
 **An open transaction is caught before it blocks or fills the log (from 0.88.0).** An application that opens a transaction and never commits it is the most common cause of both a Blocking alert (it holds its locks) and a Log space alert (its database's log can't be reused past it). Both fire only once the damage is done; this check fires on the transaction itself. It is read with every sample, from `sys.dm_tran_active_transactions`, `sys.dm_tran_session_transactions` and `sys.dm_tran_database_transactions`.
 
@@ -78,24 +80,25 @@ The score uses the same checks and thresholds as the dot (the table above), so t
 
 | Check | Weight | Why |
 |---|---|---|
-| **CPU** | 16 | A server out of CPU slows every query |
-| **Log space used** | 14 | A full transaction log stops all writes to that database |
-| **Disk free** | 14 | A full disk stops the files on it from growing: writes fail |
+| **CPU** | 14 | A server out of CPU slows every query |
+| **Log space used** | 12 | A full transaction log stops all writes to that database |
+| **Disk free** | 12 | A full disk stops the files on it from growing: writes fail |
 | **Blocking** | 12 | Blocked queries stop users' work |
+| **Damaged pages** | 10 | Data is already lost on that page, and maybe on others |
 | **Backups past RPO** | 10 | A restore would lose more than the RPO allows |
 | **Open transaction** | 8 | A transaction left open holds its locks and its database's log; it is most often what causes blocking |
-| **Page life expectancy** | 8 | Memory pressure slows things down broadly |
-| **Memory grants pending** | 8 | Queries are waiting for memory to start |
+| **Page life expectancy** | 6 | Memory pressure slows things down broadly |
+| **Memory grants pending** | 6 | Queries are waiting for memory to start |
 | **TempDB space used** | 6 | A full TempDB fails the queries that need it |
 | **Failed Agent jobs** | 4 | One scheduled task didn't do its work |
-| **Azure IO** (Azure SQL Database only) | 14 | At the tier's IO limit Azure throttles every query that reads or writes, like a full log |
+| **Azure IO** (Azure SQL Database only) | 12 | At the tier's IO limit Azure throttles every query that reads or writes, like a full log |
 
-From 0.76.0 there are nine checks, and the defaults were shared out again so they still add up to 100 (before, the six were 20, 20, 20, 16, 12 and 12). From 0.88.0 **Open transaction** makes ten: it shares what Blocking alone was worth, as the two so often have one cause, with two points each from page life expectancy and TempDB (before, Blocking was 16, page life expectancy 10 and TempDB 8). **Azure IO** (from 0.82.0) is one more, on Azure SQL Database only: elsewhere it isn't checked at all, so a SQL Server's ten still add up to 100. It has no bar on a tile until the server's first sample says it applies.
+From 0.76.0 there are nine checks, and the defaults were shared out again so they still add up to 100 (before, the six were 20, 20, 20, 16, 12 and 12). From 0.88.0 **Open transaction** makes ten: it shares what Blocking alone was worth, as the two so often have one cause, with two points each from page life expectancy and TempDB (before, Blocking was 16, page life expectancy 10 and TempDB 8). From 0.97.0 **Damaged pages** makes eleven, with two points each from CPU, log space, disk free, page life expectancy and memory grants (before, 16, 14, 14, 8 and 8; Azure IO was 14). **Azure IO** (from 0.82.0) is one more, on Azure SQL Database only: elsewhere it isn't checked at all, so a SQL Server's eleven still add up to 100. It has no bar on a tile until the server's first sample says it applies.
 
 - A check inside its thresholds keeps all its points.
 - Past its **warning** threshold, it loses **half** of them.
 - Past its **critical** threshold, it loses **all** of them.
-- **A check with no data is Unknown, never passing** (from 0.75.0). A counter the server doesn't report (page life expectancy or TempDB on some Azure SQL tiers) shows grey, with no tick, and is **left out** of the score. The score is then shared out over the checks that did report, so it is still out of 100: with TempDB missing, the other nine share the 100 points among their 94 of weight, and CPU is worth 16 × 100 ÷ 94 = 17.0, **17** once the shares are rounded to whole points that add up to 100. Missing data can't make a server look healthier than its checks say. Before 0.75.0 a missing check kept its points and was listed under *Passing*.
+- **A check with no data is Unknown, never passing** (from 0.75.0). A counter the server doesn't report (page life expectancy or TempDB on some Azure SQL tiers) shows grey, with no tick, and is **left out** of the score. The score is then shared out over the checks that did report, so it is still out of 100: with TempDB missing, the other ten share the 100 points among their 94 of weight, and CPU is worth 14 × 100 ÷ 94 = 14.9, **15** once the shares are rounded to whole points that add up to 100. Missing data can't make a server look healthier than its checks say. Before 0.75.0 a missing check kept its points and was listed under *Passing*.
 - A server that **can't be reached** scores **0**. The panel shows the error instead of the checks.
 
 The panel calls each check's share its **worth**. With every check reporting and the default weights, the worth is the weight.
@@ -105,12 +108,12 @@ The panel calls each check's share its **worth**. With every check reporting and
 | What's happening | Score |
 |---|---|
 | Everything within its thresholds | **100** |
-| CPU at 80 % (warning) | 100 − 8 = **92** |
-| Blocking for 3 minutes (critical) and CPU at 80 % (warning) | 100 − 12 − 8 = **80** |
-| Blocking critical, page life expectancy low (warning), TempDB 85 % full (warning) | 100 − 12 − 4 − 3 = **81** |
+| CPU at 80 % (warning) | 100 − 7 = **93** |
+| Blocking for 3 minutes (critical) and CPU at 80 % (warning) | 100 − 12 − 7 = **81** |
+| Blocking critical, page life expectancy low (warning), TempDB 85 % full (warning) | 100 − 12 − 3 − 3 = **82** |
 | A transaction left open for 25 minutes (critical) that has blocked others for 3 minutes (critical) | 100 − 8 − 12 = **80** |
 | A database past its backup RPO (critical) and a failed job (warning) | 100 − 10 − 2 = **88** |
-| CPU at 99 % (critical), TempDB not reported | CPU is worth 17 of 100 among the nine that reported: 100 − 17 = **83** |
+| CPU at 99 % (critical), TempDB not reported | CPU is worth 15 of 100 among the ten that reported: 100 − 15 = **85** |
 
 The score's **colour is the dot's colour**, not a banding of the number. A single critical check can leave a score of 80 or more, but it still shows 🔴, because something is critical.
 
@@ -131,6 +134,7 @@ From 0.89.0 the sidebar also points at **where to look**. For the server you've 
 | Disk free | File I/O | disk low |
 | Backups past RPO | Backups | RPO missed |
 | Failed Agent jobs | Agent Jobs | job failed |
+| Damaged pages | Config Checks | damaged pages |
 
 - **Two checks on one screen** (Blocking and Open transaction on Processes, say) show the worse one; hover the row to see both, with their figures: *Critical: transaction open 45 min*, *Warning: blocking for 4 min*.
 - **They move with the score**: every sample (10 seconds by default) they are drawn again, and a check back within its thresholds loses its dot. A connection that isn't monitored (or is paused), or can't be reached, has none, and so does a screen the server hasn't got (TempDB on Azure SQL Database, say).
@@ -169,7 +173,7 @@ The **Weight** column of the same table sets how much each check counts, from **
 - At least one check needs a weight above 0.
 - While you type, the page previews every monitored connection on these thresholds: *On the latest sample, UAT would score 80 → 88*.
 
-The defaults are in the table above. Weights you never changed follow the defaults: a file from 0.75.0 with the six default weights takes today's, and so does one from 0.76.0 to 0.87.0 with the defaults of then. Weights you did change are kept, and a check added since gets its default beside them: the three of 0.76.0, and Open transaction from 0.88.0. Changes are logged in the [activity log](Settings.md#activity-log) like the thresholds: *Health weight: CPU* 20 → 0, and *Health threshold: Page life expectancy scaling*.
+The defaults are in the table above. Weights you never changed follow the defaults: a file from 0.75.0 with the six default weights takes today's, and so does one from 0.76.0 to 0.96.1 with the defaults of then. Weights you did change are kept, and a check added since gets its default beside them: the three of 0.76.0, Open transaction from 0.88.0, and Damaged pages from 0.97.0. Changes are logged in the [activity log](Settings.md#activity-log) like the thresholds: *Health weight: CPU* 20 → 0, and *Health threshold: Page life expectancy scaling*.
 
 ### Per-connection thresholds
 
@@ -251,7 +255,7 @@ Good to know:
 - **Missing counters:** an indicator the server doesn't report (some counters are missing on certain Azure SQL tiers) is `HealthLevel.Unknown`: it doesn't colour the dot, and from 0.75.0 it is left out of the score, which is shared out over the checks that reported. Before 0.75.0 it kept its points.
 - **Validation:** values out of range in a hand-edited `settings.dat` fall back to the defaults.
 - **Code:** thresholds and grading are in `SqlVitals/Engine/Monitoring/` (`HealthThresholds` with its `HealthWeights` and `PageLifeExpectancyFixed`, `HealthRules`, `LiveMetricSample`). `HealthRules.Grade` grades each indicator separately through `HealthRules.Read`, which also scales page life expectancy (`HealthThresholds.For`) and spares a small reusable log; `Evaluate` (the dot) and the [alert tracker](Alerts.md#under-the-hood) both use it, and Settings' preview grades again through `HealthRules.Regrade`, so it never disagrees. Collectors are run by `Desktop/Services/MonitoringManager.cs`, one `MonitoringSession` per monitored connection. The editor is `Desktop/Controls/HealthThresholdsEditor`.
-- **Disk, backups and jobs (from 0.76.0):** `Engine/Monitoring/ServerChecks.cs` keeps the last read, its schedule (`Interval`, the history's detail interval) and its age (`StaleAfter`, two intervals and a minute), and grades it into three readings (`Readings`); `HealthRules.Read` grades disk free per volume on both thresholds (`DiskLevelOf`, `HealthThresholds.DiskFreeGb`). The `Collector` reads them through `Engine/Repositories/ServerChecksRepository.cs` (SQL in `Engine/Sql/ServerChecks/`, the backups part reusing the Backups page's query) in the background after a sample, when due, and adds them to every sample's grading. Live charts' ad-hoc collector reads none. Unit tested in `Engine.Tests/Monitoring/ServerChecksTests.cs` and `CollectorTests.cs`, and against SQL Server 2017 to 2025 in `Engine.IntegrationTests/ServerHealthTests.cs`.
+- **Disk, backups and jobs (from 0.76.0):** `Engine/Monitoring/ServerChecks.cs` keeps the last read, its schedule (`Interval`, the history's detail interval) and its age (`StaleAfter`, two intervals and a minute), and grades it into its readings (`Readings`); `HealthRules.Read` grades disk free per volume on both thresholds (`DiskLevelOf`, `HealthThresholds.DiskFreeGb`). The `Collector` reads them through `Engine/Repositories/ServerChecksRepository.cs` (SQL in `Engine/Sql/ServerChecks/`, the backups part reusing the Backups page's query) in the background after a sample, when due, and adds them to every sample's grading. Live charts' ad-hoc collector reads none. Unit tested in `Engine.Tests/Monitoring/ServerChecksTests.cs` and `CollectorTests.cs`, and against SQL Server 2017 to 2025 in `Engine.IntegrationTests/ServerHealthTests.cs`.
 - **Which connections are monitored:** `MonitoringPlan.Decide` in `Engine/Monitoring/MonitoringPlan.cs` decides, from Start monitoring automatically, the active connection, Monitor in background, the Start and Stop pressed this run (`MonitoringOverrides`), a missing password and the Entra sign-in. It's a pure function, unit tested in `Engine.Tests/Monitoring/MonitoringPlanTests.cs`. `MonitoringManager.Sync` only starts and stops sessions to match it. The upgrade rule is `MonitoringPlan.StartAutomatically`: `StartMonitoringAutomatically` is nullable in `settings.dat`, so a file without it but with connections reads as on. `Desktop.Tests/MonitoringManagerTests.cs` proves, with a repository that counts calls, that with the setting off neither a start nor a connection switch sends a query.
 - **Score:** `SqlVitals/Engine/Monitoring/HealthScore.cs`. `HealthScore.From(readings, time, weights)` turns the readings of `HealthRules.Grade` into the score and its checks: each check's `Worth` is its weight's share of 100 among the checks that reported, as whole points that add up to 100, and `Verdict` is the worst state and its reason (from 0.75.0); `HealthScore.Unavailable` is the 0 for a failed collection. `MonitoringSession.Score` holds the latest one. The panel is `Desktop/Controls/HealthScoreBreakdown`, shown in a popup by the sidebar (`MainWindow`, from `ShellViewModel.Score`) and by Live charts. The Overview's *What is costing points* is `Engine/Home/ScoreCosts` over the same checks (tested against the weights for every check state in `Engine.Tests/Home/OverviewTests.cs`). Unit tested in `Engine.Tests/Monitoring/HealthScoreTests.cs`. From 0.53.0 scores are saved to the history (`health_scores`).
 - **Backoff:** unreachable servers retry with exponential backoff, capped at 5 minutes.

@@ -236,8 +236,7 @@ public class ConfigurationRepository(SqlTarget target, ServerCapabilitiesCache? 
 
     internal static readonly string CacheStateAzureSql = SqlScripts.Get("Configuration/CacheStateAzure");
 
-    // Two more, each needing a permission of its own, read only when the login has it.
-    internal static readonly string CacheStateLogsSql         = SqlScripts.Get("Configuration/CacheStateLogs");
+    // One more, needing a permission of its own, read only when the login has it.
     internal static readonly string CacheStateSuspectPagesSql = SqlScripts.Get("Configuration/CacheStateSuspectPages");
 
     /// <summary>
@@ -268,11 +267,15 @@ public class ConfigurationRepository(SqlTarget target, ServerCapabilitiesCache? 
         // changes them without a restart. Read only when the login may, as the checks do.
         var hardware = await QFirst(conn, HardwareSql, cancellationToken)
                        ?? throw new InvalidOperationException("The server didn't say what its processors are.");
-        var logs = await QFirst(conn, CacheStateLogsSql, cancellationToken)
-                   ?? throw new InvalidOperationException("The server didn't say whether its logs changed.");
-        local += "|" + Join((IDictionary<string, object?>)logs, ["LogChanges"]);
+        // The logs' fragments themselves (#295), as cheap to read as anything that would stand for them: a log's size
+        // is the same after the fix, which shrinks it and grows it back, and no counter moves for a file resized by hand.
+        local += "|" + LogState((await Q(conn, LogFragmentsSql, cancellationToken)).Cast<IDictionary<string, object?>>());
         return $"{Validator(state, (IDictionary<string, object?>)hardware)}||{local}";
     }
+
+    /// <summary>Each database's log fragments, or why they couldn't be read, in one order whatever the server's.</summary>
+    internal static string LogState(IEnumerable<IDictionary<string, object?>> rows) =>
+        string.Join(';', rows.Select(r => Join(r, ["Name", "Fragments", "ErrorNumber", "NotOnline"])).Order(StringComparer.Ordinal));
 
     // The cache-state row's columns, in the order the validator joins them: both files answer all of them.
     internal static readonly string[] CacheStateColumns =

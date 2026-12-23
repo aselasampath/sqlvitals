@@ -366,6 +366,21 @@ public sealed class CachingConfigSecurityRepositoryTests : IDisposable
         Assert.Equal(reads, ConfigurationRepository.ReadsHardware(row));
     }
 
+    [Fact]
+    public void TheLogsState_ChangesWithAnyLogsFragmentsOrState_AndNotWithTheOrderTheyCameIn()
+    {
+        static Dictionary<string, object?> Log(string name, long? fragments, int? error = null, string? state = null) =>
+            new() { ["Name"] = name, ["Fragments"] = fragments, ["ErrorNumber"] = error, ["NotOnline"] = state, ["SizeMb"] = 80.0 };
+
+        var before = ConfigurationRepository.LogState([Log("Sales", 1200), Log("HR", 12)]);
+
+        Assert.Equal(before, ConfigurationRepository.LogState([Log("HR", 12), Log("Sales", 1200)]));
+        // The fix shrinks a log and grows it back: the same size, with fewer fragments.
+        Assert.NotEqual(before, ConfigurationRepository.LogState([Log("Sales", 16), Log("HR", 12)]));
+        Assert.NotEqual(before, ConfigurationRepository.LogState([Log("Sales", 1200), Log("HR", null, state: "OFFLINE")]));
+        Assert.NotEqual(before, ConfigurationRepository.LogState([Log("Sales", 1200), Log("HR", null, error: 976)]));
+    }
+
     private static WaitStatsException Failure(int number, string message) =>
         new("ConfigurationRepository", "GetConfigurationValidatorAsync", new InvalidOperationException(message), SqlFailure.Classify(number, message));
 
