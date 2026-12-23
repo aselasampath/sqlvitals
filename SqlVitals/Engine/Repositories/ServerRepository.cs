@@ -28,7 +28,8 @@ public class ServerRepository(SqlTarget target, ServerCapabilitiesCache? capabil
                   ?? throw new InvalidOperationException("The server didn't list the connection's database.");
         return new DatabaseIdentity((int)row.DatabaseId, (string)row.Name, (DateTime)row.CreatedAt,
                                     row.SchemaChangedAt is DateTime changed ? changed : null,
-                                    row.StatisticsUpdatedAt is DateTime updated ? updated : null);
+                                    row.StatisticsUpdatedAt is DateTime updated ? updated : null,
+                                    (int?)row.CompatibilityLevel, (bool?)row.AutoUpdateStatistics);
     }
 
     // Azure SQL Database lacks sys.master_files and other server-scoped DMVs used by TempDB

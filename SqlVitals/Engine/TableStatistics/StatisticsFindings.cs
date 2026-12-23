@@ -63,7 +63,11 @@ public static class StatisticsFindings
 
     /// <summary>Past the threshold. Statistics built on an empty table count: their histogram misses every row since.</summary>
     public static bool IsPastAutoUpdate(StatisticsProperties properties, int? compatibilityLevel) =>
-        properties.Modifications > AutoUpdateThreshold(properties.Rows, compatibilityLevel);
+        IsPastAutoUpdate(properties.Rows, properties.Modifications, compatibilityLevel);
+
+    /// <summary>The same for figures on their own: Stale Stats judges by it too (#286), so the two pages agree.</summary>
+    public static bool IsPastAutoUpdate(long rows, long modifications, int? compatibilityLevel) =>
+        modifications > AutoUpdateThreshold(rows, compatibilityLevel);
 
     /// <summary>The estimate for a value the optimizer can't see, such as a local variable: all density x rows of the leading column.</summary>
     public static double? UnknownEstimate(StatisticsDetails details) =>

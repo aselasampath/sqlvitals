@@ -16,9 +16,9 @@ Each is checked first against the connection's **database**: which database it i
 |---|---|---|
 | Fragmentation (`sys.dm_db_index_physical_stats`), the slowest query in the app: one result per **Min Frag %** and **Min Page Count** | Nothing else: a restart doesn't change fragmentation | 12 h |
 | Missing indexes, unused indexes, index usage | The server's version and start time: these DMVs reset when it restarts | 30 min |
-| Stale statistics | The server's version and start time, and the newest statistics update (`STATS_DATE`), so an `UPDATE STATISTICS`, yours or SQL Server's own, is seen | 30 min |
+| Stale statistics | The server's version and start time, and the newest statistics update (`STATS_DATE`), so an `UPDATE STATISTICS`, yours or SQL Server's own, is seen; from 0.95.0 also the database's compatibility level and `AUTO_UPDATE_STATISTICS`, which they are judged by | 30 min |
 
-So opening Index Health again within 12 hours doesn't scan the database unless an index was created or rebuilt: the Fragmentation tab says *… · scanned 3 h ago*, and its own **↻ Refresh** scans again. What these checks can't see is left to the maximum age and Refresh: fragmentation growing with writes, an index reorganized, usage counts moving on. On Azure SQL Database, which reports no start time, a failover isn't noticed either.
+So opening Index Health again within 12 hours doesn't scan the database unless an index was created or rebuilt: the Fragmentation tab says *… · scanned 3 h ago*, and its own **↻ Refresh** scans again. What these checks can't see is left to the maximum age and Refresh: fragmentation growing with writes, an index reorganized, usage counts moving on. On Azure SQL Database, which reports no start time, a failover isn't noticed either. Missing indexes that couldn't be [compared with the existing ones](Index-and-Statistics-Maintenance.md#compared-with-existing-indexes) aren't kept.
 
 From 0.92.0 ([#259](https://github.com/aselasampath/sqlvitals/issues/259)), **[Query Store](Query-Performance.md#query-store)'s ended intervals, query text and plans**. Once a Query Store interval has ended, its figures are final, so:
 

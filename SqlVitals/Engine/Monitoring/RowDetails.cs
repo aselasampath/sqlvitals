@@ -164,6 +164,7 @@ public static class RowDetails
         new("Equality", index.EqualityColumns ?? "—"),
         new("Inequality", index.InequalityColumns ?? "—"),
         new("Include", index.IncludedColumns ?? "—"),
+        new("Existing indexes", index.Comparison),
     ];
 
     /// <summary>An alert, as the Alerts page lists it.</summary>

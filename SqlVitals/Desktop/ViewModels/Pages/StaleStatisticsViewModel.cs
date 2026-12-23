@@ -12,7 +12,7 @@ namespace SqlVitals.Desktop.ViewModels.Pages;
 
 /// <summary>
 /// Stale Statistics (#184): the statistics with pending modifications, the script that updates the
-/// ones selected, the verdict on the one with the most of its table changed (#150), and a link from a
+/// ones selected, the verdict on the one furthest past its automatic update threshold (#286), and a link from a
 /// row to what its statistics object holds (#244).
 /// </summary>
 public sealed partial class StaleStatisticsViewModel(IIndexRepository repo, IDialogService dialogs, INavigator navigator, TimeProvider? time = null) : PageViewModel
@@ -72,7 +72,7 @@ public sealed partial class StaleStatisticsViewModel(IIndexRepository repo, IDia
 
     protected override void ShowLoadError(Exception exception) => ShowError("the statistics", exception);
 
-    // The verdict's Show it: the most changed statistic, selected and in view.
+    // The verdict's Show it: the statistic it names, selected and in view.
     protected override void OnAction(VerdictAction action)
     {
         if (action.Key != StaleStatsVerdict.ShowWorst || StaleStatsVerdict.Worst(Statistics) is not { } worst)

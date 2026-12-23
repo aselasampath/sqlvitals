@@ -24,7 +24,7 @@ Two screens find index and statistics problems **and write the T-SQL to fix them
 
 > **Where:** sidebar → 🔍 Index Health · **Use it when:** planning index tuning or routine maintenance
 
-**The verdict** (from 0.66.0) names the most valuable missing index, critical ones first (*3 missing indexes suggested, 1 critical; the most valuable on SalesDb.dbo.Orders*), in amber when one is critical: how many seeks and scans it would serve, on which columns, and how many unused indexes only cost writes. **Show it** opens the Missing Indexes tab with it selected and its `CREATE` statement in the [details drawer](Working-with-Grids.md#details-beside-the-grid), with **Copy**; **Unused indexes** opens that tab. See [The page template](Getting-Started.md#verdict-first-then-the-detail).
+**The verdict** (from 0.66.0) names the most valuable missing index, the one with the highest **Impact Score** (*3 missing indexes suggested, 1 critical; the most valuable on SalesDb.dbo.Orders*), in amber when one is critical: how many seeks and scans it would serve, on which columns, how it compares with the table's existing indexes, and how many unused indexes only cost writes. **Show it** opens the Missing Indexes tab with it selected and its `CREATE` statement in the [details drawer](Working-with-Grids.md#details-beside-the-grid), with **Copy**; **Unused indexes** opens that tab. See [The page template](Getting-Started.md#verdict-first-then-the-detail).
 
 ![Index Health: the verdict names the most valuable missing index, above the four tabs](images/page-template/index-health.png)
 
@@ -34,25 +34,49 @@ Four tabs, which fill the page and are kept when you come back to it (from 0.66.
 
 ### Missing Indexes
 
-Indexes SQL Server's optimizer wished it had, sorted by **Severity** then **Impact Score**.
+Indexes SQL Server's optimizer wished it had, sorted by **Impact Score** (from 0.95.0; before that, by severity first).
 
 | Column | Meaning |
 |---|---|
 | **Impact Score** | How much this index could help, combining cost, estimated improvement and how often it would be used |
 | **Seeks / Scans** | How many times queries could have used it |
 | **Equality Cols / Include Cols** | The suggested key and `INCLUDE` columns |
-| **Severity** | **CRITICAL** ≥ 80 % estimated improvement · **WARNING** ≥ 50 % · **INFO** below |
+| **Severity** | **CRITICAL**: impact score of 100,000 or more **and** wanted 100 times or more · **WARNING**: 10,000 or more and wanted 10 times or more · **INFO**: the rest |
+| **Existing Indexes** | How it compares with the indexes the table already has: see [below](#compared-with-existing-indexes) |
 | **CREATE Statement** | A ready-made statement for this row |
 
 **Generate CREATE Script** builds one script with a generated name (`IX_<Table>_<key columns>`) and an `IF NOT EXISTS` guard per index.
 
-> ⚠️ **Don't create them all.** Suggestions often overlap. Several may be served by one wider index. Each new index slows down inserts and updates. Review them against the existing indexes first.
+The severity takes use into account (from 0.95.0): one expensive query that wanted an index once never makes it CRITICAL, and a million cheap ones can. Uses are counted since SQL Server last started, so all the figures are low just after a restart.
+
+#### Compared with existing indexes
+
+SQL Server doesn't compare its suggestions with the indexes there are. From 0.95.0 SqlVitals does:
+
+| **Existing Indexes** says | Meaning | In the script |
+|---|---|---|
+| **Covered by** *index* | That index already has the key and the columns it needs. Look at why the queries don't use it, such as an [implicit conversion](Query-Performance.md#implicit-conversions) or old statistics | Commented out, with the reason |
+| **Extend** *index*: *key …; include …* | That index has a matching leading key and lacks only the columns named | A comment names the index to consider widening. The `CREATE` stays live: choose one or the other |
+| **New** | Nothing similar exists | As before |
+| **Not compared** | The existing indexes couldn't be read: a lock, or the login can't see them | A comment says to check by hand |
+
+**· overlaps N other suggestions** says how many others on the same table could each share one index with this one, often differing only in their `INCLUDE` columns. That goes pair by pair: `(A)` overlaps both `(A, B)` and `(A, C)`, but no one index serves all three.
+
+- **Equality** columns match in any order. **Inequality** columns must come right after them.
+- A nonclustered index also holds the clustered index's key columns, and a clustered index holds every column.
+- **Filtered, disabled, hypothetical, columnstore** and **hash** indexes never count.
+- A unique index is offered for more `INCLUDE` columns but not more key columns, which would change what it enforces. A primary key or `UNIQUE` constraint isn't offered at all.
+- The script never alters or drops an existing index.
+
+> ⚠️ **Don't create them all.** Several may be served by one wider index, and each new index slows down inserts and updates.
 
 ### Unused Indexes
 
-Indexes with **zero reads since the last restart**, which still cost writes (**User Updates**).
+Nonclustered indexes with **zero reads since the last restart**, which still cost writes (**User Updates**).
 
-**Generate DROP Script** builds a `DROP INDEX` script. **Unique indexes are commented out**, because they may enforce a business rule even if nothing reads them.
+**Clustered indexes aren't listed** (from 0.95.0), clustered columnstore ones included, nor are primary keys and `UNIQUE` constraints. A clustered index isn't an extra copy that only costs writes: it is the table. Dropping it would rewrite the table as a heap and rebuild every other index on it.
+
+**Generate DROP Script** builds a `DROP INDEX` script. **Unique indexes are commented out**, because they may enforce a business rule even if nothing reads them. If the script is ever given a clustered index, it comments that out too.
 
 > ⚠️ "Since the last restart" matters. If the server restarted yesterday, a month-end report's index will look unused. Check how long the server has been up before dropping anything.
 
@@ -89,7 +113,7 @@ The line beside it says what was found and when: *12 indexes with ≥ 10% fragme
 
 **Statistics** tell SQL Server's optimizer how data is distributed. When lots of rows change, they go out of date and the optimizer makes poor choices. This screen lists statistics with pending modifications, most-modified first. To see what one holds, double-click its row or press **Open in Table Statistics** (from 0.87.0): [Table Statistics](#opened-from-another-page) opens on that database, table and statistics object.
 
-**The verdict** (from 0.66.0) names the statistics with 20 % or more of their table's rows changed since they were updated, the largest share first (*1 statistic has 20 % or more of its table changed; the most, SalesDb.dbo.OrderLines (…)*), in amber, with how many rows changed and when it was last updated. With none that stale, it names the most changed one anyway. **Show it** selects it, so **Generate UPDATE STATISTICS Script** scripts just that one. From 0.79.1 a refresh keeps the statistic selected and the grid's sort. What statistics are for folds to one line. From 0.91.0, with the [cache](Cache.md) on, opening it again within 30 minutes (Normal) shows the last read, after checking that the server hasn't restarted and no statistics have been updated since; the chip says so, and **Refresh** reads live. See [The page template](Getting-Started.md#verdict-first-then-the-detail).
+**The verdict** (from 0.66.0) counts the statistics past [their automatic update threshold](#the-automatic-update-threshold) and names the one furthest past it, changes divided by threshold (*2 statistics are past their automatic update threshold; the furthest, SalesDb.dbo.OrderLines (…)*), in amber, with how many rows changed and when it was last updated. With none past it, it names the nearest one. It also says whether SQL Server will update it by itself: only when `AUTO_UPDATE_STATISTICS` is on for the database and `NORECOMPUTE` isn't set on the statistic. **Show it** selects it, so **Generate UPDATE STATISTICS Script** scripts just that one. From 0.79.1 a refresh keeps the statistic selected and the grid's sort. What statistics are for folds to one line. From 0.91.0, with the [cache](Cache.md) on, opening it again within 30 minutes (Normal) shows the last read, after checking that the server hasn't restarted and no statistics have been updated since; the chip says so, and **Refresh** reads live. See [The page template](Getting-Started.md#verdict-first-then-the-detail).
 
 ![Stale Stats: the verdict names the most changed statistic, above the statistics](images/page-template/stale-stats.png)
 
@@ -97,8 +121,23 @@ The line beside it says what was found and when: *12 indexes with ≥ 10% fragme
 |---|---|
 | **Last Updated**, **Days Old** | When the statistic was last rebuilt. Blank when it never has been: it was built on an empty table |
 | **Rows**, **Modifications** | Table size when it was last rebuilt (blank if never), and rows changed since then |
+| **Threshold** | How many changes start an automatic update |
+| **Past Threshold** | Whether it has more changes than that |
 | **Sample %** | How much of the table was read last time |
 | **Auto Created / User Created** | Who created it |
+
+#### The automatic update threshold
+
+From 0.95.0 a statistic is out of date when it is past the number of changes at which SQL Server itself would update it, by the [same rule as Table Statistics](#statistics-health). Before that, the page used a flat 20 % of the table, which missed large tables:
+
+| Rows in the table | Threshold (compatibility level 130 and later) | Share of the table |
+|---|---|---|
+| Up to 500 | 500 changes | |
+| 10,000 | 2,500 | 25 % |
+| 1,000,000 | about 31,600 | 3.2 % |
+| 100,000,000 | about 316,000 | 0.3 % |
+
+Below level 130 it is `500 + 20 % of rows` at any size. If the compatibility level can't be read, the page uses the rule for 130 and later, and says so.
 
 **Sampling** for the script:
 
@@ -126,7 +165,7 @@ The line beside it says what was found and when: *12 indexes with ≥ 10% fragme
 | Table Statistics: health and details (ratings in `Engine/TableStatistics/StatisticsFindings.cs`) | `sys.stats`, `sys.dm_db_stats_properties`, `sys.dm_db_stats_histogram`, `DBCC SHOW_STATISTICS` | `Engine/Scripting/UpdateStatisticsScript.cs` |
 
 - **Impact Score** = `(user_seeks + user_scans) × avg_total_user_cost × avg_user_impact / 100`.
-- **Severity** for missing indexes is `avg_user_impact` ≥ 80 → CRITICAL, ≥ 50 → WARNING.
+- **Severity** and the comparison with existing indexes are worked out in `Engine/Indexes/MissingIndexAdvice.cs`, from `sys.indexes` and `sys.index_columns` of the tables with a suggestion.
 - **ONLINE = ON** is offered only when `SERVERPROPERTY('EngineEdition')` is 3 (Enterprise/Developer), 5 (Azure SQL Database) or 8 (Managed Instance). Even then it's left off index types that reject it (columnstore, XML, spatial), with a note in the script.
 - `dm_db_index_physical_stats` returns one row per partition. The maintenance script **collapses** them into one statement per index.
 - Script generators are pure functions (rows + options → text) with unit tests in `SqlVitals.Engine.Tests`. The preview is `Desktop/Windows/SqlScriptWindow`.
