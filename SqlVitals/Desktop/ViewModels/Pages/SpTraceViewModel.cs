@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using SqlVitals.Desktop.Services;
 using SqlVitals.Engine.Models;
 using SqlVitals.Engine.Monitoring;
+using SqlVitals.Engine.Permissions;
 using SqlVitals.Engine.Repositories;
 using SqlVitals.Engine.Service;
 using SqlVitals.Engine.Tracing;
@@ -12,18 +13,15 @@ using SqlVitals.Engine.Verdicts;
 namespace SqlVitals.Desktop.ViewModels.Pages;
 
 /// <summary>
-/// Live SP Trace (#149, #188, #237, #238): stored-procedure calls streamed from an Extended Events session when
-/// the login can create one, per-procedure figures from the DMVs when it can't
-/// (<see cref="ISpTraceRepository"/>). Opening the page or Refresh never starts a trace: that runs
-/// a session on the server, so only Start Trace does, and leaving the page drops it. While it runs,
+/// Live SP Trace (#149, #188, #237, #238): stored-procedure calls streamed from an Extended Events session
+/// (<see cref="ISpTraceRepository"/>). A login that couldn't start, read and drop one can't start a
+/// trace: the verdict names what it is missing and has the GRANT for it. Opening the page or Refresh
+/// reads only that, and never starts a trace: a trace runs a session on the server, so only Start Trace does, and leaving the page drops it. While it runs,
 /// the timer polls it. The verdict says what the capture is doing. Each call says what called it
 /// and with which values, one row a call whichever events told of it (#308, <see cref="TraceCalls"/>).
 /// </summary>
 public sealed partial class SpTraceViewModel : PageViewModel
 {
-    /// <summary>The tabs: the calls, and the figures per procedure.</summary>
-    internal const int CallsTab = 0, ProceduresTab = 1;
-
     /// <summary>How many calls are kept; the oldest go first.</summary>
     internal const int MaxRowsRetained = 5000;
 
@@ -33,6 +31,9 @@ public sealed partial class SpTraceViewModel : PageViewModel
 
     // Every call kept, oldest first; the grid shows those the filters let through, newest first.
     private readonly SpTraceCallList _calls = new(MaxRowsRetained);
+
+    // What the login may do; null until it has been read, and Start finds out itself.
+    private TracePermissionReport? _permissions;
 
     private TraceSessionStatus _status = TraceSessionStatus.Stopped("SqlVitals_SpTrace");
 
@@ -54,7 +55,7 @@ public sealed partial class SpTraceViewModel : PageViewModel
 
         foreach (var box in FilterBoxes)
             box.PropertyChanged += OnFilterBoxChanged;
-        ApplyStatus();
+        UpdateVerdict();
         ApplyFilter();
     }
 
@@ -71,6 +72,7 @@ public sealed partial class SpTraceViewModel : PageViewModel
     /// <summary>A trace runs, or is starting: the button reads Stop Trace.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TraceButtonText))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleTraceCommand))]
     private bool _isTracing;
 
     public string TraceButtonText => IsTracing ? "■ Stop Trace" : "● Start Trace";
@@ -86,8 +88,11 @@ public sealed partial class SpTraceViewModel : PageViewModel
     /// start that fails says so and drops whatever session it left; a stop that fails says the
     /// session may be left on the server.
     /// </summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanToggleTrace))]
     private Task ToggleTrace() => IsTracing ? StopAsync() : StartAsync();
+
+    // Stop always can; Start, unless the login is known to be missing a permission.
+    private bool CanToggleTrace => IsTracing || _permissions is not { CanCapture: false };
 
     private async Task StartAsync()
     {
@@ -101,12 +106,14 @@ public sealed partial class SpTraceViewModel : PageViewModel
                 await DropAsync();
                 return;
             }
-            ApplyStatus();
-
-            // DMV mode has no per-call data, so send the user to the view that does have it.
-            if (_status.Mode == TraceMode.DmvFallback)
-                TabIndex = ProceduresTab;
+            UpdateVerdict();
             Poll(true);
+        }
+        catch (TracePermissionException ex)
+        {
+            // Taken away since the page was opened. Nothing was made on the server.
+            IsTracing = false;
+            ShowPermissions(ex.Report);
         }
         catch (Exception) when (_left)
         {
@@ -128,12 +135,12 @@ public sealed partial class SpTraceViewModel : PageViewModel
         try
         {
             _status = await _trace.StopTraceAsync();
-            ApplyStatus();
+            UpdateVerdict();
         }
         catch (Exception ex)
         {
             _status = _status with { IsRunning = false };
-            ApplyStatus();
+            UpdateVerdict();
             _dialogs.Warn($"The trace stopped, but the event session may not have been dropped: {ex.Message}", "SP Trace");
         }
     }
@@ -207,55 +214,42 @@ public sealed partial class SpTraceViewModel : PageViewModel
 
     protected override Task LoadAsync(CancellationToken cancel) => LoadAsync(PageRead.Refresh, cancel);
 
-    // Opening the page and Refresh read the procedures' figures, or poll a running trace; the
+    // Opening the page and Refresh read what the login may do, or poll a running trace; the
     // timer polls. Neither starts a trace.
     protected override Task LoadAsync(PageRead read, CancellationToken cancel)
     {
         _readingTimed = read == PageRead.Timed;
-        return _status.IsRunning || _readingTimed ? PollOnceAsync(cancel) : LoadProceduresAsync(cancel);
+        return _status.IsRunning || _readingTimed ? PollOnceAsync(cancel) : LoadPermissionsAsync(cancel);
     }
 
     protected override void ShowLoadError(Exception exception)
     {
         if (!_readingTimed)
-            ShowError("the procedure statistics", exception);
+            ShowError(_status.IsRunning ? "the calls" : "the login's permissions", exception);
     }
 
     private async Task PollOnceAsync(CancellationToken cancel)
     {
-        if (_status.Mode == TraceMode.ExtendedEvents)
+        var fresh = await _trace.PollTraceEventsAsync(cancel);
+        if (fresh.Count > 0)
         {
-            var fresh = await _trace.PollTraceEventsAsync(cancel);
-            if (fresh.Count > 0)
-            {
-                _calls.Add(fresh);
-                RefreshFilterChoices();   // and filters them again
-                UpdateVerdict();
-            }
-
-            _status = await _trace.GetTraceStatusAsync(cancel);
-            ApplyStatus();
+            _calls.Add(fresh);
+            RefreshFilterChoices();   // and filters them again
         }
-        await LoadProceduresAsync(cancel);
+        _status = await _trace.GetTraceStatusAsync(cancel);
+        UpdateVerdict();
     }
 
-    private async Task LoadProceduresAsync(CancellationToken cancel)
-    {
-        var rows = await _trace.PollProcedureStatsAsync(cancel);
+    private async Task LoadPermissionsAsync(CancellationToken cancel) => ShowPermissions(await _trace.CheckTracePermissionsAsync(cancel));
 
-        // A quiet interval yields no rows; keep the previous view rather than blanking it.
-        if (rows.Count == 0 && Procedures.IsFilled)
-            return;
-        Procedures.Replace(rows);
-        ShowsNoProcedures = rows.Count == 0;
+    private void ShowPermissions(TracePermissionReport permissions)
+    {
+        _permissions = permissions;
+        ToggleTraceCommand.NotifyCanExecuteChanged();
         UpdateVerdict();
     }
 
     // ── The calls ─────────────────────────────────────────────────────────
-
-    /// <summary>The tab shown: <see cref="CallsTab"/> or <see cref="ProceduresTab"/>.</summary>
-    [ObservableProperty]
-    private int _tabIndex = CallsTab;
 
     /// <summary>The calls the filters let through, newest first.</summary>
     public GridRows<SpTraceCall> Calls { get; } = [];
@@ -298,14 +292,6 @@ public sealed partial class SpTraceViewModel : PageViewModel
         Cleared?.Invoke();
         UpdateVerdict();
     }
-
-    // ── The procedures ────────────────────────────────────────────────────
-
-    /// <summary>What each procedure did since the last poll; kept through a quiet poll.</summary>
-    public GridRows<SpAggregateRow> Procedures { get; } = [];
-
-    [ObservableProperty]
-    private bool _showsNoProcedures = true;
 
     // ── The filters: on the calls kept, in the app ────────────────────────
 
@@ -484,51 +470,9 @@ public sealed partial class SpTraceViewModel : PageViewModel
     public Task<string?> PlanOfAsync(string objectName, CancellationToken cancel = default) =>
         _plans.GetObjectQueryPlanAsync(objectName, cancel);
 
-    // ── The status strip ──────────────────────────────────────────────────
-
-    /// <summary>"Idle", "Extended Events" or "DMV fallback".</summary>
-    [ObservableProperty]
-    private string _modeText = "Idle";
-
-    /// <summary>The theme brush the mode is drawn in: "Info", "Success" or "Warning".</summary>
-    [ObservableProperty]
-    private string _modeTone = "Info";
-
-    /// <summary>What the trace is doing, in a line, with what it lost.</summary>
-    [ObservableProperty]
-    private string _traceStatus = "";
-
-    private void ApplyStatus()
-    {
-        if (!_status.IsRunning)
-        {
-            (ModeText, ModeTone) = ("Idle", "Info");
-            TraceStatus = "Trace is not running. Press Start Trace to begin capturing stored-procedure calls.";
-        }
-        else if (_status.Mode == TraceMode.ExtendedEvents)
-        {
-            (ModeText, ModeTone) = ("Extended Events", "Success");
-            var text = $"Capturing live calls via session '{_status.SessionName}' — {_status.EventsCaptured:N0} captured.";
-
-            // The ring buffer discards silently under burst. Say so, rather than letting the view
-            // imply the server was quiet.
-            if (_status.EventsDropped > 0)
-                text += $"  ⚠ {_status.EventsDropped:N0} event(s) dropped by the ring buffer — raise Min duration to reduce volume.";
-            if (_status.TargetTruncated)
-                text += "  ⚠ Target data was truncated; some calls in this window were not read.";
-            TraceStatus = text;
-        }
-        else
-        {
-            (ModeText, ModeTone) = ("DMV fallback", "Warning");
-            TraceStatus = _status.Reason ?? "Per-call tracing is unavailable; showing per-procedure aggregates from DMV counters.";
-        }
-        UpdateVerdict();
-    }
-
     // ── The verdict ───────────────────────────────────────────────────────
 
-    private void UpdateVerdict() => Verdict = SpTraceVerdict.From(_status, VerdictCalls, Procedures.Count, MinDurationMs);
+    private void UpdateVerdict() => Verdict = SpTraceVerdict.From(_status, VerdictCalls, MinDurationMs, _permissions);
 
     // The calls the verdict speaks of, and Show the slowest picks from: all of them, but SqlVitals's
     // own while they're hidden (#237), or its ring-buffer read would often be the slowest.
@@ -541,13 +485,23 @@ public sealed partial class SpTraceViewModel : PageViewModel
         SpTraceVerdict.Start when CanToggle(on: true) => ToggleTraceCommand.ExecuteAsync(null),
         SpTraceVerdict.Stop when CanToggle(on: false) => ToggleTraceCommand.ExecuteAsync(null),
         SpTraceVerdict.ShowSlowest                    => ShowSlowest(),
+        SpTraceVerdict.CheckAgain                     => RefreshAsync(),
+        SpTraceVerdict.Grant                          => ShowGrant(),
         _                                             => Task.CompletedTask,
     };
+
+    // The GRANT for what the login is missing, with what else it allows; the DBA runs it.
+    private Task ShowGrant()
+    {
+        if (_permissions is { GrantScript: { } script, Warning: var warning })
+            _dialogs.ShowSqlScript(new SqlScript("Permissions to capture calls", warning ?? "", script, "SqlVitalsCapturePermissions.sql"), modal: true);
+        return Task.CompletedTask;
+    }
 
     // The verdict's Start or Stop, as the button: not while a start runs, which the button waits for.
     private bool CanToggle(bool on) => IsTracing != on && !ToggleTraceCommand.IsRunning;
 
-    // The verdict's Show the slowest: on Live Calls, selected, in view and in the drawer; the
+    // The verdict's Show the slowest: selected, in view and in the drawer; the
     // filters cleared first if they hide it.
     private Task ShowSlowest()
     {
@@ -557,7 +511,6 @@ public sealed partial class SpTraceViewModel : PageViewModel
             ClearFilters();
         if (!Calls.Contains(slowest))
             HoldingFilters(() => (HideResets, HideExecuteSql, HideSqlVitals) = (false, false, false));   // the defaults hide it too
-        TabIndex     = CallsTab;
         SelectedCall = slowest;
         ShowRow?.Invoke(slowest);
         return Task.CompletedTask;

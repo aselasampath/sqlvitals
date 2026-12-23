@@ -172,6 +172,9 @@ public class WaitStatsRepository(SqlTarget target, ServerCapabilitiesCache capab
     // ── Live SP trace (delegated to SpTraceRepository) ────────────────
     // Those that hold its gate run off the caller's thread: a cancelled one lets go of the gate even
     // while the window's thread waits, on closing, for the session to be dropped (#288).
+    public Task<SqlVitals.Engine.Permissions.TracePermissionReport> CheckTracePermissionsAsync(CancellationToken cancellationToken = default)
+        => _spTrace.CheckTracePermissionsAsync(cancellationToken: cancellationToken);
+
     public Task<SqlVitals.Engine.Models.TraceSessionStatus> StartTraceAsync(SqlVitals.Engine.Models.SpTraceOptions options, CancellationToken cancellationToken = default)
         => Task.Run(() => _spTrace.StartTraceAsync(options, cancellationToken: cancellationToken), CancellationToken.None);
 
@@ -186,9 +189,6 @@ public class WaitStatsRepository(SqlTarget target, ServerCapabilitiesCache capab
 
     public Task<IReadOnlyList<SqlVitals.Engine.Models.SpTraceEvent>> PollTraceEventsAsync(CancellationToken cancellationToken = default)
         => Task.Run(() => _spTrace.PollTraceEventsAsync(cancellationToken: cancellationToken), CancellationToken.None);
-
-    public Task<IReadOnlyList<SqlVitals.Engine.Models.SpAggregateRow>> PollProcedureStatsAsync(CancellationToken cancellationToken = default)
-        => Task.Run(() => _spTrace.PollProcedureStatsAsync(cancellationToken: cancellationToken), CancellationToken.None);
 
     public Task<IReadOnlyList<SqlVitals.Engine.Models.SpAggregateRow>> GetProcedureStatsTotalsAsync(int topN = 25, CancellationToken cancellationToken = default)
         => _spTrace.GetProcedureStatsTotalsAsync(topN, cancellationToken: cancellationToken);

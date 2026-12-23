@@ -126,8 +126,8 @@ The page is live but isn't updating: you paused it, its auto-refresh isn't start
 
 ## SP Trace
 
-**The badge says "DMV fallback".**
-Your login can't create Extended Events sessions. You still get per-procedure totals. For per-call rows, see [SP Trace → Permissions](SP-Trace.md#permissions).
+**It says "This login can't capture calls", and Start Trace is unavailable.**
+The login lacks a permission to make or read an Extended Events session. The verdict names it and has the `GRANT` for a DBA; press **Check again** afterwards. Before 0.103.0 the page showed per-procedure totals instead ("DMV fallback"); **Resource Queries → Group by object** has those. See [SP Trace → Permissions](SP-Trace.md#permissions).
 
 **Is a trace session left running on my server?**
 Not after you stop it. It's dropped on Stop, when you leave the page, and when the app exits. Closing the window only hides it to the notification area, and a running trace keeps running until you stop it or choose **Exit**. A session left by a crash is removed at the next Start. To check or remove it by hand, see [SP Trace → Under the hood](SP-Trace.md#under-the-hood).

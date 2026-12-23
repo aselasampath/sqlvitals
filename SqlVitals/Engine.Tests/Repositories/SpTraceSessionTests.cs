@@ -1,6 +1,7 @@
 using System.Data;
 using SqlVitals.Engine.Errors;
 using SqlVitals.Engine.Models;
+using SqlVitals.Engine.Permissions;
 using SqlVitals.Engine.Repositories;
 
 namespace SqlVitals.Engine.Tests.Repositories;
@@ -14,11 +15,16 @@ public class SpTraceSessionTests
     private const string Create = "CREATE EVENT SESSION", Drop = "DROP EVENT SESSION";
 
     private static DataTable? Answer(string sql, params string[] sessions) =>
-        sql.Contains("SERVERPROPERTY('EngineEdition')", StringComparison.OrdinalIgnoreCase)
+        sql.Contains("AlterAny", StringComparison.Ordinal) ? Permissions(1)
+        : sql.Contains("SERVERPROPERTY('EngineEdition')", StringComparison.OrdinalIgnoreCase)
             ? RecordingConnection.Row(("Edition", 3), ("ProductVersion", "16.0.4135.4"))
-        : sql.Contains("HasPerm", StringComparison.Ordinal) ? RecordingConnection.Row(("HasPerm", 1))
         : sql.Contains("@prefix", StringComparison.Ordinal) ? RecordingConnection.Column("Name", sessions)
         : null;
+
+    // SQL Server 2022's answer: every permission, or all but the one to drop.
+    private static DataTable Permissions(int drop) => RecordingConnection.Row(
+        ("Edition", 3), ("LoginName", "app"), ("UserName", "app"), ("DatabaseName", "SalesDb"), ("LoginIsOwn", 1), ("AlterAny", 0),
+        ("CreateAny", 1), ("EnableAny", 1), ("DisableAny", 1), ("DropAny", drop), ("ViewState", 0), ("ViewPerformanceState", 1));
 
     private static SpTraceRepository Repository(RecordingConnection conn) =>
         new(new SqlTarget("Server=sql01")) { Connect = () => conn };
@@ -36,7 +42,7 @@ public class SpTraceSessionTests
         Assert.Empty(conn.Commands);
 
         var started = await repo.StartTraceAsync(SpTraceOptions.Default);
-        Assert.True(started.Mode == TraceMode.ExtendedEvents, started.Reason);
+        Assert.True(started.IsRunning);
         Assert.False(TraceSessionName.IsLeftover(started.SessionName, SqlTarget.DefaultTraceSessionName));
 
         conn.Commands.Clear();
@@ -127,5 +133,31 @@ public class SpTraceSessionTests
         Assert.Equal(!batches, created.Contains("object_type, 'P%'", StringComparison.Ordinal));
         new Microsoft.SqlServer.TransactSql.ScriptDom.TSql170Parser(true).Parse(new StringReader(created), out var errors);
         Assert.Empty(errors);
+    }
+
+    [Fact]
+    public async Task WithoutThePermissionToDrop_NothingIsMadeOnTheServer()
+    {
+        var conn = new RecordingConnection { Answer = sql => sql.Contains("AlterAny", StringComparison.Ordinal) ? Permissions(0) : Answer(sql) };
+        var repo = Repository(conn);
+
+        var refused = await Assert.ThrowsAsync<TracePermissionException>(() => repo.StartTraceAsync(SpTraceOptions.Default));
+
+        Assert.Equal("DROP ANY EVENT SESSION", Assert.Single(refused.Report.Missing).Permission);
+        Assert.DoesNotContain(conn.Commands, c => c.Sql.Contains("EVENT SESSION [", StringComparison.Ordinal));
+        Assert.False((await repo.StopTraceAsync()).IsRunning);
+        Assert.Empty(await repo.PollTraceEventsAsync());
+    }
+
+    [Fact]
+    public async Task ASessionTheServerRefuses_IsDropped_AndTheStartFails()
+    {
+        var conn = new RecordingConnection { Answer = sql => Answer(sql), Fails = ("STATE = START", new InvalidOperationException("Read-only.")) };
+        var repo = Repository(conn);
+
+        await Assert.ThrowsAsync<WaitStatsException>(() => repo.StartTraceAsync(SpTraceOptions.Default));
+
+        Assert.Contains(Drop, conn.Commands[^1].Sql, StringComparison.Ordinal);
+        Assert.False((await repo.GetTraceStatusAsync()).IsRunning);
     }
 }

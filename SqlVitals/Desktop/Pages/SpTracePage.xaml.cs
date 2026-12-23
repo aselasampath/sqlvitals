@@ -119,25 +119,18 @@ public partial class SpTracePage : Page, IPageContext, IDetailsSource
         ViewModel.Cleared += ClearDetail;
         ViewModel.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(SpTraceViewModel.IsTracing) or nameof(SpTraceViewModel.ModeTone))
+            if (e.PropertyName is nameof(SpTraceViewModel.IsTracing))
                 Paint();
         };
         Paint();
     }
 
-    // Start is green, Stop amber; the mode badge in its tone: the colour, its outline and a wash of it behind.
+    // Start is green, Stop amber.
     private void Paint()
     {
         var trace = ViewModel.IsTracing ? "Warning" : "Success";
         BtnTrace.SetResourceReference(Control.ForegroundProperty, trace);
         BtnTrace.SetResourceReference(Control.BorderBrushProperty, trace);
-        BtnTrace.Background = Wash(trace);
-
-        var mode = ViewModel.ModeTone;
-        TxtModeBadge.SetResourceReference(TextBlock.ForegroundProperty, mode);
-        ModeBadge.SetResourceReference(Border.BorderBrushProperty, mode);
-        ModeBadge.Background = Wash(mode);
+        BtnTrace.Background = ThemeResources.Wash((Color)FindResource(trace + "Color"), 0x1A);
     }
-
-    private Brush Wash(string brushKey) => ThemeResources.Wash((Color)FindResource(brushKey + "Color"), 0x1A);
 }

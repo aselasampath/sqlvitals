@@ -77,7 +77,7 @@ Every screen is one click away in the sidebar, with a dot on the ones that have 
 
    That covers almost every screen. Agent Jobs and Backups also read msdb, the Security Audit needs
    `VIEW ANY DEFINITION` to list logins and users, Table Statistics reads a statistics object only where the login
-   may read its columns, and the SP Trace's per-call mode needs one more grant:
+   may read its columns, and SP Trace needs permission to make an event session:
    see [Server Impact and Permissions](docs/Server-Impact-and-Permissions.md). Not sure what your login has?
    SqlVitals checks it for you in the next step.
 3. On first launch SqlVitals walks you through three steps: **Connect** to your server, **Check** which permissions

@@ -5,6 +5,7 @@ using SqlVitals.Desktop.Tests.Fakes;
 using SqlVitals.Desktop.ViewModels;
 using SqlVitals.Desktop.ViewModels.Pages;
 using SqlVitals.Engine.Models;
+using SqlVitals.Engine.Permissions;
 using SqlVitals.Engine.Verdicts;
 
 namespace SqlVitals.Desktop.Tests;
@@ -24,7 +25,7 @@ public sealed class SpTraceViewModelTests
 
     private static readonly DateTime Now = DateTime.Now;
 
-    private static readonly TraceSessionStatus Running = new(true, TraceMode.ExtendedEvents, "SqlVitals_SpTrace", null, 5, 0, false);
+    private static readonly TraceSessionStatus Running = new(true, "SqlVitals_SpTrace", 5, 0, false);
 
     private static SpTraceEvent Call(int secondsAgo, string proc, long ms, int spid, string app, string database = "SalesDb") =>
         new(Now.AddSeconds(-secondsAgo), "rpc_completed", proc, "P", database, ms, ms / 3, ms * 41, 0, ms / 100, 12, spid, "svc_orders", app,
@@ -39,11 +40,9 @@ public sealed class SpTraceViewModelTests
         Call(1, "dbo.usp_ShipOrder", 96, 77, "OrderService"),
     ];
 
-    private static readonly SpAggregateRow[] Procedures =
-    [
-        new("SalesDb", "dbo", "usp_GetOrderHistory", 1, 1_840, 1_840, 1_840, 610, 75_440, 75_440, Now),
-        new("SalesDb", "dbo", "usp_PriceBasket", 2, 40, 42, 80, 13, 1_640, 3_280, Now),
-    ];
+    // SQL Server 2022, a login missing one of the narrow permissions.
+    private static readonly TracePermissionReport CantDrop = TracePermissions.Evaluate(
+        new(2, "app", "app", "SalesDb", true, AlterAny: false, CreateAny: true, EnableAny: true, DisableAny: true, DropAny: false, ViewState: false, ViewPerformanceState: true));
 
     // A server whose trace starts as Extended Events, and polls the calls given, once each.
     private static FakeRepository Repo(List<string>? calls = null, TraceSessionStatus? started = null)
@@ -55,7 +54,7 @@ public sealed class SpTraceViewModelTests
             StopTraceAsync          = () => { calls?.Add("stop"); return Task.FromResult(TraceSessionStatus.Stopped("SqlVitals_SpTrace")); },
             GetTraceStatusAsync     = () => Task.FromResult(started ?? Running),
             PollTraceEventsAsync    = () => Task.FromResult(polls.Count > 0 ? polls.Dequeue() : []),
-            PollProcedureStatsAsync = () => Task.FromResult<IReadOnlyList<SpAggregateRow>>(Procedures),
+            CheckTracePermissionsAsync = () => Task.FromResult(TracePermissionReport.Granted),
             GetObjectQueryPlanAsync = name => Task.FromResult<string?>($"<plan of {name}/>"),
         };
     }
@@ -77,7 +76,7 @@ public sealed class SpTraceViewModelTests
     private static void Tick(MultiFilterChoices box, params string[] values) => MultiFilterChoicesTests.Tick(box, values);
 
     [Fact]
-    public async Task Opened_ReadsTheProcedures_AndStartsNothing()
+    public async Task Opened_ReadsThePermissions_AndStartsNothing()
     {
         var calls = new List<string>();
         var (model, shell) = Connected(Repo(calls));
@@ -85,10 +84,9 @@ public sealed class SpTraceViewModelTests
         await model.OnNavigatedToAsync();
 
         Assert.Empty(calls);
-        Assert.Equal(["usp_GetOrderHistory", "usp_PriceBasket"], model.Procedures.Select(p => p.ProcedureName));
-        Assert.False(model.ShowsNoProcedures);
+        Assert.True(model.ToggleTraceCommand.CanExecute(null));
         Assert.Equal("Not capturing", model.Verdict!.Headline);
-        Assert.Equal(("Idle", "Info", "● Start Trace"), (model.ModeText, model.ModeTone, model.TraceButtonText));
+        Assert.Equal("● Start Trace", model.TraceButtonText);
         Assert.Equal("No calls captured yet.", model.NoCalls);
         Assert.False(model.IsPolling);
         Assert.Equal("Read Load", shell.Reports[^1]);
@@ -109,8 +107,6 @@ public sealed class SpTraceViewModelTests
         Assert.Equal(["start 25 ms"], calls);
         Assert.True(model.IsTracing);
         Assert.Equal("■ Stop Trace", model.TraceButtonText);
-        Assert.Equal(("Extended Events", "Success"), (model.ModeText, model.ModeTone));
-        Assert.StartsWith("Capturing live calls via session 'SqlVitals_SpTrace' — 5 captured.", model.TraceStatus);
         Assert.True(model.IsPolling);
         Assert.Equal(TimeSpan.FromSeconds(2), model.PollInterval);
         Assert.Equal("Context", shell.Reports[^1]);
@@ -143,22 +139,54 @@ public sealed class SpTraceViewModelTests
         Assert.Equal(["start 0 ms", "stop"], calls);
         Assert.False(model.IsTracing);
         Assert.False(model.IsPolling);
-        Assert.Equal("Idle", model.ModeText);
         Assert.Empty(_dialogs.Shown);
     }
 
     [Fact]
-    public async Task ADmvFallback_OpensByProcedure()
+    public async Task AMissingPermission_IsNamed_WithItsGrant_AndCheckAgainMakesStartAvailable()
     {
-        var fallback = new TraceSessionStatus(true, TraceMode.DmvFallback, "SqlVitals_SpTrace", "This login lacks ALTER ANY EVENT SESSION.", 0, 0, false);
-        var (model, _) = Connected(Repo(started: fallback));
+        var calls = new List<string>();
+        var repo  = Repo(calls);
+        repo.CheckTracePermissionsAsync = () => Task.FromResult(CantDrop);
+        var (model, _) = Connected(repo);
+        Assert.True(model.ToggleTraceCommand.CanExecute(null));   // not known yet: Start finds out
+
+        await model.OnNavigatedToAsync();
+
+        Assert.False(model.ToggleTraceCommand.CanExecute(null));
+        Assert.Equal((VerdictLevel.Warning, "This login can't capture calls"), (model.Verdict!.Level, model.Verdict.Headline));
+        Assert.Contains("DROP ANY EVENT SESSION, to drop it", model.Verdict.Why);
+        Assert.Equal([SpTraceVerdict.Grant, SpTraceVerdict.CheckAgain], model.Verdict.Actions.Select(a => a.Key));
+
+        await model.ActCommand.ExecuteAsync(model.Verdict.Actions[0]);
+        var script = Assert.Single(_dialogs.Scripts);
+        Assert.EndsWith("GRANT DROP ANY EVENT SESSION TO [app];", script.Text);
+        Assert.Contains("every event session on the server", script.Notice);
+
+        repo.CheckTracePermissionsAsync = () => Task.FromResult(TracePermissionReport.Granted);
+        await model.ActCommand.ExecuteAsync(model.Verdict.Actions[1]);
+        Assert.True(model.ToggleTraceCommand.CanExecute(null));
+        Assert.Equal("Not capturing", model.Verdict.Headline);
+        Assert.Empty(calls);
+    }
+
+    [Fact]
+    public async Task APermissionTakenAwaySinceThePageOpened_IsFoundByStart_WithNoMessageBox()
+    {
+        var calls = new List<string>();
+        var repo  = Repo(calls);
+        repo.StartTraceAsync = _ => Task.FromException<TraceSessionStatus>(new TracePermissionException(CantDrop));
+        var (model, _) = Connected(repo);
+        await model.OnNavigatedToAsync();
 
         await model.ToggleTraceCommand.ExecuteAsync(null);
 
-        Assert.Equal(SpTraceViewModel.ProceduresTab, model.TabIndex);
-        Assert.Equal(("DMV fallback", "Warning"), (model.ModeText, model.ModeTone));
-        Assert.Equal("This login lacks ALTER ANY EVENT SESSION.", model.TraceStatus);
-        Assert.Equal("Capturing totals per procedure only", model.Verdict!.Headline);
+        Assert.False(model.IsTracing);
+        Assert.False(model.IsPolling);
+        Assert.Equal("This login can't capture calls", model.Verdict!.Headline);
+        Assert.False(model.ToggleTraceCommand.CanExecute(null));
+        Assert.Empty(_dialogs.Shown);
+        Assert.Empty(calls);   // nothing was made, so nothing is dropped
     }
 
     [Fact]
@@ -248,15 +276,15 @@ public sealed class SpTraceViewModelTests
     }
 
     [Fact]
-    public async Task Leaving_CancelsTheProceduresRead_AndSaysNothing()
+    public async Task Leaving_CancelsThePermissionsRead_AndSaysNothing()
     {
-        var reading = new TaskCompletionSource<IReadOnlyList<SpAggregateRow>>();
+        var reading = new TaskCompletionSource<TracePermissionReport>();
         var repo = Repo();
-        repo.PollProcedureStatsAsync = () => reading.Task;
+        repo.CheckTracePermissionsAsync = () => reading.Task;
         var (model, shell) = Connected(repo);
 
         var shown = model.OnNavigatedToAsync();
-        var token = repo.Tokens[nameof(FakeRepository.PollProcedureStatsAsync)];
+        var token = repo.Tokens[nameof(FakeRepository.CheckTracePermissionsAsync)];
         model.OnNavigatedFrom();
 
         Assert.True(token.IsCancellationRequested);
@@ -456,59 +484,32 @@ public sealed class SpTraceViewModelTests
         SpTraceCall? shown = null;
         model.ShowRow += call => shown = call;
         model.Search = "Basket";
-        model.TabIndex = SpTraceViewModel.ProceduresTab;
 
         await model.ActCommand.ExecuteAsync(new VerdictAction(SpTraceVerdict.ShowSlowest, "Show the slowest"));
 
         Assert.Equal("dbo.usp_GetOrderHistory", model.SelectedCall!.Event.ObjectName);
         Assert.Same(model.SelectedCall, shown);
         Assert.Equal("", model.Search);
-        Assert.Equal(SpTraceViewModel.CallsTab, model.TabIndex);
         model.OnNavigatedFrom();
-    }
-
-    [Fact]
-    public async Task AQuietPoll_KeepsTheProceduresShown()
-    {
-        var repo = Repo();
-        var (model, _) = Connected(repo);
-        await model.OnNavigatedToAsync();
-        repo.PollProcedureStatsAsync = () => Task.FromResult<IReadOnlyList<SpAggregateRow>>([]);
-
-        await model.RefreshAsync();
-
-        Assert.Equal(2, model.Procedures.Count);
-    }
-
-    [Fact]
-    public async Task NoProcedureActivity_SaysSo()
-    {
-        var repo = Repo();
-        repo.PollProcedureStatsAsync = () => Task.FromResult<IReadOnlyList<SpAggregateRow>>([]);
-        var (model, _) = Connected(repo);
-
-        await model.OnNavigatedToAsync();
-
-        Assert.True(model.Procedures.IsFilled);
-        Assert.Empty(model.Procedures);
-        Assert.True(model.ShowsNoProcedures);
     }
 
     [Fact]
     public async Task AFailedRead_SaysSoInTheVerdict_ButAFailedPollOnlyInTheTopBar()
     {
         var repo = Repo();
-        repo.PollProcedureStatsAsync = () => Task.FromException<IReadOnlyList<SpAggregateRow>>(new InvalidOperationException("Timeout expired."));
+        repo.CheckTracePermissionsAsync = () => Task.FromException<TracePermissionReport>(new InvalidOperationException("Timeout expired."));
         var (model, shell) = Connected(repo);
 
         await model.OnNavigatedToAsync();
 
-        Assert.Equal((VerdictLevel.Unknown, "Couldn't read the procedure statistics"), (model.Verdict!.Level, model.Verdict.Headline));
+        Assert.Equal((VerdictLevel.Unknown, "Couldn't read the login's permissions"), (model.Verdict!.Level, model.Verdict.Headline));
         Assert.Equal("Error: Timeout expired. Refresh to try again.", model.Verdict.Why);
         Assert.Equal("Error Load: Timeout expired.", shell.Reports[^1]);
 
         // Running: a poll that fails says so in the top bar; the trace and its verdict carry on.
         await model.ToggleTraceCommand.ExecuteAsync(null);
+        Tick(2);
+        repo.PollTraceEventsAsync = () => Task.FromException<IReadOnlyList<SpTraceEvent>>(new InvalidOperationException("Timeout expired."));
         Tick(2);
         Assert.Equal("Error Timed: Timeout expired.", shell.Reports[^1]);
         Assert.Equal("Capturing: 5 calls so far", model.Verdict!.Headline);
@@ -784,7 +785,7 @@ public sealed class SpTraceViewModelTests
         // A poll that then fails, a stop that fails, and leaving, with the value on screen.
         Tick(2);
         repo.StopTraceAsync = () => Task.FromException<TraceSessionStatus>(new InvalidOperationException("The server said no."));
-        var said = new List<string?> { model.Verdict!.Headline, model.Verdict.Why, model.ModeText, model.SaveState()?.ToString() };
+        var said = new List<string?> { model.Verdict!.Headline, model.Verdict.Why, model.SaveState()?.ToString() };
         model.OnNavigatedFrom();
         said.AddRange(shell.Reports);
         said.AddRange(shell.Readings);

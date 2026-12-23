@@ -2,18 +2,18 @@
 
 **🛰️ SP Trace** shows **stored-procedure calls as they happen**: which procedure, how long it took, how much CPU and I/O it used, and who called it. It's like a lightweight, stored-procedure-only Profiler.
 
-> **Where:** sidebar → 🛰️ SP Trace · **Use it when:** you need to see exactly what an application is calling, or catch an intermittently slow procedure · **Needs:** `VIEW SERVER STATE`; per-call rows also need an Extended Events permission (see [Permissions](#permissions))
+> **Where:** sidebar → 🛰️ SP Trace · **Use it when:** you need to see exactly what an application is calling, or catch an intermittently slow procedure · **Needs:** permission to make an event session and read it; the page checks, and has the `GRANT` (see [Permissions](#permissions))
 
 ## How to use it
 
-**The verdict** (from 0.65.0) says what the capture is doing: *Not capturing* (with **Start Trace**), *Capturing; no call yet*, *Capturing: 5 calls so far* with the slowest call, *Capturing totals per procedure only* in [DMV mode](#two-capture-modes), *Stopped, with 1,204 calls captured*, or, in amber, *Capturing, but 340 events were dropped*. **Start Trace**, **Stop Trace** and **Show the slowest** do what they say. See [The page template](Getting-Started.md#verdict-first-then-the-detail).
+**The verdict** (from 0.65.0) says what the capture is doing: *Not capturing* (with **Start Trace**), *Capturing; no call yet*, *Capturing: 5 calls so far* with the slowest call, *This login can't capture calls* with what it is [missing](#permissions), *Stopped, with 1,204 calls captured*, or, in amber, *Capturing, but 340 events were dropped*. **Start Trace**, **Stop Trace** and **Show the slowest** do what they say. See [The page template](Getting-Started.md#verdict-first-then-the-detail).
 
 ![SP Trace: the verdict says the trace is capturing, 5 calls so far, above the trace's controls and the calls](images/page-template/sp-trace.png)
 
 1. Set **Min duration (ms)**: only calls at least this slow are captured. **On a busy server, start high** (e.g. 100 ms) and lower it if needed.
 2. Pick a **Poll** interval: how often new calls are fetched.
-3. Press **● Start Trace**. The badge in the status strip shows the [capture mode](#two-capture-modes).
-4. Watch the **Live Calls** tab fill. **Auto-scroll** keeps the newest call in view. **Clear** empties the list.
+3. Press **● Start Trace**. It's unavailable while the login lacks a [permission](#permissions).
+4. Watch the calls come in. **Auto-scroll** keeps the newest call in view. **Clear** empties the list.
 5. Press **■ Stop Trace** when you're done. The trace also stops when you leave the page or [exit the app](#closing-sqlvitals-while-a-trace-runs). Closing or minimizing the window only [hides it to the notification area](Notifications-and-Tray.md#running-in-the-notification-area) by default, and a running trace **keeps running** until you stop it or choose **Exit**.
 
 ### Closing SqlVitals while a trace runs
@@ -28,6 +28,8 @@ SqlVitals drops the trace's event session from the server before it closes, so n
 A session that a crash left behind goes the same way. SqlVitals drops only sessions it made itself on this PC, and never one that another running copy uses. A session made on **another** PC is dropped by SqlVitals on that PC.
 
 ### Live Calls tab
+
+> From 0.103.0 the calls are the whole page. **By Procedure** is gone: for what each procedure costs, use [Resource Queries](Resource-Queries.md) → **Group by object**.
 
 One row per call: **Time, Procedure, Parameters / SQL, Dur (ms), CPU (ms), Reads, Physical, Writes, Rows, Result, Called by, Level, SPID, Login, Application, Host, Event**. A procedure another one called has its own row too; [Called by and Level](#called-by-and-level) say which.
 
@@ -83,41 +85,33 @@ A procedure that calls itself shows the outer call as its caller.
 
 - **The caller hasn't ended yet.** A caller's event comes in after its children's, so a procedure still running leaves its children without one. Until it ends they show level 1, and **Top-level only** shows them; Called by and Level fill in at the poll after it ends, on the same rows.
 - **The procedure was run without the word `EXEC`** (`dbo.A 1` as the first line of a batch). Only batches that contain `EXEC` are captured, so its caller isn't known, and it has no CPU, reads or result.
-- **The caller's event was lost**: dropped by the ring buffer under load (the status strip says so), or the caller is in another database (the trace captures only the connected one).
+- **The caller's event was lost**: dropped by the ring buffer under load (the verdict says so), or the caller is in another database (the trace captures only the connected one).
 - **The event has no activity id.** Then Level is empty too; a client's event is still the client's.
 
 **Min duration** doesn't break it: a procedure never runs longer than the one that called it, so if a call was captured, its caller was too. A function or trigger in between isn't captured, so a procedure it called shows the procedure above it as its caller.
 
 > **Known limit:** the server's event timestamps are in whole milliseconds. A call that took under a millisecond, made straight before another one, can be read as called by that next one (its level one too deep). It's still counted as nested, so **Top-level only** totals stay right.
 
-### By Procedure tab
-
-One row per procedure: **Executions, Avg (ms), Total (ms), Max ever (ms), Avg CPU (ms), Avg Reads, Last Run**. Sort by **Total (ms)** to see what costs most overall, or by **Avg (ms)** to see what's slow per call.
-
-## Two capture modes
-
-SqlVitals picks the mode automatically when you press Start. The badge shows which is active, and the fallback mode always says why.
-
-| Mode | You get | Needs |
-|---|---|---|
-| **Extended Events** | **Every call** as its own row, with login, application, host, SPID and statement | `VIEW SERVER STATE` + permission to create an event session |
-| **DMV fallback** | **Per-procedure totals** for each poll window: executions, duration, CPU, reads | `VIEW SERVER STATE` only |
-
-A missing permission never breaks the page. It simply falls back.
-
 ## Permissions
 
-To get per-call rows, a DBA grants:
+**Changed in 0.103.0.** Opening the page needs none of these. SqlVitals checks them when the page opens and again at **Start Trace**. If one is missing, the verdict names it, **Show the GRANT script** has the lines for your login and server version, and **Check again** reads them again once a DBA has run it.
 
-```sql
--- SQL Server (on-premises) / Managed Instance — server-level, in master
-GRANT ALTER ANY EVENT SESSION TO [your_login];
+A capture has to create an event session, start it, read it, stop it and drop it:
 
--- Azure SQL Database — database-level, in the user database
-GRANT ALTER ANY DATABASE EVENT SESSION TO [your_user];
-```
+| Step | SQL Server 2017, 2019 | SQL Server 2022 and later | Managed Instance | Azure SQL Database |
+|---|---|---|---|---|
+| Create | `ALTER ANY EVENT SESSION` | `CREATE ANY EVENT SESSION` | `ALTER ANY EVENT SESSION` | `ALTER ANY DATABASE EVENT SESSION` |
+| Start | *(the same)* | `ALTER ANY EVENT SESSION ENABLE` | *(the same)* | *(the same)* |
+| Stop | *(the same)* | `ALTER ANY EVENT SESSION DISABLE` | *(the same)* | *(the same)* |
+| Drop | *(the same)* | `DROP ANY EVENT SESSION` | *(the same)* | *(the same)* |
+| Read | `VIEW SERVER STATE` | `VIEW SERVER PERFORMANCE STATE` | `VIEW SERVER STATE` | `VIEW DATABASE STATE` |
 
-> ⚠️ **What this allows:** the login can create, start, stop and drop **any** Extended Events session on that server (or database), not just SqlVitals'. If that's too broad for your environment, don't grant it. The DMV fallback still reports per-procedure executions, duration, CPU and reads.
+- **A broader permission counts too**: `ALTER ANY EVENT SESSION` or `VIEW SERVER STATE` on 2022 and later, or sysadmin.
+- **Without all of them nothing is created**, so no session is left that the login can't drop. There is no fallback to totals any more.
+- **On Azure** the narrow permissions count if the login has them, but the script asks for the broad ones: the narrow ones haven't been tested there.
+- **Settings → Check permissions** doesn't ask for these: its script only grants reads.
+
+> ⚠️ **What this also allows:** each one covers **every** event session on the server (or database), not only SqlVitals', so the login could start, stop or drop someone else's; with `ALTER ANY EVENT SESSION` it could change them too. A capture also shows the SQL and the parameter values other users send. If that's too broad for your environment, don't grant it: the rest of SqlVitals works without.
 
 ## Impact on the server
 
@@ -128,7 +122,7 @@ Tracing a busy server isn't free, so SP Trace:
 - **never starts on its own**; you press Start;
 - captures **only the connected database**;
 - caps its buffer (4 MB, 1,000 events) and applies **Min duration** on the server, so fast calls cost almost nothing;
-- **warns you** in the status strip if events are dropped or truncated, instead of making the server look quiet.
+- **warns you** in the verdict if events are dropped or truncated, instead of making the server look quiet.
 
 ---
 
@@ -147,15 +141,13 @@ Tracing a busy server isn't free, so SP Trace:
 | `module_end` | Each procedure that ran, nested ones included: its duration and rows, no CPU, reads or writes |
 | `error_reported` | Errors over severity 10. `rpc_completed` says *OK* after `RAISERROR` and after a statement that failed, so its own result isn't enough. One a `TRY … CATCH` took doesn't count |
 
-`module_end` is narrowed to stored procedures by `object_type`, and the batches by their text, on the server. SQL Server 2017 to 2025 accept both. Where a server refuses, `CreateAndStartSessionAsync` retries without them and the app filters instead.
+`module_end` is narrowed to stored procedures by `object_type`, and the batches by their text, on the server. SQL Server 2017 to 2025 accept both. Where a server refuses the first, `CreateAndStartSessionAsync` retries without it and the app filters instead; where it refuses the second, no batches are captured, as every query would push the calls out of the buffer.
 
 **Scope.** Azure SQL Database uses a database-scoped session (`ON DATABASE`, `sys.dm_xe_database_sessions` / `_session_targets`). On-premises uses the server-scoped equivalents. The branch follows `IsAzureSqlDatabaseAsync()`.
 
-**Mode choice.** `SpTraceRepository.CanCreateEventSessionAsync` runs `HAS_PERMS_BY_NAME(... 'ALTER ANY EVENT SESSION')` (or the database equivalent) at start.
+**Permission check.** `SpTrace/Permissions.sql` asks `HAS_PERMS_BY_NAME` for each name; `NULL` means the server doesn't have it. `TracePermissions.Evaluate`, a pure function, says what is missing and writes the script. `StartTraceAsync` checks again and throws `TracePermissionException` before it makes anything.
 
-**DMV fallback** diffs two snapshots of `sys.dm_exec_procedure_stats` (`ProcedureStatsDelta`) to get per-window activity.
-
-**Parsing.** Ring-buffer XML is shredded in C# (`SpTraceXmlParser`), not with T-SQL `.nodes()`, so the monitored server doesn't spend CPU on it. Both helpers are pure and carry most of the unit tests.
+**Parsing.** Ring-buffer XML is shredded in C# (`SpTraceXmlParser`), not with T-SQL `.nodes()`, so the monitored server doesn't spend CPU on it. It is pure, and unit-tested.
 
 **Values** are read by `CallTextReader`, with ScriptDom: Extended Events has no field for parameters, but writes the call as T-SQL. A variable is replaced by a value only when the text says what it holds.
 

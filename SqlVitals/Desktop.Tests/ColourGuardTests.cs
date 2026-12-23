@@ -34,7 +34,7 @@ public sealed class ColourGuardTests
         ["Pages/Settings/ConnectionEditor.xaml"]     = 2,
         ["Pages/Settings/SettingsStyles.xaml"]       = 2,
         ["Pages/SettingsPage.xaml"]                  = 3,
-        ["Pages/SpTracePage.xaml"]                   = 2,
+        ["Pages/SpTracePage.xaml"]                   = 1,
         ["Pages/StaleStatisticsPage.xaml"]           = 3,
         ["Pages/WaitsPage.xaml"]                     = 6,
         ["Windows/QueryExecutionPlanWindow.xaml"]    = 1,

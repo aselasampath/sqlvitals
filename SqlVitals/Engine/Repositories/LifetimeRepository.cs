@@ -121,6 +121,9 @@ public sealed class LifetimeRepository(IWaitStatsRepository inner, Func<Cancella
     )> GetPlanCacheHealthAsync(CancellationToken cancellationToken = default) => Run(c => inner.GetPlanCacheHealthAsync(cancellationToken: c), cancellationToken);
 
     // ── Live SP trace ─────────────────────────────────────────────────────
+    public Task<SqlVitals.Engine.Permissions.TracePermissionReport> CheckTracePermissionsAsync(CancellationToken cancellationToken = default)
+        => Run(c => inner.CheckTracePermissionsAsync(cancellationToken: c), cancellationToken);
+
     public Task<SqlVitals.Engine.Models.TraceSessionStatus> StartTraceAsync(SqlVitals.Engine.Models.SpTraceOptions options, CancellationToken cancellationToken = default)
         => Run(c => inner.StartTraceAsync(options, cancellationToken: c), cancellationToken);
 
@@ -135,9 +138,6 @@ public sealed class LifetimeRepository(IWaitStatsRepository inner, Func<Cancella
 
     public Task<IReadOnlyList<SqlVitals.Engine.Models.SpTraceEvent>> PollTraceEventsAsync(CancellationToken cancellationToken = default)
         => Run(c => inner.PollTraceEventsAsync(cancellationToken: c), cancellationToken);
-
-    public Task<IReadOnlyList<SqlVitals.Engine.Models.SpAggregateRow>> PollProcedureStatsAsync(CancellationToken cancellationToken = default)
-        => Run(c => inner.PollProcedureStatsAsync(cancellationToken: c), cancellationToken);
 
     public Task<IReadOnlyList<SqlVitals.Engine.Models.SpAggregateRow>> GetProcedureStatsTotalsAsync(int topN = 25, CancellationToken cancellationToken = default)
         => Run(c => inner.GetProcedureStatsTotalsAsync(topN, cancellationToken: c), cancellationToken);
