@@ -22,7 +22,7 @@
             </Style.Triggers>
         </Style>
     </Page.Resources>
-    <!-- The page template (#150): the verdict on the missing and unused indexes first, then the four
+    <!-- The page template (#150): the verdict on the missing and unused indexes first, then the five
          lists on tabs the Navigator keeps. A missing index's CREATE statement is in the drawer. Bound to
          IndexHealthViewModel (#187). -->
     <controls:PageShell x:Name="Shell" Margin="20" Title="Index Health" PageKey="IndexHealth">
@@ -121,6 +121,99 @@
                                 </DataGridTextColumn>
                                 <DataGridTextColumn Header="User Updates"   Binding="{Binding UserUpdates, StringFormat=N0}"  Width="100">
                                     <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Number of INSERT/UPDATE/DELETE operations that had to maintain this index. High updates with zero reads = pure write overhead with no read benefit. Strong DROP candidate after confirming no off-hours usage."/></Style></DataGridTextColumn.HeaderStyle>
+                                </DataGridTextColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </Border>
+            </TabItem>
+
+            <!-- Duplicate Indexes tab (#292): its rows are pairs, which none of the other tabs' columns fit -->
+            <TabItem x:Name="TabDuplicates" Header="Duplicate Indexes">
+                <Border Style="{StaticResource KpiCard}" Margin="0,10,0,0">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" LastChildFill="True">
+                            <Button x:Name="BtnDropDuplicatesScript" DockPanel.Dock="Right" Content="{Binding DuplicatesScope.ButtonText}"
+                                    Style="{DynamicResource RefreshButton}" Padding="12,4" VerticalAlignment="Center"
+                                    IsEnabled="{Binding DuplicatesScope.HasRows}" Command="{Binding DropDuplicatesScriptCommand}"
+                                    CommandParameter="{Binding Items, ElementName=DuplicatesGrid}"
+                                    ToolTip="Generate a T-SQL script for the selected indexes (or every row shown if none are selected). It drops exact duplicates only; overlapping indexes are commented out. The script is shown for review — nothing is executed." />
+                            <Button x:Name="BtnDuplicateTable" DockPanel.Dock="Right" Content="Open in Table Statistics" Margin="0,0,10,0"
+                                    Style="{DynamicResource RefreshButton}" Padding="12,4" VerticalAlignment="Center"
+                                    Command="{Binding OpenDuplicateTableCommand}"
+                                    ToolTip="See this table's size, its indexes' sizes and its statistics. Double-clicking a row does the same." />
+                            <controls:GridFilterBox x:Name="DuplicatesFilter" DockPanel.Dock="Right" Margin="0,0,10,0"
+                                                    Target="{Binding ElementName=DuplicatesGrid}" />
+                            <TextBlock Text="Duplicate and Overlapping Indexes" Style="{StaticResource SectionHeader}"
+                                       VerticalAlignment="Center" />
+                        </DockPanel>
+                        <TextBlock x:Name="TxtDuplicatesError" DockPanel.Dock="Top" Text="{Binding DuplicatesError}" TextWrapping="Wrap" Margin="0,0,0,8">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+                                    <Style.Triggers>
+                                        <Trigger Property="Text" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <DataGrid x:Name="DuplicatesGrid" ItemsSource="{Binding Duplicates}" SelectedItem="{Binding SelectedDuplicate}" MouseDoubleClick="Grid_MouseDoubleClick"
+                                  IsReadOnly="True" CanUserAddRows="False"
+                                  ClipboardCopyMode="IncludeHeader" SelectionMode="Extended" SelectionUnit="FullRow">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Schema" Binding="{Binding SchemaName}" Width="70">
+                                    <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="The table's schema, in the connection's database."/></Style></DataGridTextColumn.HeaderStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Table" Binding="{Binding TableName}" Width="130">
+                                    <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="The table both indexes are on."/></Style></DataGridTextColumn.HeaderStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Index" Binding="{Binding IndexName}" Width="190">
+                                    <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="The index another makes redundant."/></Style></DataGridTextColumn.HeaderStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Finding" Binding="{Binding Redundancy}" Width="90">
+                                    <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Duplicate = same key columns in the same order and direction, same included columns, filter, compression and storage. Overlapping = its key columns are the leading ones of the other index, which also holds its included columns."/></Style></DataGridTextColumn.HeaderStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Keep" Binding="{Binding KeepIndex}" Width="190">
+                                    <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="The index to keep."/></Style></DataGridTextColumn.HeaderStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Why" Binding="{Binding Why}" Width="330">
+                                    <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Which index to keep and why. Hover a row to read it all. Primary keys, unique indexes and the clustered index are never offered for removal."/></Style></DataGridTextColumn.HeaderStyle>
+                                    <DataGridTextColumn.CellStyle><Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Setter Property="ToolTip" Value="{Binding Why}"/></Style></DataGridTextColumn.CellStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Size MB" Binding="{Binding SizeMb, StringFormat=N1}" Width="80">
+                                    <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Space reserved for the index another makes redundant."/></Style></DataGridTextColumn.HeaderStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Reads" Binding="{Binding Reads, StringFormat=N0}" Width="80">
+                                    <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Its seeks, scans and lookups since SQL Server started. SQL Server may read either of two equal indexes, so a duplicate can look used."/></Style></DataGridTextColumn.HeaderStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Writes" Binding="{Binding Writes, StringFormat=N0}" Width="80">
+                                    <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Inserts, updates and deletes that had to maintain it since SQL Server started."/></Style></DataGridTextColumn.HeaderStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Key Columns" Binding="{Binding KeyColumns}" Width="170">
+                                    <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Its key columns, in order."/></Style></DataGridTextColumn.HeaderStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Included" Binding="{Binding IncludedColumns}" Width="130">
+                                    <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Its included columns."/></Style></DataGridTextColumn.HeaderStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Filter" Binding="{Binding Filter}" Width="110">
+                                    <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Its filter; both indexes have the same one."/></Style></DataGridTextColumn.HeaderStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Kept Index's Keys" Binding="{Binding KeepKeyColumns}" Width="170">
+                                    <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="The key columns of the index to keep."/></Style></DataGridTextColumn.HeaderStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Kept Index's Included" Binding="{Binding KeepIncludedColumns}" Width="150">
+                                    <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="The included columns of the index to keep."/></Style></DataGridTextColumn.HeaderStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Kept Size MB" Binding="{Binding KeepSizeMb, StringFormat=N1}" Width="95">
+                                    <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Space reserved for the index to keep."/></Style></DataGridTextColumn.HeaderStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Kept Reads" Binding="{Binding KeepReads, StringFormat=N0}" Width="90">
+                                    <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Seeks, scans and lookups of the index to keep since SQL Server started."/></Style></DataGridTextColumn.HeaderStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Kept Writes" Binding="{Binding KeepWrites, StringFormat=N0}" Width="90">
+                                    <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Writes that maintained the index to keep since SQL Server started."/></Style></DataGridTextColumn.HeaderStyle>
                                 </DataGridTextColumn>
                             </DataGrid.Columns>
                         </DataGrid>

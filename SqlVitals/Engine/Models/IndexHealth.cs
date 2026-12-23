@@ -80,3 +80,41 @@ public record UnusedIndex(
     long     TableRows,
     DateTime CaptureTime
 );
+
+/// <summary>An index another on its table makes redundant (#292), and the one to keep.</summary>
+/// <param name="Why">Which to keep and why, in a sentence or two.</param>
+/// <param name="KeyColumns">Quoted, in key order, with DESC where it is.</param>
+/// <param name="IncludedColumns">Quoted; null for none.</param>
+/// <param name="Reads">Seeks, scans and lookups since SQL Server started.</param>
+/// <param name="CanDrop">An exact duplicate that enforces nothing: the DROP script's live statements.</param>
+public record DuplicateIndex(
+    string   DatabaseName,
+    string   SchemaName,
+    string   TableName,
+    string   IndexName,
+    IndexRedundancy Redundancy,
+    string   KeepIndex,
+    string   Why,
+    string   KeyColumns,
+    string?  IncludedColumns,
+    string?  Filter,
+    long     SizeKb,
+    long     Reads,
+    long     Writes,
+    string   KeepKeyColumns,
+    string?  KeepIncludedColumns,
+    long     KeepSizeKb,
+    long     KeepReads,
+    long     KeepWrites,
+    bool     CanDrop,
+    DateTime CaptureTime
+)
+{
+    /// <summary>The size in MB, for the grid.</summary>
+    [JsonIgnore]
+    public double SizeMb => SizeKb / 1024.0;
+
+    /// <summary>The size in MB of the index to keep.</summary>
+    [JsonIgnore]
+    public double KeepSizeMb => KeepSizeKb / 1024.0;
+}

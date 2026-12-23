@@ -110,6 +110,9 @@ public sealed record CacheKind(string Name, int SchemaVersion, CacheAgeClass Age
     /// </summary>
     public static CacheKind IndexHealth { get; } = new("index-health", 2, CacheAgeClass.UsageStats) { Title = "Missing and unused indexes" };
 
+    /// <summary>Index Health's duplicate and overlapping indexes (#292): their reads and writes reset when the server restarts.</summary>
+    public static CacheKind IndexDuplicates { get; } = new("index-duplicates", 1, CacheAgeClass.UsageStats) { Title = "Duplicate indexes" };
+
     /// <summary>Index Health's usage patterns (#258): sys.dm_db_index_usage_stats resets when the server restarts.</summary>
     public static CacheKind IndexUsage { get; } = new("index-usage", 1, CacheAgeClass.UsageStats) { Title = "Index usage" };
 
@@ -190,7 +193,7 @@ public sealed record CacheKind(string Name, int SchemaVersion, CacheAgeClass Age
     /// version's) is deleted at start. The later stories of #256 add theirs.
     /// </summary>
     public static IReadOnlyList<CacheKind> All { get; } =
-        [ServerInfo, IndexHealth, IndexUsage, IndexFragmentation, StaleStatistics,
+        [ServerInfo, IndexHealth, IndexDuplicates, IndexUsage, IndexFragmentation, StaleStatistics,
          QueryStoreIntervals, QueryStoreQueryIntervals, QueryStoreText, QueryStorePlan,
          TableDatabases, TableSizes, TableIndexes, StatisticsHistogram,
          ConfigChecks, SecurityAudit];

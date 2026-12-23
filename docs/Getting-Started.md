@@ -194,7 +194,7 @@ A good first tour, in order:
 1. **The server's Overview**: is it OK, and if not, why? Watch the score, the headline numbers and the charts for a minute. If you turned **Start monitoring now** off, or skipped the first steps, it says the server isn't monitored: nothing is collected from a server until you ask, so press **Start monitoring**. **💓 Live charts** has the charts full size.
 2. **📊 Waits**: what SQL Server has spent most of its time waiting on since it last started, in the table under the trend. This is the single best clue to *why* a server is slow. See [Wait Statistics](Wait-Statistics.md).
 3. **🔥 Resource Queries**: the queries using the most CPU and I/O.
-4. **🔍 Index Health**: missing and unused indexes.
+4. **🔍 Index Health**: missing, unused and duplicate indexes.
 
 ## 4. Add your other servers
 

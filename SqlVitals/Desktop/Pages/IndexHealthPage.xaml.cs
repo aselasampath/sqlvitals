@@ -62,6 +62,7 @@ public partial class IndexHealthPage : Page, IPageContext, IDetailsSource
 
         Follow(MissingGrid, MissingFilter, ViewModel.MissingScope);
         Follow(UnusedGrid, UnusedFilter, ViewModel.UnusedScope);
+        Follow(DuplicatesGrid, DuplicatesFilter, ViewModel.DuplicatesScope);
         Follow(FragGrid, FragFilter, ViewModel.FragmentationScope);
     }
 
@@ -85,7 +86,7 @@ public partial class IndexHealthPage : Page, IPageContext, IDetailsSource
         ShowMissing(top, open: true);
     }
 
-    // An unused or fragmented row double-clicked: its table on Table Statistics. Not the header or the scroll bar.
+    // An unused, duplicate or fragmented row double-clicked: its table on Table Statistics. Not the header or the scroll bar.
     private void Grid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (sender is not DataGrid grid || e.OriginalSource is not DependencyObject source
@@ -93,6 +94,8 @@ public partial class IndexHealthPage : Page, IPageContext, IDetailsSource
             return;
         if (item is UnusedIndex unused)
             ViewModel.OpenUnusedTableCommand.Execute(unused);
+        else if (item is DuplicateIndex duplicate)
+            ViewModel.OpenDuplicateTableCommand.Execute(duplicate);
         else if (item is IndexFragmentation fragmented)
             ViewModel.OpenFragmentedTableCommand.Execute(fragmented);
     }
