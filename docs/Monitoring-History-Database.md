@@ -19,7 +19,7 @@ SqlVitals saves every monitored connection to a local **SQLite** file, with an [
 | **Health scores** | Every collection, including ones that failed | The [health score](Health-Dot-and-Background-Monitoring.md#health-score) as it was graded at the time; **no server query** | `health_scores` |
 | **Alerts** | When an [alert](Alerts.md) starts, escalates, gets worse or ends | Worked out from the samples; **no server query** | `alerts` |
 | **Activity log** | When monitoring starts or stops, SqlVitals starts or exits, a setting or connection changes, or history is cleared | Nothing on the server | `activity_log` |
-| **Detail snapshots** | Every 5 min by default (1 / 5 / 15 / 30) | `sys.dm_os_wait_stats`, `sys.dm_io_virtual_file_stats`, `sys.dm_exec_query_stats` (top 20 by CPU, grouped by `query_hash`), memory counters, `sys.dm_os_performance_counters` | `detail_snapshots` + `wait_deltas`, `file_io_deltas`, `query_deltas`, `query_texts`, `counter_values` |
+| **Detail snapshots** | Every 5 min by default (1 / 5 / 15 / 30) | `sys.dm_os_wait_stats`, `sys.dm_io_virtual_file_stats`, `sys.dm_exec_query_stats` (the interval's top 20 by CPU, by duration and by logical reads, grouped by `query_hash`), memory counters, `sys.dm_os_performance_counters` | `detail_snapshots` + `wait_deltas`, `file_io_deltas`, `query_deltas`, `query_texts`, `counter_values` |
 
 Detail tables hold the **change over the interval** (deltas), not the server's cumulative totals.
 
@@ -46,7 +46,7 @@ activity_log   (on its own: it copies the connection's name in)
 | `detail_snapshots` | `snapshot_id` (PK), `connection_id`, `captured_utc`, `server_time`, `interval_sec`, `total_server_memory_kb`, `target_server_memory_kb`, `database_cache_memory_kb`, `sql_cache_memory_kb`, `granted_workspace_memory_kb`, `free_memory_kb`, `memory_grants_outstanding` | One row per snapshot; memory is "as it stood" |
 | `wait_deltas` | `snapshot_id`, `wait_type`, `waiting_tasks`, `wait_time_ms`, `signal_wait_time_ms` | Idle waits excluded |
 | `file_io_deltas` | `snapshot_id`, `database_name`, `file_id`, `file_name`, `file_type`, `reads`, `bytes_read`, `read_stall_ms`, `writes`, `bytes_written`, `write_stall_ms` | Stall ÷ count = average latency |
-| `query_deltas` | `snapshot_id`, `query_hash`, `executions`, `worker_time_us`, `elapsed_time_us`, `logical_reads`, `logical_writes` | Top 20 by CPU per snapshot |
+| `query_deltas` | `snapshot_id`, `query_hash`, `executions`, `worker_time_us`, `elapsed_time_us`, `logical_reads`, `logical_writes` | The interval's top 20 by CPU, top 20 by duration and top 20 by logical reads, each query once: 20 to 60 rows per snapshot. Before 0.96.0, the top 20 by CPU only |
 | `query_texts` | `connection_id`, `query_hash`, `database_name`, `query_text`, `last_seen_utc` | Stored **once** per hash per connection, cut to 4,000 characters, as *Store query text in history* says (from 0.77.0): without literals by default, in full, or no row at all when Off. See [Privacy](#privacy). |
 | `counter_values` | `snapshot_id`, `counter_name`, `value` | Per-second counters as rates over the interval; others as they stood. Zeros not stored. |
 | `alerts` | `alert_id` (PK, text), `connection_id`, `indicator`, `severity`, `started_utc`, `ended_utc`, `value`, `threshold`, `detail`, `end_reason` | One row per alert, updated in place as it changes. See [below](#alerts). |

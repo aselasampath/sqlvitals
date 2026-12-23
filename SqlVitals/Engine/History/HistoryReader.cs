@@ -170,8 +170,8 @@ public sealed class HistoryReader(string path, bool readOnly = false) : IHistory
 
     /// <summary>
     /// Work per query_hash over the range, summed from the detail snapshots of one connection.
-    /// Only the top queries by CPU of each snapshot are recorded, so a query appears for the
-    /// snapshots it was busy enough to make that list.
+    /// Only the top queries by CPU, duration and reads of each snapshot are recorded (by CPU alone before
+    /// 0.96.0), so a query appears for the snapshots it was busy enough to make that list.
     /// </summary>
     public IReadOnlyList<HistoryQueryTotals> ReadQueryTotals(Guid connectionId, DateTime fromUtc, DateTime toUtc)
     {
@@ -195,6 +195,26 @@ public sealed class HistoryReader(string path, bool readOnly = false) : IHistory
             })
             .Select(r => new HistoryQueryTotals((string)r.query_hash, (long)r.executions, (long)r.worker_us, (long)r.elapsed_us))
             .ToList();
+    }
+
+    /// <summary>The most queries any one detail snapshot in the range recorded; 0 without any.</summary>
+    public int ReadMostQueriesPerSnapshot(Guid connectionId, DateTime fromUtc, DateTime toUtc)
+    {
+        using var conn = OpenOrNull(out _);
+        return conn is null ? 0 : (int)conn.ExecuteScalar<long>("""
+            SELECT COALESCE(MAX(n), 0)
+            FROM (SELECT COUNT(*) AS n
+                  FROM detail_snapshots s
+                  JOIN query_deltas q ON q.snapshot_id = s.snapshot_id
+                  WHERE s.connection_id = @connectionId AND s.captured_utc >= @from AND s.captured_utc < @to
+                  GROUP BY s.snapshot_id)
+            """,
+            new
+            {
+                connectionId = connectionId.ToString("D"),
+                from         = HistoryStore.ToEpochMs(fromUtc),
+                to           = HistoryStore.ToEpochMs(toUtc),
+            });
     }
 
     /// <summary>The recorded statement text and database of each hash that has one, by hash.</summary>

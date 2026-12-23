@@ -292,7 +292,7 @@ public sealed partial class QueryRegressionsViewModel : PageViewModel
         var (recentFrom, recentTo, baselineFrom, baselineTo) = windows.Resolve(_time.GetUtcNow().UtcDateTime);
 
         // History reads open the file, so they stay off the UI thread like the trend pages' do.
-        var (rows, hasRecent, hasBaseline) = await Task.Run(() =>
+        var (rows, hasRecent, hasBaseline, cpuOnlyBaseline) = await Task.Run(() =>
         {
             var recent   = reader.ReadQueryTotals(connectionId, recentFrom, recentTo);
             var baseline = reader.ReadQueryTotals(connectionId, baselineFrom, baselineTo);
@@ -304,12 +304,17 @@ public sealed partial class QueryRegressionsViewModel : PageViewModel
                     ? r with { QueryText = t.QueryText, DatabaseName = t.DatabaseName }
                     : r)
                 .ToList();
-            return (withText, recent.Count > 0, baseline.Count > 0);
+            // Up to TopQueries a snapshot, against more now: the earlier period was recorded before 0.96.0 (#287).
+            var cpuOnly = baseline.Count > 0
+                && reader.ReadMostQueriesPerSnapshot(connectionId, baselineFrom, baselineTo) <= HistoryRecorder.TopQueries
+                && reader.ReadMostQueriesPerSnapshot(connectionId, recentFrom, recentTo) > HistoryRecorder.TopQueries;
+            return (withText, recent.Count > 0, baseline.Count > 0, cpuOnly);
         }, cancel);
 
         return new CheckResult(rows, false,
             $"{windows.Describe()} · from the monitoring history{why} · periods on this PC's clock · " +
-            $"the server's top {HistoryRecorder.TopQueries} queries by CPU at each snapshot",
+            $"the server's top {HistoryRecorder.TopQueries} queries by CPU, duration and reads at each snapshot" +
+            (cpuOnlyBaseline ? "; the earlier period has only the top ones by CPU, so a query that often waits can look slower than it got" : ""),
             EmptyText("The monitoring history", windows, criteria, hasRecent, hasBaseline), hasRecent && hasBaseline);
     }
 

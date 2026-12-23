@@ -204,6 +204,40 @@ public class HistoryDetailTrackerTests
         Assert.Equal(new[] { "0xSPIKE", "0xBIG_TOTAL" }, detail.TopQueries.Select(q => q.QueryHash));
     }
 
+    // One interval of these queries, each compiled in it, so its totals are the interval's.
+    private static IReadOnlyList<string> Kept(int each, params (string Hash, long Cpu, long Elapsed, long Reads)[] ran)
+    {
+        var tracker = new HistoryDetailTracker();
+        tracker.Add(Snap(T0), each);
+        var queries = ran.Select(q => Query(q.Hash, 1, q.Cpu, T0.AddMinutes(1), reads: q.Reads) with { ElapsedTimeUs = q.Elapsed }).ToArray();
+        return tracker.Add(Snap(T1, queries: queries), each)!.TopQueries.Select(q => q.QueryHash).ToList();
+    }
+
+    [Fact]
+    public void Add_KeepsAQueryHighOnDurationOnly_AndOneHighOnReadsOnly()
+    {
+        // The blocked one spent its time waiting, the reader its reads; neither is near the top by CPU.
+        Assert.Equal(["0xCPU", "0xREADER", "0xBLOCKED"], Kept(1,
+            ("0xCPU", 9_000, 9_000, 50), ("0xBUSY", 8_000, 8_000, 40), ("0xBLOCKED", 1, 30_000_000, 0), ("0xREADER", 2, 100, 5_000_000)));
+    }
+
+    [Fact]
+    public void Add_KeepsAQueryThatTopsAllThree_Once() =>
+        Assert.Equal(["0xALL"], Kept(1, ("0xALL", 9_000, 90_000, 900), ("0xNONE", 8_000, 80_000, 800)));
+
+    [Fact]
+    public void Add_KeepsAtMostThatManyForEach_AndBreaksTiesByTheHash()
+    {
+        var ran = Enumerable.Range(0, 100).Select(i => ($"0x{i:000}", 5L, 5L, 5L)).Reverse().ToArray();
+        Assert.Equal(Enumerable.Range(0, 20).Select(i => $"0x{i:000}"), Kept(20, ran));
+
+        // Different queries on top of each: three times as many, never more.
+        var apart = Enumerable.Range(0, 100).Select(i => ($"0xC{i:000}", 1_000L + i, 0L, 0L))
+            .Concat(Enumerable.Range(0, 100).Select(i => ($"0xD{i:000}", 0L, 1_000L + i, 0L)))
+            .Concat(Enumerable.Range(0, 100).Select(i => ($"0xR{i:000}", 0L, 0L, 1_000L + i))).ToArray();
+        Assert.Equal(60, Kept(20, apart).Count);
+    }
+
     [Fact]
     public void Add_PassesMemoryThrough()
     {
@@ -232,6 +266,18 @@ public class HistoryDetailTrackerTests
         Assert.Equal(
             new[] { new CounterValue("Batch Requests/sec", 100), new CounterValue("Page life expectancy", 1_100) },
             detail.Counters);
+    }
+
+    // #287: compiled and started before the previous read, blocked through it, finished after.
+    [Fact]
+    public void Add_CountsAQuerysOnlyRun_ThatWasBlockedThroughThePreviousRead()
+    {
+        var tracker = new HistoryDetailTracker();
+        tracker.Add(Snap(T0), 20);
+
+        var detail = tracker.Add(Snap(T1, queries: [Query("0xBLOCKED", 1, 2_000, T0.AddMinutes(-1)), Query("0xUNKNOWN", 2, 9_000, T0.AddMinutes(-1))]), 20)!;
+
+        Assert.Equal(("0xBLOCKED", 2_000L), (Assert.Single(detail.TopQueries).QueryHash, detail.TopQueries[0].WorkerTimeUs));
     }
 
     [Fact]

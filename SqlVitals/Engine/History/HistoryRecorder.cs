@@ -14,7 +14,10 @@ namespace SqlVitals.Engine.History;
 /// </summary>
 public sealed class HistoryRecorder
 {
-    /// <summary>Queries stored per detail snapshot, highest CPU in the interval first.</summary>
+    /// <summary>
+    /// Queries stored per detail snapshot for each of CPU, duration and logical reads in the interval (#287),
+    /// each query once: from this many, when the same ones top all three, to three times as many.
+    /// </summary>
     public const int TopQueries = 20;
 
     /// <summary>Longest statement text stored.</summary>
@@ -22,7 +25,9 @@ public sealed class HistoryRecorder
 
     // The first read takes every cached query as the baseline; later reads only what ran since.
     internal const int BaselineQueryLimit = 20_000;
-    internal const int IntervalQueryLimit = 500;
+    // Room for every query of all but the busiest servers (#287): one left out isn't only missing from its
+    // interval, its next change would cover both. Rows are small, and only the top ones are stored.
+    internal const int IntervalQueryLimit = 5_000;
 
     // Query texts already queued this session, so each is fetched once rather than every snapshot.
     private const int MaxRememberedTexts = 10_000;
