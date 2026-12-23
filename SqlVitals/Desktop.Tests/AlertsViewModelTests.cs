@@ -39,7 +39,7 @@ public sealed class AlertsViewModelTests : IDisposable
         settings.Upsert(_hot);
         settings.Upsert(_quiet);
         var navigator = new FakeNavigator();
-        var model     = new AlertsViewModel(_feed, settings, navigator, connectionId, _time);
+        var model     = new AlertsViewModel(_feed, settings, navigator, new FakeUiDispatcher(), connectionId, _time);
         var shell     = new FakeShellStatus();
         model.Connect("Alerts", shell, new RefreshScheduler(_time, _ui));
         return (model, shell, navigator);

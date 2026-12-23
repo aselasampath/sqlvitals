@@ -183,6 +183,7 @@ public static class RowDetails
             new("Worst value", AlertText.Value(alert.Indicator, alert.Value)),
             new("Threshold", AlertText.Threshold(alert.Indicator, alert.Threshold)),
             new("Ended because", alert.EndedUtc is null ? "—" : AlertText.EndReason(alert.EndReason)),
+            new("During maintenance", alert.DuringMaintenance ? "Yes, so it wasn't notified when it started" : "No"),
             new("Details", string.IsNullOrWhiteSpace(alert.Detail) ? "—" : alert.Detail),
         ];
     }

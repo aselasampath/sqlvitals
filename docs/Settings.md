@@ -115,6 +115,10 @@ This category keeps an explicit **Save** bar, so a half-typed threshold never gr
 
 What raises an alert is set by the [health thresholds](#health-thresholds).
 
+### Maintenance windows
+
+From 0.100.0: planned work, during which alerts are recorded but not notified. **+ Add window** and **Edit** open the form (name, all servers or the ones you tick, weekly on some days or once on a date, start and length); each window says whether it's running, or when it next does. **Notify during maintenance anyway** ticks the checks that are notified all the same. **Snoozed alerts** lists the alerts snoozed now, each with **Wake now**. How they work: [Maintenance windows](Alerts.md#maintenance-windows) and [Snooze an alert](Alerts.md#snooze-an-alert).
+
 ### Chat channels
 
 From 0.52.0, the Slack and Microsoft Teams channels alerts are posted to, as cards two a row. Above them, a warning says plainly that alerts stop when this PC sleeps or SqlVitals closes, and that each channel is told when SqlVitals [stops and starts watching](Chat-Notifications.md#stopped-watching-and-watching-again) (0.70.0). Each card shows:

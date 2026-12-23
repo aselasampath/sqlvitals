@@ -48,7 +48,7 @@ public sealed class VerdictNavigationTests
     {
         var dir   = Path.Combine(Path.GetTempPath(), "SqlVitalsTests", Guid.NewGuid().ToString("N"));
         var feed  = new FakeAlertFeed();
-        var model = new AlertsViewModel(feed, new ConnectionSettingsService(dir), _navigator);
+        var model = new AlertsViewModel(feed, new ConnectionSettingsService(dir), _navigator, new FakeUiDispatcher());
         var now   = DateTime.UtcNow;
         var conn  = Guid.NewGuid();
         Alert Cpu(HealthLevel level, int minutesAgo) =>

@@ -275,7 +275,11 @@ public sealed class HistoryReader(string path, bool readOnly = false) : IHistory
                     (double)r.value,
                     (double?)r.threshold,
                     (string)r.detail,
-                    r.end_reason is string reason && Enum.TryParse<AlertEndReason>(reason, out var why) ? why : null),
+                    r.end_reason is string reason && Enum.TryParse<AlertEndReason>(reason, out var why) ? why : null)
+                {
+                    // Null in a file from before schema 6 (#296).
+                    DuringMaintenance = r.in_maintenance is long marked && marked != 0,
+                },
                 (string?)r.connection_name ?? string.Empty))
             .ToList();
     }

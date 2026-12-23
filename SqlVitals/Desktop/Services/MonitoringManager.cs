@@ -54,12 +54,20 @@ public sealed class MonitoringManager : IAlertFeed, IDisposable
     // Sessions' failures, and handlers that throw.
     private readonly ILogger _log;
 
+    // What isn't notified (#296): between the sessions and whoever is told of their alerts.
+    private readonly TimeProvider _time;
+    private readonly AlertGate    _gate;
+    private QuietSettings         _quiet = QuietSettings.None;
+
     /// <param name="history">The local history every session saves to; disposed with this.</param>
     /// <param name="createRepository">A connection's repositories, with Settings' command timeout: <see cref="IRepositoryFactory"/>, or a fake.</param>
     /// <param name="log">The app log; <see cref="AppLog"/>'s when null (tests).</param>
+    /// <param name="time">The clock snoozes and maintenance windows go by; the PC's when null.</param>
     internal MonitoringManager(HistoryWriter history, Func<ConnectionSettings, int, IWaitStatsRepository> createRepository,
-                               ILogger<MonitoringManager>? log = null)
+                               ILogger<MonitoringManager>? log = null, TimeProvider? time = null)
     {
+        _time             = time ?? TimeProvider.System;
+        _gate             = new AlertGate(_time.LocalTimeZone);
         _history          = history;
         _createRepository = createRepository;
         _log              = log ?? AppLog.For<MonitoringManager>();
@@ -94,8 +102,9 @@ public sealed class MonitoringManager : IAlertFeed, IDisposable
     public event Action<Guid, IReadOnlyList<AlertChange>>? AlertsChanged;
 
     /// <summary>
-    /// Raised with <see cref="AlertsChanged"/>, for services that outlive the window, such as the
-    /// chat channels (#121). Unlike <see cref="AlertsChanged"/>, it's still raised during
+    /// Raised with <see cref="AlertsChanged"/>, for whatever notifies: the chat channels (#121) and
+    /// the Windows notifications. Without the starts of alerts that are snoozed or during
+    /// maintenance, and with one again when that is over (#296, <see cref="AlertGate"/>). Unlike <see cref="AlertsChanged"/>, it's still raised during
     /// <see cref="Dispose"/>, for the ends of the alerts that were active at Exit (#123).
     /// </summary>
     public event Action<Guid, IReadOnlyList<AlertChange>>? AlertsRaised;
@@ -383,6 +392,7 @@ public sealed class MonitoringManager : IAlertFeed, IDisposable
         ApplyHistorySettings(store);
         ApplyAlertSettings(store);
         ApplyBackupRpo(store);
+        ApplyQuiet(store);
 
         // Turning the setting on or off applies straight away to every connection, including
         // any the user started or stopped by hand.
@@ -520,10 +530,12 @@ public sealed class MonitoringManager : IAlertFeed, IDisposable
             AlertSamples   = _alertSamples,
             ChecksInterval = _detailInterval,
             BackupRpo      = store.BackupRpo,
+            InMaintenance  = InMaintenance(id),
         };
 
         session.StateChanged  += OnSessionStateChanged;
         session.AlertsChanged += OnSessionAlertsChanged;
+        session.SampleAdded   += OnSampleAdded;
         _sessions[id] = session;
         session.Start();
 
@@ -553,8 +565,105 @@ public sealed class MonitoringManager : IAlertFeed, IDisposable
         // Each on its own, services first. This runs inside the session's collection (and its
         // Dispose), so a subscriber that throws would otherwise show the connection as "Monitoring
         // failed", or stop the other subscribers hearing the alert.
-        Raise(AlertsRaised, id, changes, "a background service");
+        if (_gate.Filter(id, changes, NowUtc) is { Count: > 0 } notified)
+            Raise(AlertsRaised, id, notified, "a background service");
         Raise(AlertsChanged, id, changes, "the window");
+        TellEndedSnoozes();
+    }
+
+    private void OnSampleAdded(MonitoringSession session, LiveMetricSample sample)
+    {
+        if (session.ConnectionId is not { } id || _quiet.Snoozes.Count == 0)
+            return;
+        _gate.Sampled(id, session.Score, session.ActiveAlerts, _alertSamples);
+        TellEndedSnoozes();
+    }
+
+    // ── What isn't notified for a while (#296) ────────────────────────────
+
+    private DateTime NowUtc => _time.GetUtcNow().UtcDateTime;
+
+    /// <summary>
+    /// Raised on the UI thread when snoozes are over, by the clock or with their alert, so they
+    /// can be taken out of the settings. Not from within a settings change: see its handler.
+    /// </summary>
+    public event Action<IReadOnlyList<Guid>>? SnoozesEnded;
+
+    /// <summary>
+    /// Takes the snoozes and maintenance windows as saved. An alert held back by one that was
+    /// ended early is notified now. A store that couldn't be read is ignored: it would look like none.
+    /// </summary>
+    public void ApplyQuiet(ConnectionStore store)
+    {
+        if (store.ReadFailed)
+            return;
+        _quiet = store.Quiet;
+        foreach (var (id, session) in _sessions)
+            session.InMaintenance = InMaintenance(id);
+        // A connection just removed still has its session: it's stopped after its settings are applied.
+        _gate.Keep(store.Connections.Select(c => c.Id).ToHashSet());
+        Notify(_gate.Apply(_quiet, NowUtc));
+        TellEndedSnoozes();
+    }
+
+    /// <summary>Notifies the alerts whose snooze or window is over and that are still active. Called every <see cref="AlertGate.CheckEvery"/>.</summary>
+    public void CheckQuiet()
+    {
+        Notify(_gate.Due(NowUtc));
+        TellEndedSnoozes();
+    }
+
+    /// <summary>
+    /// Ends the snoozes "until it ends" whose alert the history says is over: one the collector
+    /// service watches, or one that ended just before SqlVitals closed. The history is read off
+    /// the UI thread.
+    /// </summary>
+    public async Task CheckSnoozedInHistoryAsync()
+    {
+        var quiet = _gate.Settings;
+        if (quiet.Snoozes.All(s => s.UntilUtc is not null))
+            return;
+        var reader = HistoryReader;
+        var toUtc  = NowUtc.AddMinutes(1);
+        IReadOnlyList<Guid> ended;
+        try
+        {
+            ended = await Task.Run(() => AlertGate.EndedInHistory(quiet, (id, fromUtc) => reader.ReadAlerts(id, fromUtc, toUtc).Select(a => a.Alert)));
+        }
+        catch (HistorySchemaTooNewException)
+        {
+            return;   // the pages say so
+        }
+        _gate.End(ended);
+        TellEndedSnoozes();
+    }
+
+    /// <summary>"in maintenance until 06:00", for a heartbeat or a stopped watching message; null when the connection isn't.</summary>
+    public string? MaintenanceNote(Guid connectionId) => _gate.MaintenanceNote(connectionId, NowUtc);
+
+    /// <inheritdoc/>
+    public string? WhyNoSnooze(Guid connectionId) =>
+        IsWatchedElsewhere(connectionId) && _watches[connectionId].By != CollectorLink.ShortName
+            ? $"{_watches[connectionId].By} notifies its alerts, and SqlVitals on this PC can't change that one's settings."
+            : null;
+
+    // Read by the collectors on the thread pool: the settings never change once made.
+    private Func<DateTime, bool> InMaintenance(Guid id)
+    {
+        var (quiet, zone) = (_quiet, _time.LocalTimeZone);
+        return utc => quiet.Maintenance(id, utc, zone) is not null;
+    }
+
+    private void Notify(IReadOnlyList<AlertChange> changes)
+    {
+        foreach (var connection in changes.GroupBy(c => c.Alert.ConnectionId))
+            Raise(AlertsRaised, connection.Key, connection.ToList(), "a background service");
+    }
+
+    private void TellEndedSnoozes()
+    {
+        if (_gate.TakeEnded() is { Count: > 0 } ended)
+            SnoozesEnded?.Invoke(ended);
     }
 
     private void Raise(Action<Guid, IReadOnlyList<AlertChange>>? handlers, Guid id,
@@ -592,6 +701,7 @@ public sealed class MonitoringManager : IAlertFeed, IDisposable
         SessionStateChanged = null;   // the window is closing; nothing left to update
         MonitoringChanged   = null;
         WatchingChanged     = null;   // Exit is AllStopped's
+        SnoozesEnded        = null;
         AlertsChanged       = null;   // the window and the Alerts page stop here…
         foreach (var id in _sessions.Keys.ToList())
             Remove(id, ActivitySources.AppExit, "SqlVitals exited.");

@@ -510,7 +510,7 @@ public sealed class TemplateEverywhereTests : IDisposable
         page.AlertsGrid.SelectedItem = page.AlertsGrid.Items[0];
         Assert.Contains("Connection: Hot", page.DetailsView!.RowTexts);
         Assert.Contains("Status: Active", page.DetailsView.RowTexts);
-        Assert.Equal(12, page.AlertsGrid.Columns.Count);
+        Assert.Equal(13, page.AlertsGrid.Columns.Count);
     });
 
     // ── Export / AI ──────────────────────────────────────────────────────

@@ -962,6 +962,20 @@ public sealed class SettingsPageTests : IDisposable
         UiThread.Layout(page, 1200, 900);
         Render(page, theme, "Alerts-form");
 
+        // Maintenance windows and a snooze, with the window form open (#296).
+        var alerts = Category<AlertsCategoryViewModel>(page);
+        alerts.CloseChannelCommand.Execute(null);
+        _settings!.SaveMaintenanceWindow(new Engine.Alerts.MaintenanceWindow(Guid.NewGuid(), "Monthly patching", [_hot.Id, _quiet.Id], null,
+                                                                             [DayOfWeek.Saturday], TimeSpan.FromHours(22), TimeSpan.FromHours(4)));
+        _settings.SaveMaintenanceWindow(new Engine.Alerts.MaintenanceWindow(Guid.NewGuid(), "Every night", null, null,
+                                                                            Engine.Alerts.MaintenanceWindow.Week, TimeSpan.Zero, TimeSpan.FromHours(6)));
+        _settings.Snooze(new Engine.Alerts.AlertSnooze(Guid.NewGuid(), _hot.Id, HealthIndicator.Cpu, null, DateTime.UtcNow.AddHours(4), false, DateTime.UtcNow),
+                         ActivitySources.AlertsPage);
+        alerts.Maintenance.AddWindowCommand.Execute(null);
+        alerts.OnShownAgain();
+        UiThread.Layout(page, 1200, 1900);
+        Render(page, theme, "Alerts-maintenance");
+
         // A connection's page, each tab, and a new one.
         foreach (var tab in Enum.GetValues<ConnectionTab>())
         {

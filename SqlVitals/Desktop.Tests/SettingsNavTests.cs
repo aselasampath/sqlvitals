@@ -20,6 +20,9 @@ public sealed class SettingsNavTests
         {
             Connections  = [conn],
             ChatChannels = [new ChatChannel { Name = "DBA team", WebhookUrl = "https://hooks.slack.com/services/T/B/x" }],
+            Quiet        = Engine.Alerts.QuietSettings.None
+                .With(new Engine.Alerts.AlertSnooze(Guid.NewGuid(), conn.Id, HealthIndicator.Cpu, null, null, false, DateTime.UtcNow))
+                .With(new Engine.Alerts.MaintenanceWindow(Guid.NewGuid(), "Patching", null, null, [DayOfWeek.Sunday], TimeSpan.Zero, TimeSpan.FromHours(1))),
         };
     }
 

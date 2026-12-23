@@ -66,6 +66,9 @@ public sealed partial class OverviewViewModel : PageViewModel
     private int       _sinceVersion;
     private bool      _shown;
 
+    // What isn't notified (#296): the alerts' Snooze buttons.
+    private readonly SnoozeMenu _snooze;
+
     // Whether the server was read for "Since you last looked", and whether it was monitored then.
     private bool _sinceRead;
     private bool _sinceMonitored;
@@ -90,6 +93,7 @@ public sealed partial class OverviewViewModel : PageViewModel
         _testConnection = testConnection ?? ConnectionTest.TryOpenAsync;
         _time           = time ?? TimeProvider.System;
         Look            = look;
+        _snooze         = new SnoozeMenu(monitoring, settings, _time, ActivitySources.Overview, ex => ShowError("the settings, to save the snooze", ex));
 
         _store = _settings.Load();
         _conn  = _store.Connections.FirstOrDefault(c => c.Id == _id);
@@ -98,6 +102,8 @@ public sealed partial class OverviewViewModel : PageViewModel
 
         // The "next try in" countdown while the server can't be reached (#169).
         WhileShownEvery(TimeSpan.FromSeconds(1), RenderOutageCountdown);
+        // "Snoozed until 14:00" and "In maintenance" go when they are over (#296).
+        WhileShownEvery(AlertGate.CheckEvery, Render);
     }
 
     public Guid ConnectionId => _id;
@@ -447,7 +453,7 @@ public sealed partial class OverviewViewModel : PageViewModel
         }
 
         var session   = _monitoring.Get(_id);
-        var tile      = ServerTile.From(HomeViewModel.InputFor(conn, _store, _monitoring), _time.GetLocalNow().DateTime);
+        var tile      = ServerTile.From(HomeViewModel.InputFor(conn, _store, _monitoring, _time), _time.GetLocalNow().DateTime);
         var running   = session is { IsRunning: true };
         var score     = running ? session!.Score : null;
         var elsewhere = Elsewhere;
@@ -497,8 +503,11 @@ public sealed partial class OverviewViewModel : PageViewModel
 
     /// <summary>An active alert: what, since when, in plain words, and Investigate.</summary>
     public sealed record OverviewAlert(HealthLevel Severity, string Title, string When, string Happening, string EvidenceText,
-                                       string EvidenceToolTip, Alert Alert)
+                                       string EvidenceToolTip, Alert Alert, string SnoozeText = "", string? SnoozeToolTip = null)
     {
+        /// <summary>"Snooze the Blocking alert", for a screen reader.</summary>
+        public string SnoozeName => $"{SnoozeText.TrimEnd('…')}: the {HealthThresholds.Info(Alert.Indicator).Name} alert";
+
         public HealthIndicator Indicator => Alert.Indicator;
     }
 
@@ -514,6 +523,26 @@ public sealed partial class OverviewViewModel : PageViewModel
     private string _noAlertsText = string.Empty;
 
     public bool ShowsNoAlerts => AlertsShown.Count == 0;
+
+    /// <summary>"In maintenance until 06:00 (Patching): alerts are recorded, not notified." (#296); empty when it isn't.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsMaintenance))]
+    private string _maintenanceText = string.Empty;
+
+    public bool ShowsMaintenance => MaintenanceText.Length > 0;
+
+    /// <summary>An alert's Snooze was pressed: the view opens <see cref="SnoozeChoicesFor"/> under it.</summary>
+    public event Action<OverviewAlert>? SnoozeRequested;
+
+    [RelayCommand]
+    private void Snooze(OverviewAlert? row)
+    {
+        if (row is not null)
+            SnoozeRequested?.Invoke(row);
+    }
+
+    /// <summary>How long to snooze an alert for, and Wake now when it's snoozed.</summary>
+    public IReadOnlyList<SnoozeChoice?> SnoozeChoicesFor(OverviewAlert row) => _snooze.For(row.Alert);
 
     partial void OnAlertsShownChanged(IReadOnlyList<OverviewAlert> value) => OnPropertyChanged(nameof(ShowsNoAlerts));
 
@@ -543,9 +572,14 @@ public sealed partial class OverviewViewModel : PageViewModel
                     AlertText.Happening(a),
                     "Investigate →",
                     $"Open {evidence.Text} for this server, filtered to this alert",
-                    a);
+                    a,
+                    _snooze.Text(a, _store.Quiet),
+                    _snooze.ToolTip(a, _store.Quiet));
             })
             .ToList();
+        MaintenanceText = running && _monitoring.WhyNoSnooze(_id) is null
+            ? QuietText.MaintenanceLine(_store.Quiet, _id, nowUtc, _time.LocalTimeZone) ?? string.Empty
+            : string.Empty;
         var endedToday = byId.Values.Count(a => a.EndedUtc >= todayUtc);
 
         AlertsShown   = Changed(AlertsShown, active);

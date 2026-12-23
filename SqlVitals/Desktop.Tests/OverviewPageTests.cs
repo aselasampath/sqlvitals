@@ -279,7 +279,7 @@ public sealed class OverviewPageTests : IDisposable
         Assert.Equal("Open Top CPU queries for this server, filtered to this alert", alert.EvidenceToolTip);
 
         // Investigate (#145): Resource Queries by CPU, from 15 minutes before the alert started.
-        var evidence = UiThread.Find<Button>(page.AlertsList).Single();
+        var evidence = UiThread.Find<Button>(page.AlertsList).Single(b => b.Name != "SnoozeButton");
         TemplateRolloutTests.Click(evidence);
         var route = Assert.Single(opened);
         Assert.Equal(("ResourceQueries", _hot.Id, FocusKind.TopCpu), (route.Tag, route.ConnectionId, route.Focus!.Filter.Kind));

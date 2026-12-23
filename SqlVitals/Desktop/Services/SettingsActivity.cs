@@ -1,5 +1,6 @@
 using System.Globalization;
 using SqlVitals.Engine.Activity;
+using SqlVitals.Engine.Alerts;
 using SqlVitals.Engine.Cache;
 using SqlVitals.Engine.ChatNotifications;
 using SqlVitals.Engine.History;
@@ -68,6 +69,7 @@ internal static class SettingsActivity
             // preferences, which would flood the log.
         };
         settings.AddRange(Thresholds("Health threshold", store.HealthThresholds));
+        settings.AddRange(QuietActivity.Values(store.Quiet, store.Connections.ToDictionary(c => c.Id, c => c.DisplayName), TimeZoneInfo.Local));
 
         var connections = store.Connections.Select(c =>
         {

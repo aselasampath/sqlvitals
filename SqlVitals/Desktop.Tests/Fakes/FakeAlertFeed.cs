@@ -40,6 +40,11 @@ internal sealed class FakeAlertFeed : IAlertFeed
 
     public IReadOnlyList<string> NotMonitoredNames() => NotMonitored;
 
+    /// <summary>Why snoozing isn't offered; null offers it.</summary>
+    public string? NoSnooze { get; set; }
+
+    public string? WhyNoSnooze(Guid connectionId) => NoSnooze;
+
     public event Action<Guid, IReadOnlyList<AlertChange>>? AlertsChanged;
     public event Action? MonitoringChanged;
 

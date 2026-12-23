@@ -45,6 +45,9 @@ public sealed record Alert(
     string          Detail,
     AlertEndReason? EndReason = null)
 {
+    /// <summary>It was raised during a maintenance window (#296), so it wasn't notified then.</summary>
+    public bool DuringMaintenance { get; init; }
+
     public bool IsActive => EndedUtc is null;
 
     /// <summary>How long it lasted, or has lasted so far.</summary>
@@ -68,6 +71,9 @@ public enum AlertChangeKind
     Worsened,
 
     Ended,
+
+    /// <summary>Its snooze or maintenance window is over and it's still active (#296): see <see cref="AlertGate"/>. Never from a tracker.</summary>
+    StillActive,
 }
 
 /// <param name="Alert">The alert as it stands after the change.</param>

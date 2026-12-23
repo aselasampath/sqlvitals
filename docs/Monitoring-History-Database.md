@@ -9,7 +9,7 @@ SqlVitals saves every monitored connection to a local **SQLite** file, with an [
 | **Location** | `%LocalAppData%\SqlVitals\history.db` (plus `history.db-wal` / `-shm` while in use) |
 | **Why local, not roaming** | The file grows, and SQLite's WAL mode doesn't work on the network shares roaming profiles are often redirected to |
 | **Why SQLite** | Recorded on [issue #28](https://github.com/aselasampath/sqlvitals/issues/28) (vs DuckDB, LiteDB, flat files) |
-| **Schema version** | `PRAGMA user_version`: 1 from v0.28, 2 from v0.30 (adds `counter_values`), 3 from v0.34 (adds `alerts`), 4 from v0.46 (adds `activity_log`), **5** from v0.53 (adds `health_scores`) |
+| **Schema version** | `PRAGMA user_version`: 1 from v0.28, 2 from v0.30 (adds `counter_values`), 3 from v0.34 (adds `alerts`), 4 from v0.46 (adds `activity_log`), 5 from v0.53 (adds `health_scores`), **6** from v0.100 (adds `alerts.in_maintenance`). An older SqlVitals doesn't open a newer file |
 
 ## What's recorded
 
@@ -49,7 +49,7 @@ activity_log   (on its own: it copies the connection's name in)
 | `query_deltas` | `snapshot_id`, `query_hash`, `executions`, `worker_time_us`, `elapsed_time_us`, `logical_reads`, `logical_writes` | The interval's top 20 by CPU, top 20 by duration and top 20 by logical reads, each query once: 20 to 60 rows per snapshot. Before 0.96.0, the top 20 by CPU only |
 | `query_texts` | `connection_id`, `query_hash`, `database_name`, `query_text`, `last_seen_utc` | Stored **once** per hash per connection, cut to 4,000 characters, as *Store query text in history* says (from 0.77.0): without literals by default, in full, or no row at all when Off. See [Privacy](#privacy). |
 | `counter_values` | `snapshot_id`, `counter_name`, `value` | Per-second counters as rates over the interval; others as they stood. Zeros not stored. |
-| `alerts` | `alert_id` (PK, text), `connection_id`, `indicator`, `severity`, `started_utc`, `ended_utc`, `value`, `threshold`, `detail`, `end_reason` | One row per alert, updated in place as it changes. See [below](#alerts). |
+| `alerts` | `alert_id` (PK, text), `connection_id`, `indicator`, `severity`, `started_utc`, `ended_utc`, `value`, `threshold`, `detail`, `end_reason`, `in_maintenance` (1 when it started in a [maintenance window](Alerts.md#maintenance-windows)) | One row per alert, updated in place as it changes. See [below](#alerts). |
 | `activity_log` | `event_id` (PK), `time_utc`, `event`, `connection_id`, `connection_name`, `source`, `setting`, `old_value`, `new_value`, `windows_user`, `machine`, `detail` | One row per event. **Never secrets.** Kept 365 days, and by **Clear history**. See [below](#activity_log). |
 
 **Times:** `captured_utc` is **UTC epoch milliseconds from this PC**. `server_time` is the server's own clock, as text.

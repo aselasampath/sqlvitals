@@ -100,6 +100,9 @@ public sealed class Wave5PagesTests : IDisposable
     {
         using var themed = MergedPagesTests.Themed(theme);
         var monitoring = Monitoring();
+        // Hot in maintenance (#296): its tile says so.
+        _settings!.SaveMaintenanceWindow(new Engine.Alerts.MaintenanceWindow(Guid.NewGuid(), "Patching", [_hot.Id], DateOnly.FromDateTime(DateTime.Now.AddDays(-1)), [],
+                                                                             TimeSpan.Zero, TimeSpan.FromHours(48)));
         var page = new HomePage(Connected(new HomeViewModel(monitoring, _settings!, new DirectWatchStarter(monitoring), new FakeUiDispatcher()), "Home"));
 
         Rendered(theme, page, page.ViewModel.OnNavigatedToAsync, "home-vm", () =>
@@ -113,6 +116,10 @@ public sealed class Wave5PagesTests : IDisposable
             var hot  = page.TilesShown.Single(t => t.Tile.Name == "Hot");
             var line = UiThread.Find<TextBlock>(page).Single(t => t.DataContext == hot && t.Text == hot.Tile.Headline);
             Assert.Equal(ColourOf(Helpers.HealthBrushes.Red), ColourOf(line.Foreground));
+
+            var chips = UiThread.Find<Border>(page).Where(b => b.Name == "QuietChip" && b.IsVisible).ToList();
+            Assert.Same(hot, Assert.Single(chips).DataContext);
+            Assert.Equal("MAINTENANCE", ((TextBlock)chips[0].Child).Text);
 
             // ⋯ opens the tile's menu, beside it.
             var more = UiThread.Find<Button>(page).Single(b => b.DataContext == hot && b.Name == "MoreButton");
@@ -156,6 +163,14 @@ public sealed class Wave5PagesTests : IDisposable
             Assert.Equal(Visibility.Collapsed, page.BtnMakeActive.Visibility);
             Assert.Equal(Visibility.Collapsed, page.TxtNoAlerts.Visibility);
             Assert.Equal(Visibility.Collapsed, page.OutageRow.Visibility);
+
+            // Snooze (#296), beside Investigate, opens its menu under the button.
+            Assert.Equal(Visibility.Collapsed, page.TxtMaintenance.Visibility);
+            var snooze = UiThread.Find<Button>(page.AlertsList).Single(b => b.Name == "SnoozeButton");
+            Assert.Equal("Snooze…", snooze.Content);
+            TemplateRolloutTests.Click(snooze);
+            Assert.Same(snooze, page.SnoozeMenu!.PlacementTarget);
+            page.SnoozeMenu.IsOpen = false;
 
             // The charts in the theme's colours, the legends' dots in the same.
             Assert.Equal(5, page.ChartWaits.Data!.Series.Count);

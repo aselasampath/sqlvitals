@@ -252,7 +252,7 @@ public sealed class MonitoringManagerTests : IDisposable
         var change = Assert.Single(changes);
         Assert.Equal((AlertChangeKind.Started, HealthIndicator.Cpu, HealthLevel.Critical),
                      (change.Kind, change.Alert.Indicator, change.Alert.Severity));
-        Assert.Same(changes, Assert.Single(toWindow).Item2);
+        Assert.Equal(changes, Assert.Single(toWindow).Item2);
     }
 
     [Fact]

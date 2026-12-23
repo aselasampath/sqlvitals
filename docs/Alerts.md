@@ -39,6 +39,7 @@ The single 73 at sample 5 doesn't end it, because the samples after it are past 
 | **Severity** | 🟠 **Warning** or 🔴 **Critical**: the worst level it held for long enough |
 | **Connection**, **Indicator** | Which server, and which of the health indicators: nine, and Azure IO on Azure SQL Database |
 | **Evidence** | **Investigate →**: the page that shows why, filtered and set to the alert's time (see [below](#from-an-alert-to-its-evidence)). Double-click a row or press **Enter** on it to do the same. |
+| **Notified** (from 0.100.0) | An active alert's **Snooze…** link, or why it isn't notified: *Snoozed until 14:00*, *In maintenance until 06:00*. A past alert that started in a maintenance window says *During maintenance* |
 | **Started**, **Ended**, **Duration** | On this PC's clock. Duration keeps counting while it's active. |
 | **Worst value** | The highest figure seen, or the **lowest** for page life expectancy |
 | **Threshold** | The threshold it crossed, e.g. `≥ 90 %` or `< 300 s` |
@@ -108,6 +109,44 @@ Both show the same banner, *Opened from Processes · session 87*, with Show all,
 - **1** alerts on every single breach. Use it only with thresholds you're sure about.
 - To change **what** raises an alert, change the [health thresholds](Health-Dot-and-Background-Monitoring.md#change-the-thresholds), for every connection or [just one](Health-Dot-and-Background-Monitoring.md#per-connection-thresholds). A level left blank there raises no alerts either.
 
+## Snooze an alert
+
+From 0.100.0 ([#296](https://github.com/aselasampath/sqlvitals/issues/296)). You know about a problem and are working on it: stop being told about it for a while. A snooze is on **one check of one server**. Other checks, and the same check on other servers, are notified as before.
+
+**Snooze…** is in the **Notified** column of the Alerts page (or press **S** on a row) and beside each active alert on a server's [Overview](Your-Servers.md#active-alerts):
+
+| Choice | Ends |
+|---|---|
+| **1 hour**, **4 hours** | That long from now |
+| **Until tomorrow morning** | 08:00 tomorrow on this PC's clock; set before 05:00, 08:00 today |
+| **Until it ends** | When the alert is back to normal. The next one is notified |
+
+- A snoozed alert is **still recorded**, still listed and still counts in the health score. Only the Windows notification and the chat messages are held back.
+- A snoozed **warning that turns critical is notified**, unless you chose the length under **Even if it turns critical**. An alert that's already critical is snoozed with critical.
+- **Still there when the snooze ends?** You're notified once more: *Still active: Blocking on Sales-Prod*.
+- **Wake now**, first in the same menu and in Settings → Alerts & chat → **Snoozed alerts**, ends it early.
+- A snooze is saved, so it survives a restart, and it's in the [activity log](Settings.md#activity-log).
+
+## Maintenance windows
+
+From 0.100.0. Patching, index rebuilds or a restore raise alerts nobody needs. **⚙️ Settings → Alerts & chat → Maintenance windows → + Add window** says when, and for which servers:
+
+- **All servers**, or only the ones you tick;
+- **Every week** on the days you tick, or **once** on a date;
+- the **start**, on this PC's clock, and **how long** it lasts (5 minutes to 7 days). A weekly window has to end before it starts again. It may cross midnight. On a night the clocks change it still lasts the hours you chose; a start the clocks skip in spring is an hour later, and one that comes twice in autumn is the first.
+
+While a window runs:
+
+- its servers are **still monitored**: alerts are recorded and counted, and marked **During maintenance** when they started in the window;
+- they **aren't notified**, in Windows or in chat. An alert **still active when the window ends** is notified then;
+- a channel that was told an alert started **before** the window is still told when it ends;
+- [heartbeats, *stopped watching* and *watching again*](Chat-Notifications.md#stopped-watching-and-watching-again) are still sent, and say which servers are in maintenance;
+- the server's tile on All servers says **MAINTENANCE** (or **SNOOZED**), and its Overview says until when, so a quiet server isn't taken for a healthy one.
+
+**Notify during maintenance anyway** lists the checks. Tick the ones that can't wait, such as **Disk free** or **Log space used** while indexes are rebuilt. It's for every window. A snooze still quiets them.
+
+**With the [collector service](Collector-Service.md)**, SqlVitals gives the service on the same PC the snoozes and windows for the servers it watches, within its next settings check (10 seconds). A collector on **another PC** can't be reached that way: set windows there with [`add-window`](Collector-Service.md#add-servers-and-chat-channels). Its alerts can't be snoozed from here, and the menu says so.
+
 ## When monitoring stops
 
 An alert needs someone watching. When nothing is, active alerts end with **Ended because: Monitoring stopped**, dated at the **last sample taken**:
@@ -138,6 +177,7 @@ A **failed collection** (the server can't be reached) counts neither way, so an 
 ### Under the hood
 
 - **Pure logic:** `SqlVitals/Engine/Alerts/AlertTracker.cs`, one per monitored connection. `HealthRules.Grade(sample, thresholds)` gives one `HealthReading` per indicator; the tracker turns them into `AlertChange`s (*Started*, *Escalated*, *Worsened*, *Ended*). An indicator with no figure (nothing blocked, a counter not reported) counts as normal. Unit tested in `Engine.Tests/Alerts/`.
-- **Wiring:** `MonitoringSession` runs the tracker after every successful collection while it's running, and stops it on Pause and Dispose (a Stop ends the session). `MonitoringManager` raises `AlertsChanged` for the page, the sidebar count and the [Windows notification](Notifications-and-Tray.md#under-the-hood), and `AlertsRaised` for the [chat channels](Chat-Notifications.md#under-the-hood), each subscriber in its own try/catch; and it applies the Settings value (`AlertSamples` in `settings.dat`).
+- **Wiring:** `MonitoringSession` runs the tracker after every successful collection while it's running, and stops it on Pause and Dispose (a Stop ends the session). `MonitoringManager` raises `AlertsChanged` for the page and the sidebar count, and `AlertsRaised` for the notifications and the [chat channels](Chat-Notifications.md#under-the-hood), each subscriber in its own try/catch; and it applies the Settings value (`AlertSamples` in `settings.dat`).
+- **What is notified** (#296): `AlertGate`, between the trackers and whatever notifies, one in the app (`MonitoringManager`) and one in the collector. It holds back *Started* and *Escalated* while `QuietSettings` says a snooze or a maintenance window covers the alert, always passes *Ended*, and sends *StillActive* once when the quiet is over. `AlertsChanged` is every change; `AlertsRaised` is what passed.
 - **Storage:** each change is queued to the history writer as an `AlertRecord` and saved to the `alerts` table by its id (insert or update), so a lost record is corrected by the next one. At startup, `HistoryWriter.EndAlertsLeftOpen()` ends alerts a previous run left active. See [Monitoring History Database](Monitoring-History-Database.md#alerts).
 - **Reading:** `HistoryReader.ReadAlerts(connectionId, from, to)`. The page merges in the running sessions' active alerts, so a new alert shows before it has been written.

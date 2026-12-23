@@ -125,7 +125,7 @@ public sealed class Wave3PagesTests : IDisposable
         feed.Stored.Add(new(new Alert(Guid.NewGuid(), hot.Id, HealthIndicator.Cpu, HealthLevel.Warning, DateTime.UtcNow.AddHours(-3),
                                       DateTime.UtcNow.AddHours(-2), 91, 90, "CPU at 91 %", AlertEndReason.Recovered), "Hot"));
         var navigator = new FakeNavigator();
-        var page = new AlertsPage(new AlertsViewModel(feed, settings, navigator), settings);
+        var page = new AlertsPage(new AlertsViewModel(feed, settings, navigator, new FakeUiDispatcher()), settings);
         Rendered(theme, page, page.ViewModel.OnNavigatedToAsync, "alerts-vm", () =>
         {
             TemplateRolloutTests.AssertLaidOut(page.Shell, page.AlertsGrid);
@@ -141,6 +141,15 @@ public sealed class Wave3PagesTests : IDisposable
 
             DoubleClick(page.AlertsGrid, 0);
             Assert.Equal((alert, ActivitySources.AlertsPage), Assert.Single(navigator.Investigated));
+
+            // The Notified column's menu (#296), under its cell; the past alert has none.
+            var row  = (AlertsViewModel.AlertRow)page.AlertsGrid.Items[0];
+            var link = Descendants<TextBlock>(page.AlertsGrid).Single(t => t.Text == "Snooze…");
+            link.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseUpEvent });
+            Assert.Equal(["1 hour", "4 hours", "Until tomorrow morning (08:00)", "Until it ends"],
+                         page.SnoozeMenu!.Items.OfType<MenuItem>().Select(i => (string)i.Header));
+            page.SnoozeMenu.IsOpen = false;
+            Assert.Same(row, page.AlertsGrid.Items[0]);
         });
     });
 

@@ -32,12 +32,24 @@ public partial class OverviewPage : Page, IPageContext
         BuildLegends();
         DrawCharts();
 
+        viewModel.SnoozeRequested += OpenSnoozeMenu;
         SizeChanged += (_, e) => ChartsGrid.Columns = e.NewSize.Width < 1000 ? 2 : 3;
         viewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(OverviewViewModel.Charts))
                 DrawCharts();
         };
+    }
+
+    /// <summary>The snooze menu last opened (#296); for tests.</summary>
+    internal ContextMenu? SnoozeMenu { get; private set; }
+
+    // Under the alert's Snooze button.
+    private void OpenSnoozeMenu(OverviewViewModel.OverviewAlert row)
+    {
+        if (AlertsList.ItemContainerGenerator.ContainerFromItem(row) is ContentPresenter { ContentTemplate: { } template } container &&
+            template.FindName("SnoozeButton", container) is Button button)
+            SnoozeMenu = SnoozeMenus.Open(button, ViewModel.SnoozeChoicesFor(row));
     }
 
     // ── The top bar (#140) ────────────────────────────────────────────────────

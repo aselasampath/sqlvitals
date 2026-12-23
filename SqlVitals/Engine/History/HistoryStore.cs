@@ -20,9 +20,9 @@ public sealed class HistoryStore(string path) : IHistoryStore
 {
     /// <summary>
     /// 1: the tables from #28. 2: adds counter_values (#30). 3: adds alerts (#34). 4: adds
-    /// activity_log (#115). 5: adds health_scores (#130).
+    /// activity_log (#115). 5: adds health_scores (#130). 6: adds alerts.in_maintenance (#296).
     /// </summary>
-    public const int SchemaVersion = 5;
+    public const int SchemaVersion = 6;
 
     private const long DayMs          = 24L * 60 * 60 * 1000;
     private const int  PurgeBatchSize = 500;
@@ -139,7 +139,8 @@ public sealed class HistoryStore(string path) : IHistoryStore
             value           REAL    NOT NULL,
             threshold       REAL,
             detail          TEXT    NOT NULL,
-            end_reason      TEXT
+            end_reason      TEXT,
+            in_maintenance  INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX IF NOT EXISTS ix_alerts_connection_start
             ON alerts (connection_id, started_utc);
@@ -225,11 +226,14 @@ public sealed class HistoryStore(string path) : IHistoryStore
             conn.ExecuteScalar<string>("PRAGMA journal_mode = WAL;");
             conn.Execute("PRAGMA synchronous = NORMAL;");
 
-            // Every table is CREATE IF NOT EXISTS, so running the script upgrades any older file.
+            // Every table is CREATE IF NOT EXISTS, so running the script upgrades any older file;
+            // but for a column added to a table it already has.
             if (version < SchemaVersion)
             {
                 using var tx = conn.BeginTransaction();
                 conn.Execute(CreateSchemaSql, transaction: tx);
+                if (conn.ExecuteScalar<long>("SELECT COUNT(*) FROM pragma_table_info('alerts') WHERE name = 'in_maintenance';", transaction: tx) == 0)
+                    conn.Execute("ALTER TABLE alerts ADD COLUMN in_maintenance INTEGER NOT NULL DEFAULT 0;", transaction: tx);
                 conn.Execute($"PRAGMA user_version = {SchemaVersion};", transaction: tx);
                 tx.Commit();
             }
@@ -416,9 +420,9 @@ public sealed class HistoryStore(string path) : IHistoryStore
     private static void WriteAlert(SqliteConnection conn, SqliteTransaction tx, string connectionId, Alert a) =>
         conn.Execute("""
             INSERT INTO alerts (alert_id, connection_id, indicator, severity, started_utc, ended_utc,
-                                value, threshold, detail, end_reason)
+                                value, threshold, detail, end_reason, in_maintenance)
             VALUES (@alertId, @connectionId, @indicator, @severity, @startedMs, @endedMs,
-                    @Value, @Threshold, @Detail, @endReason)
+                    @Value, @Threshold, @Detail, @endReason, @DuringMaintenance)
             ON CONFLICT (alert_id) DO UPDATE SET
                 severity = excluded.severity, started_utc = excluded.started_utc, ended_utc = excluded.ended_utc,
                 value = excluded.value, threshold = excluded.threshold, detail = excluded.detail,
@@ -432,7 +436,7 @@ public sealed class HistoryStore(string path) : IHistoryStore
                 severity  = a.Severity.ToString(),
                 startedMs = ToEpochMs(a.StartedUtc),
                 endedMs   = a.EndedUtc is { } ended ? ToEpochMs(ended) : (long?)null,
-                a.Value, a.Threshold, a.Detail,
+                a.Value, a.Threshold, a.Detail, a.DuringMaintenance,
                 endReason = a.EndReason?.ToString(),
             },
             tx);

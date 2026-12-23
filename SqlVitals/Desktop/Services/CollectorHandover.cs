@@ -1,4 +1,4 @@
-using SqlVitals.Engine.ChatNotifications;
+using SqlVitals.Engine.History;
 using SqlVitals.Engine.Service;
 
 namespace SqlVitals.Desktop.Services;
@@ -61,6 +61,8 @@ public static class CollectorHandover
         service.BackupRpo = app.BackupRpo;
         // And keeps the query text as the app does (#175).
         service.QueryText = app.QueryTextStorage;
+        // Its snoozes and maintenance windows go with it (#296).
+        service.QuietAlerts = app.Quiet.GivenTo(service.QuietAlerts, Shared(service, app), From);
 
         foreach (var channel in app.ChatChannels.Where(c => c.Enabled && c.Includes(connection.Id)))
         {
@@ -78,6 +80,14 @@ public static class CollectorHandover
         }
         return service;
     }
+
+    /// <summary>Who this app's snoozes and windows are from, in the service's settings: another Windows user's stay.</summary>
+    public static string From { get; } = $@"{Environment.UserDomainName}\{Environment.UserName}";
+
+    /// <summary>The app's connections the service watches, by the app's id, with the service's.</summary>
+    public static IReadOnlyDictionary<Guid, Guid> Shared(CollectorSettings service, ConnectionStore app) =>
+        CollectorMatch.Match(app.Connections.Select(c => new AppConnection(c.Id, c.Server, c.DatabaseLabel)),
+                             service.Servers.Select(s => new StoredConnection(s.Id, s.DisplayName, s.Server.Trim(), s.DatabaseLabel, DateTime.MinValue)).ToList());
 
     /// <summary>
     /// The service's settings without the connection; a channel left posting for no server is
