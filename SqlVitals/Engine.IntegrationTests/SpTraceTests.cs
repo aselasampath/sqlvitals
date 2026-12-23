@@ -254,6 +254,14 @@ public class SpTraceTests(SqlServerFixture server)
                 await ExecuteAsync(admin, $"REVOKE {permission} FROM [{login}];");
             await ExecuteAsync(admin, $"GRANT ALTER ANY EVENT SESSION TO [{login}];");
             await CapturesAsync(New());
+
+            // Denied one of what the broad one includes (2022 and later): it couldn't drop what it made.
+            if (missing.Missing.Any(m => m.Permission == "DROP ANY EVENT SESSION"))
+            {
+                await ExecuteAsync(admin, $"DENY DROP ANY EVENT SESSION TO [{login}];");
+                await Assert.ThrowsAsync<TracePermissionException>(() => New().StartTraceAsync(SpTraceOptions.Default));
+                Assert.Equal(0, await SessionsAsync());
+            }
         }
         finally
         {

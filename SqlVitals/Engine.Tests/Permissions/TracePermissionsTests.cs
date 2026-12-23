@@ -40,7 +40,7 @@ public class TracePermissionsTests
     [Fact]
     public void NarrowOrBroad_EachIsEnough()
     {
-        foreach (var probe in new[] { Narrow, Narrow with { ViewPerformanceState = false, ViewState = true }, Bare2022 with { AlterAny = true, ViewState = true },
+        foreach (var probe in new[] { Narrow, Narrow with { ViewPerformanceState = false, ViewState = true }, Narrow with { AlterAny = true, ViewState = true },
                                       Bare2019 with { AlterAny = true, ViewState = true } })
         {
             var report = TracePermissions.Evaluate(probe);
@@ -92,4 +92,19 @@ public class TracePermissionsTests
         Assert.Contains("TO [we]]ird];", script);
         Assert.Contains("-- CREATE LOGIN [we]]ird] FROM WINDOWS;", script);
     }
+
+    // The broad one, with one of what it includes denied: a session that couldn't be dropped.
+    [Fact]
+    public void ADeniedPermission_CountsAsMissing_ThoughTheBroadOneIsHeld()
+    {
+        foreach (var edition in new[] { Enterprise, AzureSqlDatabase })
+        {
+            var report = TracePermissions.Evaluate(Narrow with { EngineEdition = edition, AlterAny = true, DropAny = false });
+            Assert.StartsWith("DROP ANY", Assert.Single(report.Missing).Permission, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void AnEntraGroupsMember_OnAzureSqlDatabase_IsToldToGrantToTheGroup() =>
+        Assert.Contains("-- CREATE USER [app_user] FROM EXTERNAL PROVIDER;", TracePermissions.Evaluate(Bare2022 with { EngineEdition = AzureSqlDatabase, LoginIsOwn = false }).GrantScript);
 }

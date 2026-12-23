@@ -7,6 +7,7 @@ namespace SqlVitals.Engine.Permissions;
 /// do. A permission is null when the server has none of that name: SQL Server 2017 and 2019 have
 /// only the broad ones.
 /// </summary>
+/// <param name="LoginIsOwn">False when it signs in through a group: a GRANT to its own name would fail.</param>
 /// <param name="AlterAny">ALTER ANY EVENT SESSION, which allows all of it.</param>
 /// <param name="ViewState">VIEW SERVER STATE; on Azure SQL Database, VIEW DATABASE STATE.</param>
 public sealed record TracePermissionProbe(
@@ -59,22 +60,23 @@ public static class TracePermissions
         var kind    = azureDb ? "DATABASE EVENT SESSION" : "EVENT SESSION";
         var state   = azureDb ? "DATABASE" : "SERVER";
 
-        // The narrow ones, where the server has them. On Azure they are accepted but not asked for:
+        // The narrow ones, where the server has them: the broad one gives them all, less any that
+        // was denied, and a login that can't drop a session mustn't make one. On Azure they are accepted but not asked for:
         // that they are enough there is untested, and the broad one is known to be.
         var narrow = probe is { CreateAny: not null, EnableAny: not null, DisableAny: not null, DropAny: not null };
         var offerNarrow = narrow && !azureDb && probe.EngineEdition != ServerCapabilities.ManagedInstanceEdition;
 
         var missing = new List<TraceNeed>();
-        if (probe.AlterAny != true)
+        if (narrow ? probe is not { CreateAny: true, EnableAny: true, DisableAny: true, DropAny: true } : probe.AlterAny != true)
         {
-            if (offerNarrow)
+            if (offerNarrow || narrow && probe.AlterAny == true)
             {
                 Need(probe.CreateAny, $"CREATE ANY {kind}", "create an event session");
                 Need(probe.EnableAny, $"ALTER ANY {kind} ENABLE", "start it");
                 Need(probe.DisableAny, $"ALTER ANY {kind} DISABLE", "stop it");
                 Need(probe.DropAny, $"DROP ANY {kind}", "drop it");
             }
-            else if (probe is not { CreateAny: true, EnableAny: true, DisableAny: true, DropAny: true })
+            else
                 missing.Add(new($"ALTER ANY {kind}", "create, start and drop an event session"));
         }
         if (probe.ViewState != true && probe.ViewPerformanceState != true)
@@ -97,6 +99,12 @@ public static class TracePermissions
         {
             lines.Add($"-- SqlVitals: what {probe.DatabaseUser} needs to capture calls in the database {probe.Database}.");
             lines.Add($"-- Run it in {probe.Database}, connected as its owner or an admin (Azure SQL Database has no USE).");
+            if (!probe.LoginIsOwn)
+            {
+                lines.Add($"-- {probe.DatabaseUser} signs in through a Microsoft Entra group and has no user of its own. Grant to the");
+                lines.Add("-- group's user instead (every member gets it), or create a user for it first:");
+                lines.Add($"-- CREATE USER {PermissionCheck.Bracket(probe.DatabaseUser)} FROM EXTERNAL PROVIDER;");
+            }
         }
         else
         {
