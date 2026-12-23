@@ -135,9 +135,9 @@ public sealed class CollectorHostTests : IDisposable
     {
         var a = Server("Sales-Prod", cpu: 99);
         var settings = Settings([a], Channel());
-        // Around the clock, whatever the time is.
-        settings.QuietAlerts = QuietSettings.None.With(new MaintenanceWindow(Guid.NewGuid(), "Patching", [a.Id], null, MaintenanceWindow.Week,
-                                                                             TimeSpan.Zero, TimeSpan.FromDays(2)));
+        // Since yesterday, whatever the time is.
+        settings.QuietAlerts = QuietSettings.None.With(new MaintenanceWindow(Guid.NewGuid(), "Patching", [a.Id], DateOnly.FromDateTime(DateTime.Now.AddDays(-1)), [],
+                                                                             TimeSpan.Zero, TimeSpan.FromDays(3)));
         Save(settings);
 
         using var host = Host();

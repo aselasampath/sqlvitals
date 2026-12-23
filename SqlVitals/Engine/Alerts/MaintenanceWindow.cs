@@ -25,7 +25,7 @@ public sealed record MaintenanceWindow(
 {
     public static readonly TimeSpan MinLength = TimeSpan.FromMinutes(5);
 
-    /// <summary>A week: longer, and a weekly window would never end.</summary>
+    /// <summary>A week. A weekly window has to be shorter, or it would never end.</summary>
     public static readonly TimeSpan MaxLength = TimeSpan.FromDays(7);
 
     /// <summary>The week as it's shown and saved, from Monday.</summary>
@@ -44,8 +44,22 @@ public sealed record MaintenanceWindow(
         { ConnectionIds.Count: 0 }                                    => "Choose a server, or all servers.",
         _ when Start < TimeSpan.Zero || Start >= TimeSpan.FromDays(1) => "The start must be a time of day, such as 22:00.",
         _ when Length < MinLength || Length > MaxLength               => "The length must be from 5 minutes to 7 days.",
+        { NeverEnds: true }                                           => "It would never end: the next one starts before it's over. Make it shorter, or choose fewer days.",
         _                                                             => null,
     };
+
+    // Weekly, and each run lasts until the next one starts, all the way round the week.
+    private bool NeverEnds
+    {
+        get
+        {
+            if (Date is not null || Days.Count == 0)
+                return false;
+            var starts = Days.Select(d => (int)d).Distinct().Order().ToList();
+            return starts.Select((d, i) => i + 1 < starts.Count ? starts[i + 1] - d : starts[0] + 7 - d)
+                         .All(gap => Length >= TimeSpan.FromDays(gap));
+        }
+    }
 
     /// <summary>When the window running at <paramref name="nowUtc"/> ends; null when it isn't running.</summary>
     public DateTime? RunningUntil(DateTime nowUtc, TimeZoneInfo zone)

@@ -95,6 +95,13 @@ public sealed class MaintenanceWindowTests
         Assert.Contains("time of day", (good with { Start = TimeSpan.FromDays(1) }).Problem);
         Assert.Contains("5 minutes", (good with { Length = TimeSpan.FromMinutes(4) }).Problem);
         Assert.Contains("7 days", (good with { Length = TimeSpan.FromDays(8) }).Problem);
+        // Every run lasting until the next: it would never end. A gap anywhere in the week, and it does.
+        Assert.Contains("never end", (good with { Days = MaintenanceWindow.Week, Length = TimeSpan.FromHours(24) }).Problem);
+        Assert.Contains("never end", (good with { Length = TimeSpan.FromDays(7) }).Problem);
+        Assert.Contains("never end", (good with { Days = [DayOfWeek.Monday, DayOfWeek.Thursday], Length = TimeSpan.FromDays(4) }).Problem);
+        Assert.Null((good with { Days = [DayOfWeek.Monday, DayOfWeek.Thursday], Length = TimeSpan.FromDays(3) }).Problem);
+        Assert.Null((good with { Days = MaintenanceWindow.Week, Length = TimeSpan.FromHours(23) }).Problem);
+        Assert.Null((good with { Date = new DateOnly(2026, 12, 24), Days = [], Length = TimeSpan.FromDays(7) }).Problem);
         Assert.Null((good with { Length = TimeSpan.Zero }).RunningUntil(Utc("2026-12-21T21:00"), Berlin));
     }
 

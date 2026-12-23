@@ -340,8 +340,74 @@ public sealed class AlertGateTests
         // The app's "all servers" are the ones the service watches for it, not the service's others.
         Assert.Equal([theirs], given.Windows[2].ConnectionIds!);
         Assert.Equal((theirs, @"PC\me"), (Assert.Single(given.Snoozes).ConnectionId, given.Snoozes[0].From));
-        Assert.Contains(HealthIndicator.DiskFree, given.NotifyAnyway);
+        Assert.Contains(HealthIndicator.DiskFree, given.AllNotifiedAnyway);
         Assert.Empty(None.GivenTo(given, new Dictionary<Guid, Guid> { [Sales] = theirs }, @"PC\me").Snoozes);
+
+        // The service watches none of this app's servers any more: nothing of the app's is left.
+        var none = app.GivenTo(given, new Dictionary<Guid, Guid>(), @"PC\me");
+        Assert.Equal(["Service's own", "Another user's"], none.Windows.Select(w => w.Name));
+        Assert.Empty(none.Snoozes);
+        Assert.Empty(none.AllNotifiedAnyway);
+    }
+
+    [Fact]
+    public void ChecksNotifiedAnyway_GivenByAnApp_StayBesideTheServicesOwn()
+    {
+        var service = None.With(Window(5)) with { NotifyAnyway = new HashSet<HealthIndicator> { HealthIndicator.LogSpace } };
+        var map     = new Dictionary<Guid, Guid> { [Sales] = Sales };
+        var app     = None with { NotifyAnyway = new HashSet<HealthIndicator> { HealthIndicator.DiskFree } };
+
+        var given = QuietData.Read(QuietData.From(app.GivenTo(service, map, @"PC\me")), new HashSet<Guid> { Sales });
+
+        Assert.Equal([HealthIndicator.LogSpace], given.NotifyAnyway);
+        Assert.Null(given.For(Sales, HealthIndicator.DiskFree, HealthLevel.Warning, _now, Zone));
+        Assert.Null(given.For(Sales, HealthIndicator.LogSpace, HealthLevel.Warning, _now, Zone));
+        Assert.NotNull(given.For(Sales, HealthIndicator.Blocking, HealthLevel.Warning, _now, Zone));
+        Assert.Equal([HealthIndicator.LogSpace], None.GivenTo(given, map, @"PC\me").AllNotifiedAnyway);
+    }
+
+    [Fact]
+    public void AServerThatWasRemoved_IsntNotifiedAsStillActive()
+    {
+        var gone = Alert();
+        var kept = Alert(server: Hr);
+        Apply(None.With(Window(1)));
+        Raise(gone, AlertChangeKind.Started);
+        Raise(kept, AlertChangeKind.Started);
+
+        _gate.Keep(new HashSet<Guid> { Hr });
+
+        Assert.Equal(kept.Id, Assert.Single(Apply(None)).Alert.Id);
+    }
+
+    [Fact]
+    public void WindowsWithOneName_AreToldApart_SoAChangeToOneIsAChange()
+    {
+        var names = new Dictionary<Guid, string> { [Sales] = "Sales", [Hr] = "Sales" };
+        var both  = None.With(Window(2)).With(Window(2, Hr)).With(Snooze(null)).With(Snooze(null) with { ConnectionId = Hr });
+
+        var values = QuietActivity.Values(both, names, Zone).ToList();
+
+        Assert.Equal(values.Count, values.Select(v => v.Name).Distinct().Count());
+        Assert.True(QuietActivity.Values(both.WithoutWindow(both.Windows[0].Id), names, Zone).Count() < values.Count);
+    }
+
+    [Fact]
+    public void TwoWindowsWithOneId_CopiedByHand_GetOneEach_TheSameEveryTime()
+    {
+        var id   = Guid.NewGuid();
+        var data = new QuietData
+        {
+            Windows = [new() { Id = id, Name = "A", Days = ["Monday"], Start = "22:00", Minutes = 60 },
+                       new() { Id = id, Name = "B", Days = ["Monday"], Start = "22:00", Minutes = 60 }],
+        };
+
+        var read = QuietData.Read(data, new HashSet<Guid>());
+
+        Assert.Equal(id, read.Windows[0].Id);
+        Assert.NotEqual(id, read.Windows[1].Id);
+        Assert.Equal(read.Windows[1].Id, QuietData.Read(data, new HashSet<Guid>()).Windows[1].Id);
+        Assert.Equal("B", Assert.Single(read.WithoutWindow(id).Windows).Name);
     }
 
     // ── As saved ──────────────────────────────────────────────────────────

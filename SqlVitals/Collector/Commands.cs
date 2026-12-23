@@ -345,11 +345,12 @@ internal sealed class Commands(ICommandConsole console, string dataDirectory, bo
         var settings = Read().Settings;
         var name = line.Value ?? throw new UsageException("Which window? SqlVitals.Collector remove-window <name>");
         var window = FindWindow(settings, name) ?? throw new UsageException($"There's no maintenance window called {name}. See: SqlVitals.Collector list");
-        if (window.From is { } from)
-            throw new UsageException($"{window.Name} was set in SqlVitals by {from}, which would give it to the service again. Remove it there, in Settings → Alerts & chat.");
         settings.QuietAlerts = settings.QuietAlerts.WithoutWindow(window.Id);
         Save(settings);
         Saved($"Removed the maintenance window {window.Name}.");
+        // Whoever set it may have left: it can go from here. While they have it, it comes back.
+        if (window.From is { } from)
+            console.Out.WriteLine($"It was set in SqlVitals by {from}, which gives it to the service again while it has it. Remove it there too, in Settings → Alerts & chat.");
         return 0;
     }
 
@@ -366,8 +367,8 @@ internal sealed class Commands(ICommandConsole console, string dataDirectory, bo
             o.WriteLine($"  {w.Name} · {w.Schedule()} · {ServerNames(w, settings)}" +
                         (w.RunningUntil(now, TimeZoneInfo.Local) is { } end ? $" · running until {QuietText.Time(end, now, TimeZoneInfo.Local)}" : "") +
                         (w.From is null ? "" : $" · set in SqlVitals by {w.From}"));
-        if (quiet.NotifyAnyway.Count > 0)
-            o.WriteLine($"  Posted all the same: {string.Join(", ", quiet.NotifyAnyway.Order().Select(c => HealthThresholds.Info(c).Name))}");
+        if (quiet.AllNotifiedAnyway.Count > 0)
+            o.WriteLine($"  Posted all the same: {string.Join(", ", quiet.AllNotifiedAnyway.Order().Select(c => HealthThresholds.Info(c).Name))}");
         foreach (var s in quiet.Snoozes.Where(s => !s.IsOver(now)))
             o.WriteLine($"  Snoozed: {HealthThresholds.Info(s.Indicator).Name} on {settings.Servers.First(c => c.Id == s.ConnectionId).DisplayName}, " +
                         QuietText.Until(s.UntilUtc, now, TimeZoneInfo.Local));
@@ -379,7 +380,7 @@ internal sealed class Commands(ICommandConsole console, string dataDirectory, bo
             : ChatMessageBuilder.List(settings.Servers.Where(s => window.ConnectionIds.Contains(s.Id)).Select(s => s.DisplayName).ToList());
 
     private static MaintenanceWindow? FindWindow(CollectorSettings settings, string name) =>
-        settings.QuietAlerts.Windows.FirstOrDefault(w => string.Equals(w.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
+        settings.QuietAlerts.Windows.OrderBy(w => w.From is not null).FirstOrDefault(w => string.Equals(w.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
 
     // "mon,sat", "Monday", "daily".
     private static List<DayOfWeek> ParseDays(string text) =>

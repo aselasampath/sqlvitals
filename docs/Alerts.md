@@ -132,7 +132,7 @@ From 0.100.0. Patching, index rebuilds or a restore raise alerts nobody needs. *
 
 - **All servers**, or only the ones you tick;
 - **Every week** on the days you tick, or **once** on a date;
-- the **start**, on this PC's clock, and **how long** it lasts (5 minutes to 7 days). It may cross midnight. On a night the clocks change it still lasts the hours you chose; a start the clocks skip in spring is an hour later, and one that comes twice in autumn is the first.
+- the **start**, on this PC's clock, and **how long** it lasts (5 minutes to 7 days). A weekly window has to end before it starts again. It may cross midnight. On a night the clocks change it still lasts the hours you chose; a start the clocks skip in spring is an hour later, and one that comes twice in autumn is the first.
 
 While a window runs:
 

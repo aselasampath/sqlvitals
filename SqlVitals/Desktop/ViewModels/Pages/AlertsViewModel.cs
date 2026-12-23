@@ -39,9 +39,6 @@ public sealed partial class AlertsViewModel : PageViewModel
     /// <summary>A change is queued to the history writer, which saves it within moments; reading straight away could miss it.</summary>
     internal static readonly TimeSpan ReloadDelay = TimeSpan.FromSeconds(1);
 
-    /// <summary>A snooze changes only the settings, already saved when it's told: no history to wait for.</summary>
-    internal static readonly TimeSpan QuietDelay = TimeSpan.FromMilliseconds(20);
-
     /// <summary>Keeps the durations of active alerts moving while nothing else changes.</summary>
     internal static readonly TimeSpan DurationsInterval = TimeSpan.FromSeconds(30);
 
@@ -171,8 +168,23 @@ public sealed partial class AlertsViewModel : PageViewModel
     private void OnSettingsChanged(IReadOnlyList<ActivityEntry> rows)
     {
         if (rows.Any(r => QuietActivity.Is(r.Setting)))
-            _ui.Post(() => RefreshSoon(QuietDelay));
+            _ui.Post(ShowQuiet);
     }
+
+    // Only what the rows say of it: no read of the history, whose end of an alert may not be saved
+    // yet, and none put off that waits for one.
+    private void ShowQuiet()
+    {
+        var quiet    = _settings.Load().Quiet;
+        var nowUtc   = _time.GetUtcNow().UtcDateTime;
+        var selected = SelectedAlert?.Alert.Id;
+        var rows     = Alerts.Select(r => RowOf(r.Alert, r.ConnectionName, nowUtc, quiet)).ToList();
+        Alerts.Replace(rows);
+        SelectedAlert = rows.FirstOrDefault(r => r.Alert.Id == selected);
+    }
+
+    private AlertRow RowOf(Alert alert, string name, DateTime nowUtc, QuietSettings quiet) =>
+        new(alert, name, nowUtc, _snooze.Text(alert, quiet), _snooze.ToolTip(alert, quiet));
 
     protected override async Task LoadAsync(CancellationToken cancel)
     {
@@ -227,7 +239,7 @@ public sealed partial class AlertsViewModel : PageViewModel
             })
             .OrderByDescending(a => a.IsActive)
             .ThenByDescending(a => a.StartedUtc)
-            .Select(a => new AlertRow(a, NameOf(a.ConnectionId), nowUtc, _snooze.Text(a, store.Quiet), _snooze.ToolTip(a, store.Quiet)))
+            .Select(a => RowOf(a, NameOf(a.ConnectionId), nowUtc, store.Quiet))
             .ToList();
 
         // The grid clears its selection as the rows are replaced: the same alert is selected again.

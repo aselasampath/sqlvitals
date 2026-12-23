@@ -40,6 +40,7 @@ public sealed partial class ShellViewModel : ObservableObject
     private readonly TimeProvider _time;
     private readonly IRefreshScheduler _scheduler;
     private IRefreshSchedule? _quietChecks;
+    private HashSet<Guid> _quietGivenFor = [];
 
     private IPageHost _host = NoHost.Instance;
 
@@ -227,6 +228,13 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         var view = _collectors.View;
         _monitoring.SetWatchedElsewhere(view.Watches, view.Texts, view.Sources);
+        // It watches another of these servers, however that came about, or the app has just started:
+        // it needs their snoozes and maintenance windows (#296).
+        if (!_quietGivenFor.SetEquals(view.Watches.Keys))
+        {
+            _quietGivenFor = view.Watches.Keys.ToHashSet();
+            _ = Reported(_collectors.ApplyQuietAsync(), "give the collector service the snoozes and maintenance windows");
+        }
     }
 
     private void OnSettingsChanged(IReadOnlyList<ActivityEntry> rows)
@@ -246,7 +254,7 @@ public sealed partial class ShellViewModel : ObservableObject
         // Snoozes and maintenance windows (#296), here and in the service.
         _monitoring.ApplyQuiet(saved);
         if (rows.Any(r => QuietActivity.Is(r.Setting)))
-            _ = Reported(_collectors.ApplyQuietAsync(saved), "give the collector service the snoozes and maintenance windows");
+            _ = Reported(_collectors.ApplyQuietAsync(), "give the collector service the snoozes and maintenance windows");
         // How query text is kept (#175): from the next texts read, here and in the service.
         if (rows.Any(r => r.Setting == SettingsActivity.QueryTextSetting))
         {

@@ -14,6 +14,14 @@ public sealed class QuietData
     public List<WindowData>? Windows      { get; set; }
     /// <summary>Checks notified during maintenance all the same: "DiskFree".</summary>
     public List<string>?     NotifyAnyway { get; set; }
+    /// <summary>In the collector service's settings: the same, from each app that gave it some.</summary>
+    public List<ChecksData>? GivenAnyway  { get; set; }
+
+    public sealed class ChecksData
+    {
+        public string?       From   { get; set; }
+        public List<string>? Checks { get; set; }
+    }
 
     public sealed class SnoozeData
     {
@@ -65,8 +73,12 @@ public sealed class QuietData
             Minutes = (int)w.Length.TotalMinutes,
             From    = w.From,
         }).Concat(unread ?? []).ToList(),
-        NotifyAnyway = settings.NotifyAnyway.Count == 0 ? null : settings.NotifyAnyway.Order().Select(i => i.ToString()).ToList(),
+        NotifyAnyway = settings.NotifyAnyway.Count == 0 ? null : Names(settings.NotifyAnyway),
+        GivenAnyway  = settings.GivenAnyway.Count == 0 ? null
+            : settings.GivenAnyway.Select(g => new ChecksData { From = g.From, Checks = Names(g.Checks) }).ToList(),
     };
+
+    private static List<string> Names(IEnumerable<HealthIndicator> checks) => checks.Order().Select(i => i.ToString()).ToList();
 
     /// <summary>The settings it holds, for the servers that are saved.</summary>
     /// <param name="problems">What was left out, and why, in words.</param>
@@ -90,7 +102,8 @@ public sealed class QuietData
                 continue;
             var name = string.IsNullOrWhiteSpace(w.Name) ? "Maintenance" : w.Name.Trim();
             if (Window(w, name, out var why) is { } window)
-                windows.Add(window);
+                // Copied by hand, id and all: one of its own, so removing one doesn't remove both.
+                windows.Add(windows.Any(other => other.Id == window.Id) ? window with { Id = StableId($"{windows.Count}|{name}", w) } : window);
             else
             {
                 problems?.Add($"The maintenance window \"{name}\" isn't used: {why}");
@@ -105,7 +118,13 @@ public sealed class QuietData
             else
                 problems?.Add($"There's no check called \"{text}\" to notify during maintenance.");
 
-        return new QuietSettings(snoozes, windows, anyway).For(known);
+        return new QuietSettings(snoozes, windows, anyway)
+        {
+            GivenAnyway = (data.GivenAnyway ?? []).Where(g => g?.From is not null)
+                .Select(g => new GivenChecks(g.From!, (g.Checks ?? []).Where(c => TryName<HealthIndicator>(c, out _))
+                                                                      .Select(c => Enum.Parse<HealthIndicator>(c, ignoreCase: true)).ToHashSet()))
+                .Where(g => g.Checks.Count > 0).ToList(),
+        }.For(known);
     }
 
     private static MaintenanceWindow? Window(WindowData data, string name, out string why)
@@ -168,5 +187,5 @@ public sealed class QuietData
     // Written by hand without an id: the same one at every read.
     private static Guid StableId(string name, WindowData w) =>
         new(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
-            $"window|{name}|{w.Date}|{string.Join(",", w.Days ?? [])}|{w.Start}|{w.Minutes}")).AsSpan(0, 16));
+            $"window|{name}|{w.Date}|{string.Join(",", w.Days ?? [])}|{w.Start}|{w.Minutes}|{string.Join(",", w.Servers ?? [])}")).AsSpan(0, 16));
 }

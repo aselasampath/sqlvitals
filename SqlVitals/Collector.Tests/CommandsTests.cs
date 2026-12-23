@@ -190,7 +190,7 @@ public sealed class CommandsTests : IDisposable
         Assert.Contains("Patching", (await Run("list")).Console.Text);
 
         foreach (var wrong in new[] { "--from 25:00 --length 4h --days sat", "--from 22:00 --length 1m --days sat", "--from 22:00 --length 4h",
-                                      "--from 22:00 --length 4h --days someday", "--from 22:00 --length 4h --days sat --servers Nobody" })
+                                      "--from 22:00 --length 4h --days someday", "--from 22:00 --length 24h --days daily", "--from 22:00 --length 4h --days sat --servers Nobody" })
             Assert.NotEqual(0, (await Run($"add-window --name Wrong {wrong}")).Code);
         Assert.Single(Saved().QuietAlerts.Windows);
 
@@ -201,6 +201,22 @@ public sealed class CommandsTests : IDisposable
 
         Assert.Equal(0, (await Run("remove-window Patching")).Code);
         Assert.Empty(Saved().QuietAlerts.Windows);
+    }
+
+    [Fact]
+    public async Task RemoveWindow_TakesOutOneAnAppGave_AndSaysItMayComeBack()
+    {
+        await Run("add-server --server sql01 --name Sales-Prod");
+        var settings = Saved();
+        settings.QuietAlerts = settings.QuietAlerts.With(new Engine.Alerts.MaintenanceWindow(Guid.NewGuid(), "Patching", null, null, [DayOfWeek.Sunday],
+                                                         TimeSpan.Zero, TimeSpan.FromHours(4)) { From = @"PC\someone" });
+        CollectorSettingsFile.Save(CollectorPaths.SettingsFile(_folder.Path), settings, new FakeProtector());
+
+        var (code, console) = await Run("remove-window Patching");
+
+        Assert.Equal(0, code);
+        Assert.Empty(Saved().QuietAlerts.Windows);
+        Assert.Contains(@"set in SqlVitals by PC\someone", console.Text);
     }
 
     [Fact]

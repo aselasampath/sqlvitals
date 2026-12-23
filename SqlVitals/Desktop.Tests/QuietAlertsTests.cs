@@ -208,7 +208,7 @@ public sealed class QuietAlertsTests : IDisposable
         // Then followed: a window for all of the app's servers is for the one it watches.
         _settings.SaveMaintenanceWindow(Window());
         _settings.RemoveSnoozes(_settings.Load().Quiet.Snoozes.Select(s => s.Id).ToList(), ActivitySources.AlertsPage);
-        await link.ApplyQuietAsync(_settings.Load());
+        await link.ApplyQuietAsync();
 
         var given = control.Read().Settings.QuietAlerts;
         Assert.Empty(given.Snoozes);
@@ -217,12 +217,62 @@ public sealed class QuietAlertsTests : IDisposable
         Assert.Equal([_hot.Id], given.Windows[1].ConnectionIds!);
         Assert.Equal(CollectorHandover.From, given.Windows[1].From);
 
+        // The service's own checks stay beside the app's, which go when they are unticked.
+        control.Save(Changed(control.Read().Settings, s => s.QuietAlerts = s.QuietAlerts with { NotifyAnyway = new HashSet<HealthIndicator> { HealthIndicator.DiskFree } }));
+        _settings.SetNotifyAnyway(new HashSet<HealthIndicator> { HealthIndicator.FailedJobs });
+        await link.ApplyQuietAsync();
+        Assert.Equal([HealthIndicator.DiskFree, HealthIndicator.FailedJobs], control.Read().Settings.QuietAlerts.AllNotifiedAnyway.Order());
+        _settings.SetNotifyAnyway(new HashSet<HealthIndicator>());
+        await link.ApplyQuietAsync();
+        Assert.Equal([HealthIndicator.DiskFree], control.Read().Settings.QuietAlerts.AllNotifiedAnyway);
+
         // Nothing changed: the service's file isn't written again.
         var file    = CollectorPaths.SettingsFile(control.DataDirectory);
         var written = File.GetLastWriteTimeUtc(file);
-        await link.ApplyQuietAsync(_settings.Load());
+        await link.ApplyQuietAsync();
         Assert.Equal(written, File.GetLastWriteTimeUtc(file));
+
+        // The app doesn't have the server any more: what it gave goes, though the service still watches it.
+        _settings.Remove(_hot.Id);
+        await link.ApplyQuietAsync();
+        Assert.Equal("Its own", Assert.Single(control.Read().Settings.QuietAlerts.Windows).Name);
+
+        static CollectorSettings Changed(CollectorSettings settings, Action<CollectorSettings> change)
+        {
+            change(settings);
+            return settings;
+        }
     }
+
+    [Fact]
+    public void OneOfTwoWindowsWithTheSameName_Removed_IsAChange()
+    {
+        var first = Window(_hot.Id);
+        _settings.SaveMaintenanceWindow(first);
+        _settings.SaveMaintenanceWindow(Window(_calm.Id));
+        var told = 0;
+        _settings.Changed += _ => told++;
+
+        _settings.RemoveMaintenanceWindow(first.Id);
+
+        Assert.Equal(1, told);
+    }
+
+    [Fact]
+    public void ARemovedConnection_HasItsHeldBackAlertDropped_NotNotified() => OnDispatcher.Run(() =>
+    {
+        _settings.Snooze(Snooze(_hot), ActivitySources.AlertsPage);
+        using var monitoring = Monitoring();
+        var notified = new List<AlertChange>();
+        monitoring.AlertsRaised += (_, changes) => notified.AddRange(changes);
+        monitoring.Sync(_settings.Load(), ActivitySources.AutomaticAtStartup);
+        UiThread.Wait(monitoring.Get(_hot.Id)!.CollectNowAsync());
+
+        _settings.Remove(_hot.Id);
+        monitoring.ApplyQuiet(_settings.Load());
+
+        Assert.Empty(notified);
+    });
 
     // ── The snooze menu ──────────────────────────────────────────────────
 
@@ -296,13 +346,11 @@ public sealed class QuietAlertsTests : IDisposable
         Assert.Empty(model.SnoozeChoicesFor(model.Alerts[1]));
 
         model.SnoozeChoicesFor(model.Alerts[0])[0]!.Choose!();
-        for (var i = 0; i < 200 && model.Alerts[0].SnoozeText != "Snoozed until 15:00"; i++)
-        {
-            ui.RunPosted();
-            _time.Advance(AlertsViewModel.QuietDelay);
-            await Task.Delay(10);
-        }
+        var reads = _feed.Reads.Count;
+        ui.RunPosted();
         Assert.Equal("Snoozed until 15:00", model.Alerts[0].SnoozeText);
+        // The history isn't read for it: the end of an alert just saved may not be there yet.
+        Assert.Equal(reads, _feed.Reads.Count);
     }
 
     [Fact]
@@ -389,6 +437,13 @@ public sealed class QuietAlertsTests : IDisposable
         var row = Assert.Single(section.Windows);
         Assert.Equal(("Patching", $"{MaintenanceWindow.ShortDay(DayOfWeek.Saturday)} 22:00 for 4 h · Hot", false), (row.Name, row.Detail, row.IsRunning));
         Assert.StartsWith("Next: ", row.Status);
+
+        // Another with its name would be one with it in the log and the messages.
+        section.AddWindowCommand.Execute(null);
+        form = section.Form!;
+        form.Name = "patching";
+        form.Days[0].Chosen = true;
+        Refused("already a window called patching");
 
         // Once, on a day that has passed, then today.
         row.Edit.Execute(null);

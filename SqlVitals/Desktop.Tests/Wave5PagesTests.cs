@@ -101,7 +101,7 @@ public sealed class Wave5PagesTests : IDisposable
         using var themed = MergedPagesTests.Themed(theme);
         var monitoring = Monitoring();
         // Hot in maintenance (#296): its tile says so.
-        _settings!.SaveMaintenanceWindow(new Engine.Alerts.MaintenanceWindow(Guid.NewGuid(), "Patching", [_hot.Id], null, Engine.Alerts.MaintenanceWindow.Week,
+        _settings!.SaveMaintenanceWindow(new Engine.Alerts.MaintenanceWindow(Guid.NewGuid(), "Patching", [_hot.Id], DateOnly.FromDateTime(DateTime.Now.AddDays(-1)), [],
                                                                              TimeSpan.Zero, TimeSpan.FromHours(48)));
         var page = new HomePage(Connected(new HomeViewModel(monitoring, _settings!, new DirectWatchStarter(monitoring), new FakeUiDispatcher()), "Home"));
 

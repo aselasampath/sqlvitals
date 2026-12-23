@@ -18,6 +18,18 @@ public static class QuietActivity
 
     public static IEnumerable<SettingValue> Values(QuietSettings quiet, IReadOnlyDictionary<Guid, string> names, TimeZoneInfo zone)
     {
+        // Two with one name (servers called the same, windows written by hand) are told apart:
+        // the changes are found by name, and one that isn't found isn't applied either.
+        var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var value in Named(quiet, names, zone))
+        {
+            var count = seen[value.Name] = seen.GetValueOrDefault(value.Name) + 1;
+            yield return count == 1 ? value : value with { Name = $"{value.Name} ({count})" };
+        }
+    }
+
+    private static IEnumerable<SettingValue> Named(QuietSettings quiet, IReadOnlyDictionary<Guid, string> names, TimeZoneInfo zone)
+    {
         string Name(Guid id) => names.TryGetValue(id, out var name) ? name : "a removed server";
 
         foreach (var s in quiet.Snoozes)
@@ -34,8 +46,8 @@ public static class QuietActivity
                 $"{WindowPrefix}{w.Name}",
                 $"{w.Schedule()}, {(w.ConnectionIds is null ? "all servers" : string.Join(", ", w.ConnectionIds.Select(Name)))}");
 
-        yield return new SettingValue(NotifyAnywayName, quiet.NotifyAnyway.Count == 0
+        yield return new SettingValue(NotifyAnywayName, quiet.AllNotifiedAnyway.Count == 0
             ? "No check"
-            : string.Join(", ", quiet.NotifyAnyway.Order().Select(i => HealthThresholds.Info(i).Name)));
+            : string.Join(", ", quiet.AllNotifiedAnyway.Order().Select(i => HealthThresholds.Info(i).Name)));
     }
 }

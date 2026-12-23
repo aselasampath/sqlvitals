@@ -77,6 +77,9 @@ public sealed record QuietReason(string? Window, DateTime? UntilUtc)
     public bool IsMaintenance => Window is not null;
 }
 
+/// <summary>The checks an app gave the collector service to notify during maintenance all the same.</summary>
+public sealed record GivenChecks(string From, IReadOnlySet<HealthIndicator> Checks);
+
 /// <summary>
 /// What isn't notified (#296): snoozed alerts and maintenance windows. Quiet means not notified:
 /// monitoring carries on, and the alerts are still recorded. Never changed once made, so any
@@ -90,7 +93,14 @@ public sealed record QuietSettings(
 {
     public static readonly QuietSettings None = new([], [], new HashSet<HealthIndicator>());
 
-    public bool IsEmpty => Snoozes.Count == 0 && Windows.Count == 0 && NotifyAnyway.Count == 0;
+    /// <summary>In a collector service's settings, the checks each app gave it, beside its own <see cref="NotifyAnyway"/>.</summary>
+    public IReadOnlyList<GivenChecks> GivenAnyway { get; init; } = [];
+
+    /// <summary>Every check notified during maintenance, whoever chose it.</summary>
+    public IReadOnlySet<HealthIndicator> AllNotifiedAnyway =>
+        GivenAnyway.Count == 0 ? NotifyAnyway : NotifyAnyway.Concat(GivenAnyway.SelectMany(g => g.Checks)).ToHashSet();
+
+    public bool IsEmpty => Snoozes.Count == 0 && Windows.Count == 0 && AllNotifiedAnyway.Count == 0;
 
     /// <summary>The maintenance window a server is in, the one that ends last; null when it's in none.</summary>
     public QuietReason? Maintenance(Guid connectionId, DateTime nowUtc, TimeZoneInfo zone) =>
@@ -109,7 +119,7 @@ public sealed record QuietSettings(
     public QuietReason? For(Guid connectionId, HealthIndicator indicator, HealthLevel severity, DateTime nowUtc, TimeZoneInfo zone) =>
         Snooze(connectionId, indicator, nowUtc) is { } snooze && snooze.Covers(connectionId, indicator, severity)
             ? new QuietReason(null, snooze.UntilUtc)
-            : NotifyAnyway.Contains(indicator) ? null : Maintenance(connectionId, nowUtc, zone);
+            : AllNotifiedAnyway.Contains(indicator) ? null : Maintenance(connectionId, nowUtc, zone);
 
     /// <summary>With a snooze set, in place of any already on that check of that server.</summary>
     public QuietSettings With(AlertSnooze snooze) => this with
@@ -132,8 +142,8 @@ public sealed record QuietSettings(
 
     /// <summary>
     /// A collector service's settings with this app's snoozes and windows for the servers it
-    /// watches, in place of those the same app gave it before. The service's own windows, and
-    /// another app's, stay. The app's "all servers" are the app's, not the service's.
+    /// watches, in place of those the same app gave it before: none, once it watches none of them.
+    /// The service's own windows and checks, and another app's, stay. The app's "all servers" are the app's, not the service's.
     /// </summary>
     /// <param name="ids">The app's servers the service watches, by the app's id, with the service's.</param>
     /// <param name="from">Which app this is: a Windows user.</param>
@@ -146,7 +156,11 @@ public sealed record QuietSettings(
         return new QuietSettings(
             [..service.Snoozes.Where(s => s.From != from && !snoozes.Any(n => n.ConnectionId == s.ConnectionId && n.Indicator == s.Indicator)), ..snoozes],
             [..service.Windows.Where(w => w.From != from), ..windows],
-            NotifyAnyway);
+            service.NotifyAnyway)
+        {
+            GivenAnyway = [..service.GivenAnyway.Where(g => g.From != from),
+                           ..ids.Count > 0 && NotifyAnyway.Count > 0 ? [new GivenChecks(from, NotifyAnyway)] : Array.Empty<GivenChecks>()],
+        };
     }
 
     /// <summary>
@@ -181,7 +195,7 @@ public static class QuietText
     public static string? MaintenanceLine(QuietSettings settings, Guid connectionId, DateTime nowUtc, TimeZoneInfo zone) =>
         settings.Maintenance(connectionId, nowUtc, zone) is { } reason
             ? $"{Reason(reason, nowUtc, zone)}{(reason.Window is { Length: > 0 } name ? $" ({name})" : "")}: alerts are recorded, not notified" +
-              (settings.NotifyAnyway.Count == 0 ? "." : $", except {string.Join(", ", settings.NotifyAnyway.Order().Select(i => HealthThresholds.Info(i).Name))}.")
+              (settings.AllNotifiedAnyway.Count == 0 ? "." : $", except {string.Join(", ", settings.AllNotifiedAnyway.Order().Select(i => HealthThresholds.Info(i).Name))}.")
             : null;
 
     /// <summary>

@@ -600,6 +600,8 @@ public sealed class MonitoringManager : IAlertFeed, IDisposable
         _quiet = store.Quiet;
         foreach (var (id, session) in _sessions)
             session.InMaintenance = InMaintenance(id);
+        // A connection just removed still has its session: it's stopped after its settings are applied.
+        _gate.Keep(store.Connections.Select(c => c.Id).ToHashSet());
         Notify(_gate.Apply(_quiet, NowUtc));
         TellEndedSnoozes();
     }

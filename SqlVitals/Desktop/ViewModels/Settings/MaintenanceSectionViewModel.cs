@@ -115,6 +115,10 @@ public sealed partial class MaintenanceSectionViewModel : ObservableObject
         if (Form is not { } form)
             return;
         var (window, problem) = form.Read(NowUtc, Zone);
+        // Its name is what the activity log and the messages call it.
+        if (window is { Id: var id, Name: var name } &&
+            _context.Service.Load().Quiet.Windows.Any(w => w.Id != id && string.Equals(w.Name, name, StringComparison.OrdinalIgnoreCase)))
+            (window, problem) = (null, $"There's already a window called {name}. Choose another name.");
         if (window is null)
         {
             form.Message.Show(problem ?? string.Empty, success: false);

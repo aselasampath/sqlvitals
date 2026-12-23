@@ -311,6 +311,7 @@ public sealed class CollectorHost : IDisposable
         if (!change.IsEmpty)
             _chat.OnWatchingChanged(change);
         // After the channels are up to date: ending a snooze or a window may notify an alert (#296).
+        _gate.Keep(settings.Servers.Select(s => s.Id).ToHashSet());
         Notify(_gate.Apply(_quiet, now));
         CheckQuiet();
 

@@ -63,6 +63,13 @@ public sealed class AlertGate(TimeZoneInfo zone)
         return [..due, ..Look(nowUtc, early: true)];
     }
 
+    /// <summary>Servers were removed: their alerts have nobody to be notified to, though their snoozes and windows went with them.</summary>
+    public void Keep(IReadOnlySet<Guid> connections)
+    {
+        foreach (var gone in _alerts.Values.Where(w => !connections.Contains(w.Alert.ConnectionId)).Select(w => w.Alert.Id).ToList())
+            _alerts.Remove(gone);
+    }
+
     /// <summary>What of one sample's changes is notified.</summary>
     public IReadOnlyList<AlertChange> Filter(Guid connectionId, IReadOnlyList<AlertChange> changes, DateTime nowUtc)
     {
