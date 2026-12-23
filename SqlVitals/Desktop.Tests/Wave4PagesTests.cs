@@ -379,13 +379,16 @@ public sealed class Wave4PagesTests : IDisposable
     {
         var running = new TraceSessionStatus(true, "SqlVitals_SpTrace", 4, 0);
         var next = 0;
+        var request = Guid.NewGuid().ToString();
+        var ran = Call(0, "dbo.usp_Ran", 0, 61, "OrderService") with { EventName = SpTraceEvent.Module, ActivityId = $"{request}-1" };
+        IReadOnlyList<SpTraceEvent>? more = null;
         IReadOnlyList<SpTraceEvent> More(int count) => [.. Enumerable.Range(0, count).Select(_ => Call(0, $"dbo.usp_{next}", next, 61, "OrderService") with { EventTime = DateTime.Now.AddSeconds(next++) })];
         var page = Wave4Pages.SpTrace(new FakeRepository
         {
             StartTraceAsync      = _ => Task.FromResult(running),
             StopTraceAsync       = () => Task.FromResult(TraceSessionStatus.Stopped("SqlVitals_SpTrace")),
             GetTraceStatusAsync  = () => Task.FromResult(running),
-            PollTraceEventsAsync = () => Task.FromResult(More(next == 0 ? 300 : 20)),
+            PollTraceEventsAsync = () => Task.FromResult(more ?? More(next == 0 ? 300 : 20)),
             CheckTracePermissionsAsync = () => Task.FromResult(TracePermissionReport.Granted),
         }, Settings());
 
@@ -422,6 +425,15 @@ public sealed class Wave4PagesTests : IDisposable
             top = Top();
             Poll();
             Assert.Equal(top, Top());
+
+            // A row that changes in place takes its place in the sort: the call's client event has more.
+            next = 1000;
+            more = [ran with { DurationMs = 0 }];
+            Poll();
+            Assert.Equal(0, ((SpTraceCall)grid.Items[0]).Event.DurationMs);
+            more = [ran with { EventName = SpTraceEvent.Rpc, ActivityId = $"{request}-2", DurationMs = 5000, DurationUs = 5_000_000 }];
+            Poll();
+            Assert.Equal((5000L, 2), (((SpTraceCall)grid.Items[^1]).Event.DurationMs, ((SpTraceCall)grid.Items[^1]).Sources.Count));
         });
         page.ViewModel.OnNavigatedFrom();
 
@@ -436,7 +448,7 @@ public sealed class Wave4PagesTests : IDisposable
     {
         var page = Wave4Pages.SpTrace(new FakeRepository(), Settings());
         var call = new SpTraceCall(new(Call(9, "dbo.usp_GetOrderHistory", 1_840, 61, "OrderService"), new("dbo.usp_Outer", 2), [], []));
-        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        var culture = page.CallsGrid.Language.GetSpecificCulture();   // the cells', not the PC's
 
         var cells = page.CallsGrid.Columns.Select(c => SqlVitals.Engine.Filtering.RowFilter.CellText(
             c.OnCopyingCellClipboardContent(call), ((System.Windows.Data.Binding)((DataGridBoundColumn)c).Binding).StringFormat, culture));
@@ -446,5 +458,11 @@ public sealed class Wave4PagesTests : IDisposable
         Assert.Equal("history", page.ViewModel.FilterText);
         page.ViewModel.ClearFiltersCommand.Execute(null);
         Assert.Equal("", page.FilterRows.Text);
+
+        // Typed, and cleared before the box passed it on.
+        page.FilterRows.TxtFilter.Text = "orders";
+        Assert.Equal("", page.ViewModel.FilterText);
+        page.ViewModel.ClearFiltersCommand.Execute(null);
+        Assert.Equal(("", ""), (page.FilterRows.Text, page.ViewModel.FilterText));
     });
 }

@@ -320,6 +320,7 @@ public sealed partial class SpTraceViewModel : PageViewModel
             _waiting.RemoveRange(0, _waiting.Count - MaxEventsWaiting);
         _waitingCalls.Add(fresh);
         OnPropertyChanged(nameof(PauseText));
+        SayNoCalls();
     }
 
     partial void OnIsPausedChanged(bool value)
@@ -370,6 +371,12 @@ public sealed partial class SpTraceViewModel : PageViewModel
 
     /// <summary>The grid's rows are about to be filled again, and have been: the page keeps what it shows in place.</summary>
     public event Action? Refilling, Refilled;
+
+    /// <summary>The user sorted the grid by a column; the page says so as it is refilled.</summary>
+    internal bool GridIsSorted { get; set; }
+
+    /// <summary>Every filter was cleared: the Filter rows… box too, whose words may not have come yet.</summary>
+    public event Action? FiltersCleared;
 
     /// <summary>A call to show: the verdict's Show the slowest selected it. The page opens it in the drawer.</summary>
     public event Action<SpTraceCall>? ShowRow;
@@ -491,6 +498,7 @@ public sealed partial class SpTraceViewModel : PageViewModel
     [RelayCommand]
     private void ClearFilters() => HoldingFilters(() =>
     {
+        FiltersCleared?.Invoke();
         FilterText            = "";
         SpidText              = "";
         MinDurationFilterText = "";
@@ -516,6 +524,7 @@ public sealed partial class SpTraceViewModel : PageViewModel
             _filtersHeld = false;
         }
         ApplyFilter();
+        OnPropertyChanged(nameof(PauseText));
     }
 
     // Each box's values are those in the calls kept, keeping those ticked even if their calls have
@@ -565,16 +574,27 @@ public sealed partial class SpTraceViewModel : PageViewModel
         var filtered = AllCalls.Where(Filter()).OrderByDescending(c => c.Event.EventTime).ToList();
         var selected = SelectedCall;
         Refilling?.Invoke();
-        Calls.Update(filtered);
+        // The grid sorts the rows it is given, not those that change once they are there.
+        if (GridIsSorted && _calls.RowsChanged)
+            Calls.Replace(filtered);
+        else
+            Calls.Update(filtered);
+        _calls.RowsChanged = false;
         SelectedCall = selected is not null && filtered.Contains(selected) ? selected : null;
         Refilled?.Invoke();
 
-        NoCalls     = filtered.Count > 0 ? null : AllCalls.Count == 0 ? "No calls captured yet." : "No captured calls match the current filters.";
+        SayNoCalls();
         FilterCount = filtered.Count == AllCalls.Count ? $"{AllCalls.Count:N0} calls" : $"Showing {filtered.Count:N0} of {AllCalls.Count:N0}";
 
         if (AutoScroll && SelectedCall is null && filtered.Count > 0)
             ScrollTo?.Invoke(filtered[0]);
     }
+
+    private void SayNoCalls() =>
+        NoCalls = Calls.Count > 0 ? null
+            : AllCalls.Count > 0 ? "No captured calls match the current filters."
+            : _waitingCalls.Rows.Count > 0 ? "Paused. Resume shows the calls that came in."
+            : "No calls captured yet.";
 
     // ── The details drawer's plan ─────────────────────────────────────────
 
@@ -596,10 +616,12 @@ public sealed partial class SpTraceViewModel : PageViewModel
     private void UpdateVerdict() => Verdict = SpTraceVerdict.From(_status, VerdictCalls, _status.IsRunning && _started is not null ? _started : Ticked, _permissions);
 
     // The calls the verdict speaks of, and Show the slowest picks from: all of them, but SqlVitals's
-    // own while they're hidden (#237), or its ring-buffer read would often be the slowest.
+    // own while they're hidden (#237), or its ring-buffer read would often be the slowest. Those
+    // that wait for Resume are captured too; one of them can be the rest of a call shown, counted twice
+    // until then.
     private IReadOnlyList<SpTraceEvent> VerdictCalls => [.. VerdictRows.Select(c => c.Event)];
 
-    private IEnumerable<SpTraceCall> VerdictRows => AllCalls.Where(c => !HideSqlVitals || !IsSqlVitals(c.Event.ClientAppName));
+    private IEnumerable<SpTraceCall> VerdictRows => AllCalls.Concat(_waitingCalls.Rows).Where(c => !HideSqlVitals || !IsSqlVitals(c.Event.ClientAppName));
 
     protected override Task OnActionAsync(VerdictAction action) => action.Key switch
     {
@@ -628,6 +650,11 @@ public sealed partial class SpTraceViewModel : PageViewModel
     {
         if (VerdictRows.OrderByDescending(c => c.Event.DurationMs).ThenByDescending(c => c.Event.EventTime).FirstOrDefault() is not { } slowest)
             return Task.CompletedTask;
+        if (_waitingCalls.Rows.Contains(slowest))
+        {
+            IsPaused = false;   // it isn't in the list yet
+            return ShowSlowest();
+        }
         if (!Calls.Contains(slowest))
             ClearFilters();
         if (!Calls.Contains(slowest))

@@ -1085,4 +1085,36 @@ public sealed class SpTraceViewModelTests
         Assert.True(clock.ElapsedMilliseconds / 5 < 1000, $"{clock.ElapsedMilliseconds / 5} ms a poll");
         model.OnNavigatedFrom();
     }
+
+    // ── What the review of part 4 found ──────────────────────────────────
+
+    [Fact]
+    public async Task ClearingTheFilters_WhilePaused_CountsWhatWaitsAgain()
+    {
+        var model = await Started(Calls, [Call(0, "dbo.usp_New", 7, 80, "BillingService")]);
+        Tick(model.ClientApp, "OrderService");
+        model.IsPaused = true;
+        Tick(2);
+        Assert.Equal("Resume (0 waiting)", model.PauseText);
+
+        model.ClearFiltersCommand.Execute(null);
+        Assert.Equal("Resume (1 waiting)", model.PauseText);
+        model.OnNavigatedFrom();
+    }
+
+    [Fact]
+    public async Task PausedBeforeTheFirstCall_TheVerdictStillSaysWhatWasCaptured()
+    {
+        var model = await Started([], Calls);
+        model.IsPaused = true;
+        Tick(2);
+        Assert.Equal("Capturing: 5 calls so far", model.Verdict!.Headline);
+        Assert.Equal("Paused. Resume shows the calls that came in.", model.NoCalls);
+        await model.ToggleTraceCommand.ExecuteAsync(null);
+        Assert.Equal("Stopped, with 5 calls captured", model.Verdict!.Headline);
+
+        await model.ActCommand.ExecuteAsync(new VerdictAction(SpTraceVerdict.ShowSlowest, "Show the slowest"));
+        Assert.False(model.IsPaused);
+        Assert.Equal("dbo.usp_GetOrderHistory", model.SelectedCall!.Event.ObjectName);
+    }
 }

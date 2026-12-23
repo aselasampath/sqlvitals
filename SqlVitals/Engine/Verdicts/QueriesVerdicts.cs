@@ -265,14 +265,14 @@ public static class SpTraceVerdict
             return new PageVerdict(VerdictLevel.Warning, "This login can't capture calls",
                 string.Format(culture, "It is missing {0}. Nothing was made on the server. ",
                               string.Join("; ", missing.Missing.Select(m => $"{m.Permission}, to {m.For}")))
-                + "Show the GRANT script for a DBA to run, then Check again." + (calls.Count == 0 ? "" : " " + slowestText),
+                + "Show the GRANT script for a DBA to run, then Check again." + (calls.Count == 0 ? "" : " " + slowestText) + missed,
                 calls.Count == 0 ? [new(Grant, "Show the GRANT script"), new(CheckAgain, "Check again")]
                                  : [new(Grant, "Show the GRANT script"), new(CheckAgain, "Check again"), new(ShowSlowest, "Show the slowest")]);
 
         if (!status.IsRunning)
             return calls.Count == 0
                 ? new PageVerdict(VerdictLevel.Info, "Not capturing",
-                    (what is null ? "Tick what to capture first." : $"Start captures calls as they complete. Ticked: {what}.") + " Nothing runs on the server until you press Start.",
+                    (what is null ? "Tick what to capture first." : $"Start captures calls as they complete. Ticked: {what}.") + " Nothing runs on the server until you press Start." + missed,
                     start)
                 : new PageVerdict(VerdictLevel.Info,
                     string.Format(culture, "Stopped, with {0:N0} call{1} captured", calls.Count, calls.Count == 1 ? "" : "s"),

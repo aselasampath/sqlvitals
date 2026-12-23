@@ -466,6 +466,7 @@ public class TemplateVerdictsTests
         Assert.Equal((VerdictLevel.Warning, "Capturing, but 340 events were missed"), (missed.Level, missed.Headline));
         var after = Invariant(() => SpTraceVerdict.From(new(false, "x", 2, 1), [Call("dbo.usp_A", 12)]));
         Assert.Contains("1 event was missed, so calls are missing.", after.Why, StringComparison.Ordinal);
+        Assert.Contains("1 event was missed", Invariant(() => SpTraceVerdict.From(new(false, "x", 2, 1), [])).Why, StringComparison.Ordinal);
 
         // A permission missing: said while stopped, never over a running capture or its calls.
         var report = new TracePermissionReport([new("CREATE ANY EVENT SESSION", "create an event session"), new("DROP ANY EVENT SESSION", "drop it")], "GRANT", "Warning");

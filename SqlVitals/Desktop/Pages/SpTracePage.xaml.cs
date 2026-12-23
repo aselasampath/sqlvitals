@@ -118,6 +118,7 @@ public partial class SpTracePage : Page, IPageContext, IDetailsSource
         };
         ViewModel.Refilling += HoldRows;
         ViewModel.Refilled  += PutRowsBack;
+        ViewModel.FiltersCleared += FilterRows.Clear;
         FilterRows.FilterChanged += (_, _) => ViewModel.FilterText = FilterRows.Text;
         ViewModel.ShowRow  += call =>
         {
@@ -129,8 +130,6 @@ public partial class SpTracePage : Page, IPageContext, IDetailsSource
         {
             if (e.PropertyName is nameof(SpTraceViewModel.IsTracing))
                 Paint();
-            else if (e.PropertyName is nameof(SpTraceViewModel.FilterText) && FilterRows.Text != ViewModel.FilterText)
-                FilterRows.Text = ViewModel.FilterText;   // cleared with the others
         };
         Paint();
     }
@@ -156,6 +155,7 @@ public partial class SpTracePage : Page, IPageContext, IDetailsSource
     private void HoldRows()
     {
         _held = null;
+        ViewModel.GridIsSorted = CallsGrid.Items.SortDescriptions.Count > 0;
         _scroller ??= Scroller(CallsGrid);
         if (_scroller is null || CallsGrid.Items.Count == 0)
             return;
@@ -173,7 +173,7 @@ public partial class SpTracePage : Page, IPageContext, IDetailsSource
 
     private void PutRowsBack()
     {
-        if (_held is not { } held || CallsGrid.Items.IndexOf(held.Row) is not (>= 0 and var now) || now == held.At)
+        if (_held is not { } held || CallsGrid.Items.IndexOf(held.Row) is not (>= 0 and var now))
             return;
         _scroller!.ScrollToVerticalOffset(Math.Max(0, held.Offset + now - held.At));
     }

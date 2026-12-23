@@ -41,10 +41,13 @@ public sealed class SpTraceCall(TraceCall call) : ObservableObject
         return true;
     }
 
+    // What the grid's bindings format with: an element's Language, en-US unless it is set, and not
+    // the PC's own formats.
+    private static readonly CultureInfo GridCulture = CultureInfo.GetCultureInfo("en-US");
+
     private string BuildRowText()
     {
-        var culture = CultureInfo.CurrentCulture;
-        string Cell(object? value, string? format = null) => RowFilter.CellText(value, format, culture);
+        static string Cell(object? value, string? format = null) => RowFilter.CellText(value, format, GridCulture);
         return RowFilter.RowText(
         [
             Cell(Event.EventTime, "HH:mm:ss.fff"), Cell(Event.ProcedureText), Cell(Event.ParametersText),
@@ -61,7 +64,8 @@ public sealed class SpTraceCall(TraceCall call) : ObservableObject
     internal IReadOnlyList<SpTraceEvent> Errors => _call.Errors;
 
     /// <summary>What its events say now; raised as one change of every property, when it is one.</summary>
-    internal void Update(TraceCall call)
+    /// <returns>Whether it is.</returns>
+    internal bool Update(TraceCall call)
     {
         var same = call.Nesting == _call.Nesting && call.Sources.Count == _call.Sources.Count
                    && call.Event.Result == _call.Event.Result && call.Event.ObjectName == _call.Event.ObjectName
@@ -70,5 +74,6 @@ public sealed class SpTraceCall(TraceCall call) : ObservableObject
         _rowText = null;
         if (!same)
             OnPropertyChanged(string.Empty);
+        return !same;
     }
 }
