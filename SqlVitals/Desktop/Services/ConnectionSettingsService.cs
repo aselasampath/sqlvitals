@@ -322,8 +322,9 @@ public class ConnectionSettingsService : ISectionFolds
     }
 
     /// <summary>
-    /// Adds a Slack or Teams channel (#120), or replaces the saved one with the same
-    /// <see cref="ChatChannel.Id"/>. The caller checks the URL first (see <see cref="WebhookUrl.Check"/>).
+    /// Adds a Slack, Teams or email channel (#120, #297), or replaces the saved one with the same
+    /// <see cref="ChatChannel.Id"/>. The caller checks the URL first (see <see cref="WebhookUrl.Check"/>),
+    /// or the email settings (<see cref="EmailSettings.Check"/>).
     /// </summary>
     public void SaveChatChannel(ChatChannel channel) => Update(ActivitySources.Settings, store =>
     {
@@ -331,6 +332,7 @@ public class ConnectionSettingsService : ISectionFolds
         var copy  = channel.Clone();
         copy.Name       = copy.Name.Trim();
         copy.WebhookUrl = copy.WebhookUrl.Trim();
+        copy.Email?.Normalize();
         copy.HeartbeatPingUrl = (copy.HeartbeatPingUrl ?? string.Empty).Trim();
         if (index >= 0)
             store.ChatChannels[index] = copy;
@@ -584,6 +586,7 @@ public class ConnectionSettingsService : ISectionFolds
             {
                 channel.ConnectionIds    = (channel.ConnectionIds ?? []).Where(known.Contains).Distinct().ToList();
                 channel.HeartbeatPingUrl ??= string.Empty;
+                channel.Email?.Normalize();
             }
 
             // Guard against hand-edited files; persist so the Ids stay stable.

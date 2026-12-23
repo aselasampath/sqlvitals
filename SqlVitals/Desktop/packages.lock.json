@@ -120,6 +120,14 @@
           "SkiaSharp.HarfBuzz": "2.88.9"
         }
       },
+      "MailKit": {
+        "type": "Transitive",
+        "resolved": "5.1.1",
+        "contentHash": "vcOmgTo5AFVOWpUt356YU+eUcg7s+3xecSgMDegLJaXeQ8L68QWxQFAS+kPNvDZddMjoGhWuWSPxlGDCDLsNrg==",
+        "dependencies": {
+          "MimeKit.Core": "5.1.1"
+        }
+      },
       "Microsoft.Bcl.AsyncInterfaces": {
         "type": "Transitive",
         "resolved": "10.0.10",
@@ -404,6 +412,11 @@
         "resolved": "180.154.0",
         "contentHash": "epYZJ+0ZSx/u1KZwF8e8wfqPO3KS67EijVJi+EgveLuQaU3a4GRNP5R6kOUrGBv8K+kDpAtCcGBjn5c9NwWW6A=="
       },
+      "MimeKit.Core": {
+        "type": "Transitive",
+        "resolved": "5.1.1",
+        "contentHash": "qxMi1kECCCG07Z/Yogvc1TXRNTJvpDhV2j4blHmpm4Ddjsacj6iKqb6WopMBf14zOCpCjPWDi0GciAp8MCj9tw=="
+      },
       "OpenTK": {
         "type": "Transitive",
         "resolved": "3.3.1",
@@ -525,6 +538,7 @@
         "type": "Project",
         "dependencies": {
           "Dapper": "[2.1.100, )",
+          "MailKit": "[5.1.1, )",
           "Microsoft.Bcl.Cryptography": "[10.0.16, )",
           "Microsoft.Data.SqlClient": "[8.0.0, )",
           "Microsoft.Data.SqlClient.Extensions.Azure": "[8.0.0, )",

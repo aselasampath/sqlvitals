@@ -150,14 +150,18 @@ public static class HeartbeatSetup
         when = char.ToLowerInvariant(when[0]) + when[1..];
         var lines = new List<string>
         {
-            $"SqlVitals on {pcName} posts \"{ChatMessageBuilder.HeartbeatTitle}\" to this channel {when}, in {pcName}'s time zone.",
+            $"SqlVitals on {pcName} {(service == ChatService.Email ? "emails" : "posts")} \"{ChatMessageBuilder.HeartbeatTitle}\" to this channel {when}, in {pcName}'s time zone.",
             "",
             service == ChatService.Slack
                 ? "Slack can't alert when a message doesn't arrive, so use a dead man's switch service:"
+                : service == ChatService.Email
+                ? "Nothing tells you when an email doesn't arrive, so use a dead man's switch service:"
                 : "Option 1, any service: a dead man's switch",
             "1. Create a check at Healthchecks.io (it has a free plan), Cronitor or Better Stack.",
             $"2. Expect a ping {every}, with a grace time of {(int)Grace.TotalMinutes} minutes.",
-            $"3. Connect the service to {ChatServices.Name(service)}, so it posts to this channel when the check goes down.",
+            service == ChatService.Email
+                ? "3. Have the service email the same people when the check goes down."
+                : $"3. Connect the service to {ChatServices.Name(service)}, so it posts to this channel when the check goes down.",
             "4. Paste the check's ping URL into Heartbeat ping URL in SqlVitals, and save the channel.",
             "SqlVitals calls the URL with each heartbeat while it's watching at least one server, so the check also goes down when nothing is watched.",
         };

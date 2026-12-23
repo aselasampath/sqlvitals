@@ -17,7 +17,7 @@ public readonly record struct RetryDecision(TimeSpan Wait, int Number)
 /// 5 in a row, so a channel stuck on 429 still ends up Failing.</item>
 /// <item>5xx, no answer, timed out: up to 3 retries, after 2, 10 and 30 s.</item>
 /// <item>Anything else (404, 400, 403, a redirect, a proxy that wants a sign-in (407), a page that
-/// isn't the service's): never, because trying again gets the same answer.</item>
+/// isn't the service's; for email, a certificate, a sign-in or a refused recipient): never, because trying again gets the same answer.</item>
 /// </list>
 /// A retry after a timeout or 5xx can post a message twice, because the service may have posted it
 /// before the error. Neither Slack nor Teams webhooks can drop a repeat, so that's accepted.

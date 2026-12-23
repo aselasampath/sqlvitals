@@ -160,6 +160,74 @@ public sealed class CommandsTests : IDisposable
         Assert.Contains("x7Qa", console.Text);   // masked, as the app shows it
     }
 
+    // ── Email (#297) ──────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task AddChannel_ForEmail_KeepsThePasswordProtected_AndNeverSaysIt()
+    {
+        var (code, console) = await Run("add-channel --name \"On call\" --smtp-server smtp.example.com --from sqlvitals@example.com " +
+                                        "--to dba@example.com,ops@example.com --smtp-user vitals --heartbeat 6h --ping --stdin",
+                                        new FakeConsole("S3cret-p4ss", Ping));
+
+        Assert.True(code == 0, console.Text);
+        var channel = Assert.Single(Saved().ChatChannels);
+        Assert.Equal((ChatService.Email, Ping), (channel.Service, channel.HeartbeatPingUrl));
+        var email = channel.Email!;
+        Assert.Equal(("smtp.example.com", 587, EmailEncryption.StartTls, "sqlvitals@example.com", "vitals", "S3cret-p4ss"),
+                     (email.Host, email.Port, email.Encryption, email.From, email.UserName, email.Password));
+        Assert.Equal(["dba@example.com", "ops@example.com"], email.To);
+        Assert.DoesNotContain("S3cret", FileText());
+
+        var list = (await Run("list")).Console.Text;
+        Assert.Contains("On call (Email, dba@example.com and 1 more, by smtp.example.com:587)", list);
+        Assert.DoesNotContain("S3cret", console.Text + list);
+    }
+
+    [Theory]
+    [InlineData("--smtp-server smtp.example.com --from a@example.com --to b@example.com --smtp-user u --smtp-encryption none", "isn't sent without encryption")]
+    [InlineData("--smtp-server smtp.example.com --from a@example.com --to nobody", "isn't an email address")]
+    [InlineData("--smtp-server smtp.example.com --to b@example.com", "--from is needed")]
+    [InlineData("--service email --from a@example.com --to b@example.com", "--smtp-server is needed")]
+    [InlineData("--service slack --smtp-server smtp.example.com --from a@example.com --to b@example.com", "--smtp-server is for email")]
+    [InlineData("--smtp-server smtp.example.com --smtp-port x --from a@example.com --to b@example.com", "The port")]
+    public async Task AddChannel_ForEmail_Refuses_WhatCantBeRight(string options, string says)
+    {
+        var (code, console) = await Run($"add-channel --name DBA {options} --stdin", new FakeConsole("S3cret-p4ss"));
+
+        Assert.Equal(2, code);
+        Assert.Contains(says, console.Text);
+        Assert.Empty(Saved().ChatChannels);
+    }
+
+    [Fact]
+    public async Task AnEmailPasswordThatCantBeRead_SetsTheChannelAside_AndIsKept()
+    {
+        await Run("add-channel --name DBA --smtp-server smtp.example.com --from a@example.com --to b@example.com --smtp-user u --stdin", new FakeConsole("S3cret-p4ss"));
+        var path = CollectorPaths.SettingsFile(_folder.Path);
+        // As typed in by hand: in clear text, so refused.
+        File.WriteAllText(path, System.Text.RegularExpressions.Regex.Replace(FileText(), "\"password\": \"[^\"]*\"", "\"password\": \"typed-in\""));
+
+        var read = CollectorSettingsFile.Load(path, new FakeProtector());
+
+        Assert.Empty(read.Settings.ChatChannels);
+        Assert.Equal("DBA", Assert.Single(read.Settings.UnreadableChannels).Name);
+        Assert.Contains("email password", Assert.Single(read.Problems));
+        Assert.DoesNotContain("typed-in", read.Problems[0]);
+    }
+
+    [Fact]
+    public async Task Test_SendsAnEmail_OverSmtp()
+    {
+        using var server = new Engine.Tests.ChatNotifications.FakeSmtpServer();
+        await Run($"add-channel --name DBA --smtp-server 127.0.0.1 --smtp-port {server.Port} --smtp-encryption none --from a@example.com --to b@example.com");
+
+        var (code, console) = await Run("test");
+
+        Assert.True(code == 0, console.Text);
+        Assert.Contains("Subject: SqlVitals test message", Assert.Single(server.Emails));
+        Assert.Contains("posted the test message", console.Text);
+    }
+
     [Theory]
     [InlineData("add-channel --name DBA --stdin", "https://example.com/hook", "Couldn't tell Slack from Teams")]
     [InlineData("add-channel --name DBA --servers nosuch --stdin", Webhook, "no server called nosuch")]

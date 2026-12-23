@@ -101,6 +101,13 @@ internal static class SettingsActivity
             new("Name", c.Name),
             new("Service", ChatServices.Name(c.Service)),
             new("Webhook URL", c.WebhookUrl),
+            // Email (#297). "Password" is in SettingsDiff.SecretNames too.
+            new("Email server", c.Email is { } server ? $"{server.Host}:{server.Port}" : "None"),
+            new("Email encryption", c.Email?.Encryption.ToString() ?? "None"),
+            new("Email from", c.Email?.From ?? "None"),
+            new("Email to", c.Email is { } email ? string.Join(", ", email.To) : "None"),
+            new("User name", c.Email?.UserName ?? string.Empty),
+            new("Password", c.Email?.Password ?? string.Empty),
             new("On", OnOff(c.Enabled)),
             new("Connections", c.AllConnections
                 ? "All monitored connections"

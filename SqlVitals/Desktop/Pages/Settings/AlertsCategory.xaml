@@ -84,7 +84,7 @@
                         <StackPanel>
                             <TextBlock Text="Chat channels" Style="{StaticResource CardTitle}" />
                             <TextBlock Style="{StaticResource CardText}" Margin="0,3,16,0"
-                                       Text="Post alerts to a Slack or Microsoft Teams channel through its webhook, so the whole team sees them when they start or turn critical. Messages are sent only while SqlVitals is running on this PC, for the connections it's monitoring at the time. Webhook URLs are stored encrypted, like passwords, and never written to the log. Setup steps for Slack and Teams are on the Chat Notifications page of the wiki." />
+                                       Text="Post alerts to a Slack or Microsoft Teams channel through its webhook, or send them by email, so the whole team sees them when they start or turn critical. Messages are sent only while SqlVitals is running on this PC, for the connections it's monitoring at the time. Webhook URLs and email passwords are stored encrypted and never written to the log. Setup steps are on the Chat Notifications page of the wiki." />
                         </StackPanel>
                     </DockPanel>
 
@@ -207,8 +207,10 @@
                                            Text="What you call it, e.g. DBA team (Teams). Shown here, in the activity log and in the app log." />
                             </StackPanel>
 
-                            <TextBlock Grid.Row="2" Text="Webhook URL" Style="{StaticResource FieldLabel}" Margin="0,20,12,0" />
-                            <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,12,0,0">
+                            <TextBlock Grid.Row="2" Text="Webhook URL" Style="{StaticResource FieldLabel}" Margin="0,20,12,0"
+                                       Visibility="{Binding IsEmail, Converter={StaticResource Shown}, ConverterParameter=Not}" />
+                            <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,12,0,0"
+                                        Visibility="{Binding IsEmail, Converter={StaticResource Shown}, ConverterParameter=Not}">
                                 <!-- A saved URL stays out of every control until Show is pressed. -->
                                 <DockPanel x:Name="PnlChatUrlMasked" Visibility="{Binding IsUrlShown, Converter={StaticResource Shown}, ConverterParameter=Not}">
                                     <Button x:Name="BtnShowChatUrl" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}"
@@ -229,7 +231,45 @@
                                 <ComboBox x:Name="CmbChatService" Width="200" HorizontalAlignment="Left" AutomationProperties.Name="Chat service"
                                           ItemsSource="{Binding ServiceChoices}" DisplayMemberPath="Text"
                                           SelectedValuePath="Value" SelectedValue="{Binding Service}" />
-                                <TextBlock Style="{StaticResource FieldHint}" Text="Picked from the URL when SqlVitals recognises it." />
+                                <TextBlock Style="{StaticResource FieldHint}" Text="Slack or Teams is picked from the URL when SqlVitals recognises it. For email, choose Email." />
+
+                                <!-- Email (#297), in place of the webhook URL -->
+                                <StackPanel x:Name="PnlEmail" Visibility="{Binding IsEmail, Converter={StaticResource Shown}}">
+                                    <TextBlock Text="Email server and port" Style="{StaticResource FieldLabel}" Margin="0,12,0,4" />
+                                    <DockPanel>
+                                        <TextBox x:Name="TxtSmtpPort" DockPanel.Dock="Right" Width="72" Margin="8,0,0,0" Style="{StaticResource FieldTextBox}"
+                                                 AutomationProperties.Name="Email server port"
+                                                 Text="{Binding SmtpPort, UpdateSourceTrigger=PropertyChanged}" />
+                                        <TextBox x:Name="TxtSmtpHost" Style="{StaticResource FieldTextBox}" AutomationProperties.Name="Email server"
+                                                 Text="{Binding SmtpHost, UpdateSourceTrigger=PropertyChanged}" />
+                                    </DockPanel>
+                                    <TextBlock Style="{StaticResource FieldHint}" Text="The SMTP server that sends your email, e.g. smtp.example.com." />
+
+                                    <TextBlock Text="Encryption" Style="{StaticResource FieldLabel}" Margin="0,12,0,4" />
+                                    <ComboBox x:Name="CmbEmailEncryption" Width="260" HorizontalAlignment="Left" AutomationProperties.Name="Email encryption"
+                                              ItemsSource="{Binding EncryptionChoices}" DisplayMemberPath="Text"
+                                              SelectedValuePath="Value" SelectedValue="{Binding Encryption}" />
+                                    <TextBlock Style="{StaticResource FieldHint}" Text="The server's certificate is always checked, and a password is never sent without encryption." />
+
+                                    <TextBlock Text="From" Style="{StaticResource FieldLabel}" Margin="0,12,0,4" />
+                                    <TextBox x:Name="TxtEmailFrom" Style="{StaticResource FieldTextBox}" AutomationProperties.Name="Email from"
+                                             Text="{Binding EmailFrom, UpdateSourceTrigger=PropertyChanged}" />
+                                    <TextBlock Style="{StaticResource FieldHint}" Text="An address the server lets you send from." />
+
+                                    <TextBlock Text="To" Style="{StaticResource FieldLabel}" Margin="0,12,0,4" />
+                                    <TextBox x:Name="TxtEmailTo" Style="{StaticResource FieldTextBox}" AutomationProperties.Name="Email to"
+                                             TextWrapping="Wrap" Text="{Binding EmailTo, UpdateSourceTrigger=PropertyChanged}" />
+                                    <TextBlock Style="{StaticResource FieldHint}" Text="One or more addresses, with commas between. They all see each other's." />
+
+                                    <TextBlock Text="User name" Style="{StaticResource FieldLabel}" Margin="0,12,0,4" />
+                                    <TextBox x:Name="TxtEmailUser" Style="{StaticResource FieldTextBox}" AutomationProperties.Name="Email user name"
+                                             Text="{Binding UserName, UpdateSourceTrigger=PropertyChanged}" />
+                                    <TextBlock Text="Password" Style="{StaticResource FieldLabel}" Margin="0,12,0,4" />
+                                    <PasswordBox x:Name="TxtEmailPassword" AutomationProperties.Name="Email password" />
+                                    <TextBlock Style="{StaticResource FieldHint}" Text="{Binding PasswordHint}" />
+                                    <TextBlock Style="{StaticResource FieldHint}"
+                                               Text="Stored encrypted. Some providers need an app password. Those that only take a browser sign-in (OAuth), as Microsoft 365 is moving to, don't work yet." />
+                                </StackPanel>
                             </StackPanel>
 
                             <TextBlock Grid.Row="4" Text="Connections" Style="{StaticResource FieldLabel}" Margin="0,14,12,0" />
@@ -283,9 +323,15 @@
                             <TextBlock Grid.Row="7" Text="Heartbeat ping URL" Style="{StaticResource FieldLabel}" Margin="0,20,12,0" />
                             <StackPanel Grid.Row="7" Grid.Column="1" Margin="0,12,0,0">
                                 <!-- A secret too: out of every control until the webhook's Show is pressed, which shows both. -->
-                                <TextBlock x:Name="TxtPingUrlMasked" Text="{Binding MaskedPingUrl}" VerticalAlignment="Center"
-                                           Visibility="{Binding IsPingUrlShown, Converter={StaticResource Shown}, ConverterParameter=Not}"
-                                           Foreground="{DynamicResource TextPrimary}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                <DockPanel Visibility="{Binding IsPingUrlShown, Converter={StaticResource Shown}, ConverterParameter=Not}">
+                                    <!-- An email channel has no webhook, so no Show above. -->
+                                    <Button x:Name="BtnShowPingUrl" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}"
+                                            Padding="12,5" Margin="8,0,0,0" Command="{Binding ShowUrlCommand}" Content="Show"
+                                            ToolTip="Show the whole ping URL, to check or change it"
+                                            Visibility="{Binding IsEmail, Converter={StaticResource Shown}}" />
+                                    <TextBlock x:Name="TxtPingUrlMasked" Text="{Binding MaskedPingUrl}" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextPrimary}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
                                 <TextBox x:Name="TxtPingUrl" Style="{StaticResource FieldTextBox}" AutomationProperties.Name="Heartbeat ping URL"
                                          Text="{Binding PingUrl, UpdateSourceTrigger=PropertyChanged}"
                                          Visibility="{Binding IsPingUrlShown, Converter={StaticResource Shown}}" />

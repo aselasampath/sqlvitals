@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace SqlVitals.Engine.ChatNotifications;
 
-/// <summary>How a POST to a webhook went.</summary>
+/// <summary>How a POST to a webhook, or an email (#297), went.</summary>
 public enum WebhookOutcome
 {
     /// <summary>Slack answered 200 "ok", or Teams 200: the message is in the channel.</summary>
@@ -37,6 +37,15 @@ public enum WebhookOutcome
 
     /// <summary>Given up by SqlVitals itself, e.g. when it exits.</summary>
     Cancelled,
+
+    /// <summary>Email (#297): the server's certificate isn't accepted, or the connection can't be encrypted as asked.</summary>
+    NotSecure,
+
+    /// <summary>Email: the server didn't take the user name and password.</summary>
+    SignInFailed,
+
+    /// <summary>Email: the server refused every recipient.</summary>
+    RecipientRejected,
 }
 
 /// <summary>
@@ -46,7 +55,8 @@ public enum WebhookOutcome
 /// <param name="StatusCode">The HTTP status, when there was an answer.</param>
 /// <param name="ServiceError">
 /// What the service said, cleaned up and short, e.g. Slack's "invalid_token"; or, for
-/// <see cref="WebhookOutcome.Unreachable"/>, why there was no answer.
+/// <see cref="WebhookOutcome.Unreachable"/>, why there was no answer. For a posted email, the
+/// recipients the server refused while it took the others.
 /// </param>
 /// <param name="RetryAfter">From a 429's Retry-After header, when it had one.</param>
 public sealed record WebhookResult(
@@ -58,6 +68,9 @@ public sealed record WebhookResult(
 {
     /// <summary>How long a request may take before it's given up.</summary>
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>How long an email may take (#297): a mail server says several things, some of them slowly on purpose.</summary>
+    public static readonly TimeSpan EmailTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>How much of an answer's body is read: enough for any error the services send.</summary>
     public const int MaxBodyBytes = 1024;
@@ -170,6 +183,8 @@ public sealed record WebhookResult(
     /// </summary>
     public string Describe(ChatService service)
     {
+        if (service == ChatService.Email)
+            return DescribeEmail();
         var name = ChatServices.Name(service);
         var code = StatusCode is { } c ? $" ({c})" : string.Empty;
         return Outcome switch
@@ -185,6 +200,28 @@ public sealed record WebhookResult(
             WebhookOutcome.TimedOut    => $"Timed out: {name} didn't answer within {Timeout.TotalSeconds:0} seconds.",
             WebhookOutcome.Cancelled   => "Cancelled.",
             _                          => Outcome.ToString(),
+        };
+    }
+
+    // Send test for an email channel (#297): what failed, and what to look at.
+    private string DescribeEmail()
+    {
+        var code = StatusCode is { } c ? $" ({c})" : string.Empty;
+        var said = ServiceError is null ? "." : $": {ServiceError.TrimEnd('.')}.";
+        return Outcome switch
+        {
+            WebhookOutcome.Posted            => $"The email server took it in {Ms(Elapsed)}" +
+                                                (ServiceError is null ? ". Check that it arrives, and isn't in the junk folder." : $", but {ServiceError}."),
+            WebhookOutcome.Unreachable       => $"Can't reach the email server{said} Check the server name, the port and the firewall.",
+            WebhookOutcome.NotSecure         => $"No secure connection to the email server{said} Nothing was sent.",
+            WebhookOutcome.SignInFailed      => $"The email server didn't accept the sign-in{(ServiceError is null ? "" : $": {ServiceError}")}. " +
+                                                "Check the user name and password. Some providers need an app password, or no longer take passwords.",
+            WebhookOutcome.RecipientRejected => $"The email server refused the recipients{code}{said}",
+            WebhookOutcome.ServerError       => $"The email server can't take it now{code}{said} Try again in a few minutes.",
+            WebhookOutcome.Rejected          => $"The email server refused the message{code}{said}",
+            WebhookOutcome.TimedOut          => $"Timed out: the email server didn't finish within {EmailTimeout.TotalSeconds:0} seconds. Check the port, the encryption and the firewall.",
+            WebhookOutcome.Cancelled         => "Cancelled.",
+            _                                => $"The email couldn't be sent{code}{said}",
         };
     }
 
@@ -204,9 +241,12 @@ public sealed record WebhookResult(
             WebhookOutcome.Unreachable => $"unreachable{code}",
             WebhookOutcome.TimedOut    => "timed out",
             WebhookOutcome.Cancelled   => "cancelled",
+            WebhookOutcome.NotSecure   => "no secure connection",
+            WebhookOutcome.SignInFailed      => $"sign-in refused{code}",
+            WebhookOutcome.RecipientRejected => $"recipients refused{code}",
             _                          => Outcome.ToString(),
         };
-        return ServiceError is null || IsSuccess ? text : $"{text}: {ServiceError}";
+        return ServiceError is null ? text : IsSuccess ? $"{text}, but {ServiceError}" : $"{text}: {ServiceError}";
     }
 
     /// <summary>
@@ -216,9 +256,12 @@ public sealed record WebhookResult(
     /// </summary>
     public string Problem(ChatService service)
     {
-        var name = ChatServices.Name(service);
+        var name = service == ChatService.Email ? "the email server" : ChatServices.Name(service);
         return Outcome switch
         {
+            WebhookOutcome.NotSecure   => $"no secure connection to {name}",
+            WebhookOutcome.SignInFailed      => $"{name} didn't accept the sign-in",
+            WebhookOutcome.RecipientRejected => $"{name} refused the recipients",
             WebhookOutcome.NotFound    => "webhook not found",
             WebhookOutcome.Rejected    => $"rejected by {name}",
             WebhookOutcome.RateLimited => $"{name} says too many messages",
@@ -267,7 +310,7 @@ public sealed record WebhookResult(
 
 /// <summary>
 /// Posts JSON to a webhook (#120). The only way SqlVitals reaches Slack or Teams, so tests use a
-/// fake and no test ever calls a real webhook.
+/// fake and no test ever calls a real webhook. Email has its own, <see cref="IEmailSender"/>.
 /// </summary>
 public interface IWebhookSender
 {

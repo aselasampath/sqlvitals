@@ -1,10 +1,10 @@
 # Chat Notifications
 
-A Windows notification only reaches the person at the PC that runs SqlVitals. **Chat channels** post alerts to a **Slack** or **Microsoft Teams** channel when they start, turn critical and end, so the whole team sees a problem when it starts and knows when it's over, even when nobody is looking at that PC.
+A Windows notification only reaches the person at the PC that runs SqlVitals. **Chat channels** post alerts to a **Slack** or **Microsoft Teams** channel, or send them by **email**, when they start, turn critical and end, so the whole team sees a problem when it starts and knows when it's over, even when nobody is looking at that PC.
 
-> **Where:** ⚙️ Settings → *Alerts & chat* → *Chat channels* · **Since:** 0.52.0 ([epic #108](https://github.com/aselasampath/sqlvitals/issues/108)) · *Stopped watching* and *watching again* since 0.70.0, the [heartbeat](#heartbeat) since 0.71.0; how much was [monitored](Your-Servers.md#how-much-was-monitored) shows on Home and the Overview since 0.72.0 ([#170](https://github.com/aselasampath/sqlvitals/issues/170))
+> **Where:** ⚙️ Settings → *Alerts & chat* → *Chat channels* · **Since:** 0.52.0 ([epic #108](https://github.com/aselasampath/sqlvitals/issues/108)) · *Stopped watching* and *watching again* since 0.70.0, the [heartbeat](#heartbeat) since 0.71.0; how much was [monitored](Your-Servers.md#how-much-was-monitored) shows on Home and the Overview since 0.72.0 ([#170](https://github.com/aselasampath/sqlvitals/issues/170)) · [email](#email) since 0.101.0 ([#297](https://github.com/aselasampath/sqlvitals/issues/297))
 
-Both services take a **webhook**: a URL you create for one channel. Anything that sends it a message appears in that channel. SqlVitals needs no app, bot, API key or account of its own.
+Slack and Teams take a **webhook**: a URL you create for one channel. Anything that sends it a message appears in that channel. SqlVitals needs no app, bot, API key or account of its own.
 
 ## What you need
 
@@ -46,6 +46,39 @@ Good to know:
 
 **Why not the Office 365 "Incoming Webhook" connector?** Microsoft is retiring Office 365 connectors in Teams. Their URLs (on `webhook.office.com`) are refused, with a link to the steps above.
 
+## Email
+
+From 0.101.0. An email channel sends to one or more addresses through a mail (SMTP) server you name. In the channel's form, choose **Email** as the **Service**:
+
+| Field | What to enter |
+|---|---|
+| **Email server and port** | The SMTP server that sends your email, e.g. `smtp.example.com`, and its port: usually 587 |
+| **Encryption** | **STARTTLS** (the default, usually port 587), **TLS from the start** (usually port 465), or **None**, for a relay inside your network that asks for no sign-in |
+| **From** | An address the server lets you send from |
+| **To** | One or more addresses, with commas between, at most 50. They all see each other's |
+| **User name**, **Password** | Both empty for a server that asks for no sign-in. A saved password is never shown again: leave the box empty to keep it, or type a new one |
+
+- The server's **certificate is always checked**, against this PC's trusted authorities. There's no setting to skip it. For a server with a certificate of your own authority, install that authority on the PC.
+- A **password is never sent without encryption**. With **None** and a user name, the channel can't be saved. With STARTTLS, nothing is sent when the server doesn't offer it.
+- SqlVitals connects straight to the mail server. The Windows proxy settings aren't used.
+
+### Which providers work
+
+SqlVitals signs in with a user name and password, or not at all. It can't yet sign in with a browser (OAuth), which some providers now ask for.
+
+| Provider | Works? |
+|---|---|
+| **A mail relay in your network** | Yes. Ask your mail admin for its name, and to let this PC send through it |
+| **A mail provider that takes a user name and password** | Yes, with its SMTP server name and port |
+| **Gmail and Google Workspace** | With an [app password](https://support.google.com/mail/answer/185833), which needs 2-Step Verification on the account. Not every account can make one |
+| **Microsoft 365** | Not for long with a password: Microsoft [is retiring it](https://learn.microsoft.com/en-us/exchange/clients-and-mobile-in-exchange-online/deprecation-of-basic-authentication-exchange-online) for sending email. Its [SMTP relay or Direct Send](https://learn.microsoft.com/en-us/exchange/mail-flow-best-practices/how-to-set-up-a-multifunction-device-or-application-to-send-email-using-microsoft-365-or-office-365) need no password: your domain's `….mail.protection.outlook.com` server, port 25, and no user name. Your Microsoft 365 admin sets them up |
+
+### What an email looks like
+
+The **subject** has the severity, check and server first, to read on a phone: *Critical: CPU on Sales-Prod*, or *Critical: CPU and 2 more on Sales-Prod* when several start on one sample. They share one email, with a line each. The body has the same facts as a Slack or Teams message, as plain text and as simple HTML with no images or links. Times are **this PC's**, with the offset: *2026-12-23 10:42 (UTC+05:30)*.
+
+So that a bad night is a few emails and not hundreds, a channel sends **at most one email every 10 seconds**, and when more than **5** are waiting the rest are [combined](#a-channel-that-falls-behind) into one. The first alert goes at once.
+
 ## Add the channel in SqlVitals
 
 In **⚙️ Settings → Alerts & chat → Chat channels**, click **+ Add channel**:
@@ -54,7 +87,7 @@ In **⚙️ Settings → Alerts & chat → Chat channels**, click **+ Add channe
 |---|---|
 | **Name** | What you call it, e.g. *DBA team (Teams)*. Shown in Settings, the activity log and the app log. |
 | **Webhook URL** | The URL you copied. Once saved it's shown masked, e.g. `hooks.slack.com/…/x7Qa`; click **Show** to see or change it. |
-| **Service** | Slack or Microsoft Teams. Picked from the URL when SqlVitals recognises it; you can change it. |
+| **Service** | Slack, Microsoft Teams or [Email](#email), whose fields replace the webhook URL. Slack or Teams is picked from the URL when SqlVitals recognises it; you can change it. |
 | **Connections** | **All monitored connections** (the default): every connection SqlVitals is monitoring at the time, including ones you add later. Or **Only these**, ticked from your saved connections. A connection you remove is taken off the list. |
 | **Post** | **Warnings and critical** (the default), or **Critical only**. |
 | **Also post when an alert ends** | On by default: *Back to normal* for the alerts this channel was told about. Off, only starts and escalations are posted. *Stopped watching* and *watching again* are posted either way. |
@@ -188,7 +221,7 @@ In the channel's form, **How to get an alert when a heartbeat is missing** shows
 
 1. Create a check at [Healthchecks.io](https://healthchecks.io) (it has a free plan), [Cronitor](https://cronitor.io) or [Better Stack](https://betterstack.com/uptime).
 2. Expect a ping at the heartbeat's interval (every day, every 6 hours…), with a grace time of 30 minutes.
-3. Connect the service to Slack or Teams, so it posts to the channel when the check goes down.
+3. Connect the service to Slack or Teams, so it posts to the channel when the check goes down. For an email channel, have it email the same people.
 4. Paste the check's **ping URL** into **Heartbeat ping URL**, and save the channel.
 
 SqlVitals calls the ping URL (an HTTPS `GET`) with each heartbeat **while it's watching at least one server the channel takes**, so the check also goes down when SqlVitals runs but watches nothing. A ping is tried once; whether it was answered is written to the [app log](Settings.md#diagnostics), never the URL. The URL must start with `https://` and can't be the channel's webhook.
@@ -213,14 +246,14 @@ Muting a connection's Windows notifications (on its **Monitoring & alerts** tab 
 
 ### What leaves your PC
 
-Only what the message shows: connection names, indicator names, figures and thresholds, database names in a log-space alert, times, and the PC's name. Never a server's connection string, a login, a password, query text or the webhook URL. If a connection has no name of its own, its name is its server and database, so name your connections if their server names are private. The messages go to Slack or Microsoft and stay in the channel's history.
+Only what the message shows: connection names, indicator names, figures and thresholds, database names in a log-space alert, times, and the PC's name. Never a server's connection string, a login, a password, query text or the webhook URL. An email also has its From and To addresses. If a connection has no name of its own, its name is its server and database, so name your connections if their server names are private. The messages go to Slack or Microsoft and stay in the channel's history; an email goes through your mail server to its recipients.
 
 ### Limits
 
 - **Only while SqlVitals runs on this PC**, and only for the connections it's monitoring at the time (see [Starting and stopping monitoring](Health-Dot-and-Background-Monitoring.md#starting-and-stopping-monitoring)). Keep it running in the [notification area](Notifications-and-Tray.md#running-in-the-notification-area). Each channel hears when it [stops and starts watching](#stopped-watching-and-watching-again), but not when the PC loses power or SqlVitals is killed; a [heartbeat](#heartbeat) with an alert for a missing one covers that.
 - **One PC's view.** Two copies of SqlVitals watching the same server both post; the *Sent from* line tells them apart.
 - **Not remembered across restarts.** After SqlVitals restarts, an alert that's still happening is raised again and posted again as a new alert. That's expected. An alert already active when a channel is added or turned on isn't posted until it turns critical, and then its end is posted too.
-- Each channel sends its messages in order, one at a time and at most one a second, without holding up monitoring, the window or other channels.
+- Each channel sends its messages in order, one at a time and at most one a second (an email every 10 seconds), without holding up monitoring, the window or other channels.
 
 ## When messages don't get through
 
@@ -233,6 +266,8 @@ Slack or Teams can be busy for a moment, or the network can drop. SqlVitals trie
 | **Too many messages (429)** | Yes, after the time the service asks for (*Retry-After*), or 30 seconds if it doesn't say, up to 5 minutes. After 5 of these in a row the message is given up, so a channel that's always refused still ends up *Failing*. |
 | **Server error (5xx)**, **can't reach the service**, **timed out** | Up to **3 times**, after 2, 10 and 30 seconds |
 | **Webhook not found (404 / 410)**, **rejected** (400, 401, 403…), a **proxy that asks for a sign-in** (407), an **unexpected answer**, a redirect | No: asking again gets the same answer. Fix what it says. |
+| **Email:** the server says *not now* (a 4xx answer), can't be reached, or times out | Up to **3 times**, after 2, 10 and 30 seconds |
+| **Email:** a certificate, a sign-in, a refused recipient or message (a 5xx answer) | No |
 
 - A message waiting to be retried keeps its place: the messages after it wait behind it, so they arrive in order. It never holds up another channel, monitoring or the window.
 - In the **minute after the PC wakes from sleep**, while Wi-Fi or the VPN reconnects, *can't reach the service* is tried every 10 seconds without using up a retry. So opening a laptop with messages waiting doesn't raise a false warning.
@@ -240,7 +275,7 @@ Slack or Teams can be busy for a moment, or the network can drop. SqlVitals trie
 
 ### A channel that falls behind
 
-Messages go at most **one a second** per channel, Slack's limit. If more than **20** are waiting (a retry holding the line, or many alerts at once), the rest are combined into one message, sent after the 20:
+Messages go at most **one a second** per channel, Slack's limit. If more than **20** (5 for [email](#email)) are waiting (a retry holding the line, or many alerts at once), the rest are combined into one message, sent after the 20:
 
 > **📋 14 more messages combined**
 > 14 more messages were combined while the channel was busy. See the Alerts page in SqlVitals for the details.
@@ -292,6 +327,18 @@ Select a channel and click **📨 Send test message**. SqlVitals posts *"Test me
 | **Can't reach Slack / Microsoft Teams** | DNS, a firewall, the proxy (for example one that asks for a sign-in) or HTTPS inspection stopped the request | Allow outbound HTTPS from this PC to `hooks.slack.com`, or to your workflow's host |
 | **Timed out** | No answer within 10 seconds | Check the network, then try again |
 
+For an **email** channel:
+
+| Result | What it means | What to do |
+|---|---|---|
+| **The email server took it** | It's on its way | Check that it arrives, and isn't in the junk folder |
+| **…but the server refused** an address | The others were sent it | Correct that address |
+| **Can't reach the email server** | The server name wasn't found, or the connection was refused or lost | Check the name, port and firewall. Many networks block port 25 |
+| **No secure connection** | Its certificate isn't trusted or is for another name, or it doesn't offer STARTTLS on that port | Use the name on the certificate, install your own authority on this PC, or choose the other encryption or port |
+| **Didn't accept the sign-in** | A wrong user name or password, or a provider that needs an app password or takes none | See [Which providers work](#which-providers-work) |
+| **Refused the recipients** or **the message** | The server's own reason follows, such as *no such user*, or a From address that isn't yours | Fix what it names |
+| **Timed out** | Not finished within 30 seconds | Check the port, encryption and firewall |
+
 Each channel's row shows **Never used**, **Last posted 10:42** or **⚠ Failing since 10:42: …** ([see above](#-failing)). A test message that gets through clears *Failing*; one that fails leaves the status as it was. The status is kept while SqlVitals runs, so it starts again at *Never used* after a restart.
 
 Requests use the **Windows proxy settings** (including an automatic configuration script), signed in as your Windows user, so corporate networks work. A redirect isn't followed, so a message can never end up on a host you didn't choose.
@@ -303,6 +350,7 @@ Anyone who has a webhook URL can post to the channel, so SqlVitals treats it lik
 - It's saved in `settings.dat`, **encrypted with DPAPI** for your Windows user, like your connections.
 - It's never written to the [app log](Settings.md#diagnostics), to exception messages or to the [activity log](Settings.md#activity-log) (which only says the URL *changed*), and it's in no export.
 - Settings shows it masked until you click **Show**.
+- An **email password** is kept the same way, and Settings never shows it again.
 - A `settings.dat` copied to another PC or Windows user, or one whose Windows password was reset by an administrator, can't be decrypted there. Its chat channels are then dropped: SqlVitals says so with a Windows notification when it starts and a warning in Settings, and the rest of the settings still load. Add the channels again.
 
 ---
@@ -311,6 +359,7 @@ Anyone who has a webhook URL can post to the channel, so SqlVitals treats it lik
 
 - **Pure logic** (`SqlVitals/Engine/ChatNotifications/`, unit tested in `Engine.Tests/ChatNotifications/`): `ChatChannel`; `WebhookUrl` checks, compares and masks URLs; `ChatMessageBuilder` builds a `ChatMessage`, which `ChatFormatter` writes as Slack Block Kit (with a `text` fallback, and `&`, `<`, `>` escaped so a name can't mention `@channel`) or as an Adaptive Card 1.4 in the `{"type":"message","attachments":[…]}` envelope Teams workflows take; `WebhookResult` maps an answer or an exception to an outcome, from the status code and the exception's type only, never its message.
 - **Sending:** `IWebhookSender` is the only way out, so tests use a fake. `Desktop/Services/HttpWebhookSender.cs` is one `HttpClient` over a `SocketsHttpHandler` with the system proxy and default credentials, no redirects, and a 10-second timeout per request. It reads at most 1 KB of the answer.
+- **Email (#297):** `ChatService.Email` with `ChatChannel.Email` (`EmailSettings`, whose `Check` holds the rules). `EmailFormatter` writes a `ChatMessage` as a subject, plain text and HTML: every value is HTML-encoded, and control characters are taken out, so a server's name can't add a header. `IEmailSender` is the only way out; `SmtpEmailSender` uses [MailKit](https://github.com/jstedfast/MailKit), one connection per email, and tells a failure by the exception's type. The server's words are kept only for the email itself, never from signing in. `ChannelTarget.SendAsync` picks the webhook or the email. Tested against `FakeSmtpServer`, a mail server in the tests on 127.0.0.1, without TLS, with STARTTLS and with TLS.
 - **What to post:** `ChannelRouter`, one per channel, turns a connection's `AlertChange`s from one sample into at most one message of each kind, and remembers in memory the alert ids it told the channel about, with the connection's name then (forgotten when the alert ends or the channel is turned off). An `Ended` change of a told alert is `ChatMessageBuilder.Recovered` (when `ChatChannel.PostEnds`) or, with `AlertEndReason.MonitoringStopped`, kept per connection for `TakeStops`. `ChatMessageBuilder` words them with `AlertText` (`Figure`, `Context`, `Duration`), as the Alerts page and `AlertNotification` do. Unit tested in `ChannelRouterTests`, `AlertMessageTests`, `EndMessageTests` and `WatchMessageTests` (expected Slack and Teams JSON).
 - **Stopped watching and watching again (#170):** `MonitoringManager.Sync` raises `WatchingChanged` with a `WatchChange` (Engine/Monitoring/Watching.cs): the connections it started, each with `LastWatchedUtc` (when it stopped earlier in the run, else `HistoryReader.ReadLastSampleTime`, the last `health_scores` row), the ones it stopped with a `WatchStop` reason, and the ones restarted with new details. `ChatNotificationService.OnWatchingChanged` keeps the set being watched, and per channel queues `ChatMessageBuilder.StoppedWatching` (with the router's `TakeStops`) and `WatchingAgain`; restarts drop their stops. `MainWindow.OnPowerModeChanged` calls `OnGoingToSleep` on the UI thread and waits up to 2 s for the queues (`WhenIdleAsync`), and `OnWokeUp` after `Resume`. The exit reason comes from `App.SessionEndingReason` into `BeginExit(WatchStop)`. Tested in `WatchMessageTests` (each reason), `MonitoringManagerTests` and `ChatNotificationServiceTests` (fake clock).
 - **Heartbeat (#170):** `ChatChannel.HeartbeatEvery`/`HeartbeatHours`/`HeartbeatAt`/`HeartbeatPingUrl` (inside the encrypted channel list; the ping URL is in `SettingsDiff.SecretNames`). `HeartbeatSchedule.Next(after, zone)` gives the next local time, across daylight saving changes; `ChatNotificationService` keeps each channel's next one, recomputed when its schedule changes, and checks every 30 s on a `TimeProvider` timer (`CheckHeartbeats`), queueing `ChatMessageBuilder.Heartbeat` and calling `IWebhookSender.PingAsync` (a GET; `WebhookResult.FromPing`: any 2xx that isn't HTML). `HeartbeatSetup.Steps` writes the copyable steps; `HeartbeatPing.Check` the URL rules. Tested in `HeartbeatTests` (Europe/Berlin daylight saving), `ChatNotificationServiceTests` (fake clock), `ChatChannelSettingsTests` and `SettingsPageTests`.

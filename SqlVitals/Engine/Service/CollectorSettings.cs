@@ -327,6 +327,7 @@ public sealed class CollectorSettings
             channel.Name             ??= string.Empty;
             channel.WebhookUrl       ??= string.Empty;
             channel.HeartbeatPingUrl ??= string.Empty;
+            channel.Email?.Normalize();
             channel.ConnectionIds    = (channel.ConnectionIds ?? []).Where(known.Contains).Distinct().ToList();
         }
     }

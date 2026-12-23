@@ -5,6 +5,7 @@ using SqlVitals.Desktop.Tests.Fakes;
 using SqlVitals.Desktop.ViewModels;
 using SqlVitals.Desktop.ViewModels.Pages;
 using SqlVitals.Desktop.ViewModels.Settings;
+using SqlVitals.Engine.Activity;
 using SqlVitals.Engine.ChatNotifications;
 using SqlVitals.Engine.History;
 using SqlVitals.Engine.Monitoring;
@@ -299,6 +300,90 @@ public sealed class SettingsViewModelTests : IDisposable
         alerts.Form!.ShowUrlCommand.Execute(null);
         Assert.Equal(url, alerts.Form.Url);
         Assert.Equal(ChatService.Slack, alerts.Form.Service);
+    }
+
+    // ── Email (#297) ──────────────────────────────────────────────────────
+
+    [Fact]
+    public void AnEmailChannel_IsSaved_ItsPasswordNeverShownAgain_AndKeptUntilAnotherIsTyped()
+    {
+        var alerts = new AlertsCategoryViewModel(Context());
+        var logged = new List<ActivityEntry>();
+        _settings.Changed += logged.AddRange;
+        alerts.AddChannelCommand.Execute(null);
+        var form = alerts.Form!;
+        form.Name    = "On call";
+        form.Service = ChatService.Email;
+        Assert.True(form.IsEmail);
+        Assert.Equal((EmailEncryption.StartTls, "587"), (form.Encryption, form.SmtpPort));
+
+        void Refused(string why, string field)
+        {
+            string? focused = null;
+            void Focused(string f) => focused = f;
+            form.FocusRequested += Focused;
+            alerts.SaveChannelCommand.Execute(null);
+            form.FocusRequested -= Focused;
+            Assert.Contains(why, form.Message.Text);
+            Assert.Equal(field, focused);
+            Assert.Empty(_settings.Load().ChatChannels);
+        }
+        Refused("Enter the email (SMTP) server", "Host");
+        form.SmtpHost  = " smtp.example.com ";
+        form.EmailFrom = "sqlvitals@example.com";
+        form.EmailTo   = "dba@example.com; ops@example.com";
+        form.UserName  = "vitals";
+        Refused("Enter the password", "Password");
+        form.Password   = "S3cret-p4ss";
+        form.Encryption = EmailEncryption.None;
+        Refused("isn't sent without encryption", "Encryption");
+        form.Encryption = EmailEncryption.StartTls;
+        alerts.SaveChannelCommand.Execute(null);
+
+        // Read again from the file, as at the next start.
+        var saved = new ConnectionSettingsService(_dir).Load().ChatChannels.Single();
+        Assert.Equal((ChatService.Email, "", "smtp.example.com", "S3cret-p4ss"), (saved.Service, saved.WebhookUrl, saved.Email!.Host, saved.Email.Password));
+        Assert.Equal(["dba@example.com", "ops@example.com"], saved.Email.To);
+        Assert.Contains("Email · dba@example.com and 1 more, by smtp.example.com:587", alerts.Channels.Single().Detail);
+        Assert.DoesNotContain("S3cret", File.ReadAllText(Directory.GetFiles(_dir, "settings*").First()));
+
+        form = alerts.Form!;
+        Assert.Equal(string.Empty, form.Password);
+        Assert.Contains("A password is saved", form.PasswordHint);
+        form.EmailTo = "dba@example.com";
+        alerts.SaveChannelCommand.Execute(null);
+        Assert.Equal("S3cret-p4ss", _settings.Load().ChatChannels.Single().Email!.Password);
+
+        alerts.Form!.Password = "An0ther-p4ss";
+        alerts.SaveChannelCommand.Execute(null);
+        Assert.Equal("An0ther-p4ss", _settings.Load().ChatChannels.Single().Email!.Password);
+
+        // A relay without sign-in: the saved password goes with the user name.
+        alerts.Form!.UserName = "";
+        alerts.SaveChannelCommand.Execute(null);
+        Assert.Equal(string.Empty, _settings.Load().ChatChannels.Single().Email!.Password);
+
+        Assert.Contains(logged, r => r.Setting?.EndsWith(": Password", StringComparison.Ordinal) == true);
+        Assert.DoesNotContain("p4ss", string.Join("|", logged));
+    }
+
+    [Fact]
+    public void AnEmailChannelMadeATeamsOne_KeepsNothingOfTheEmail()
+    {
+        _settings.SaveChatChannel(new ChatChannel
+        {
+            Name = "On call", Service = ChatService.Email,
+            Email = new EmailSettings { Host = "smtp.example.com", From = "a@example.com", To = ["b@example.com"], UserName = "u", Password = "S3cret-p4ss" },
+        });
+        var alerts = new AlertsCategoryViewModel(Context());
+        alerts.Channels.Single().EditCommand!.Execute(null);
+
+        alerts.Form!.Url = "https://prod-27.westeurope.logic.azure.com:443/workflows/0a1b/triggers/manual/paths/invoke?sig=AbCd";
+        alerts.SaveChannelCommand.Execute(null);
+
+        var saved = _settings.Load().ChatChannels.Single();
+        Assert.Equal(ChatService.Teams, saved.Service);
+        Assert.Null(saved.Email);
     }
 
     [Fact]

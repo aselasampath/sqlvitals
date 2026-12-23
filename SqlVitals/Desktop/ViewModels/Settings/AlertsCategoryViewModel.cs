@@ -9,7 +9,7 @@ namespace SqlVitals.Desktop.ViewModels.Settings;
 
 /// <summary>
 /// Settings → Alerts &amp; chat (#131): when an alert starts, Windows notifications for every
-/// connection with the muted ones listed, and the Slack and Teams channels as cards (#120), with a
+/// connection with the muted ones listed, and the Slack, Teams and email channels as cards (#120, #297), with a
 /// form to add or edit one. Each saves as it changes; the form with its own Save.
 /// </summary>
 public sealed partial class AlertsCategoryViewModel : SettingsCategoryViewModel
@@ -229,7 +229,8 @@ public sealed partial class AlertsCategoryViewModel : SettingsCategoryViewModel
         var store   = _context.Service.Load();
         var id      = form.ChannelId ?? Guid.NewGuid();
         var name    = form.Name.Trim();
-        var url     = form.UrlToSave;
+        var email   = form.IsEmail ? form.EmailToSave() : null;
+        var url     = form.IsEmail ? string.Empty : form.UrlToSave;
 
         if (name.Length == 0)
         {
@@ -251,12 +252,28 @@ public sealed partial class AlertsCategoryViewModel : SettingsCategoryViewModel
             return;
         }
 
-        var check = WebhookUrl.Check(url, form.Service, store.ChatChannels, id);
-        if (!check.IsValid)
+        string? saveWarning;
+        if (email is not null)
         {
-            form.Message.Show(check.Error ?? string.Empty, success: false);
-            form.ShowUrl();
-            return;
+            var check = email.Check();
+            if (!check.IsValid)
+            {
+                form.Message.Show(check.Error ?? string.Empty, success: false);
+                form.Focus(check.Field ?? "Host");
+                return;
+            }
+            saveWarning = check.Warning;
+        }
+        else
+        {
+            var check = WebhookUrl.Check(url, form.Service, store.ChatChannels, id);
+            if (!check.IsValid)
+            {
+                form.Message.Show(check.Error ?? string.Empty, success: false);
+                form.ShowUrl();
+                return;
+            }
+            saveWarning = check.Warning;
         }
 
         var pingUrl = form.PingUrlToSave;
@@ -275,6 +292,7 @@ public sealed partial class AlertsCategoryViewModel : SettingsCategoryViewModel
             Name             = name,
             Service          = form.Service,
             WebhookUrl       = url,
+            Email            = email,
             Enabled          = form.Enabled,
             AllConnections   = form.AllConnections,
             ConnectionIds    = chosen,
@@ -304,8 +322,8 @@ public sealed partial class AlertsCategoryViewModel : SettingsCategoryViewModel
 
         ChatStatus.Show(
             $"Saved \"{name}\"" + (channel.Enabled ? "." : ", turned off.") +
-            (check.Warning is { } warning ? $" {warning}" : " Send a test message to check it reaches the channel."),
-            success: check.Warning is null ? true : null);
+            (saveWarning is { } warning ? $" {warning}" : $" Send a test message to check it {(email is null ? "reaches the channel" : "arrives")}."),
+            success: saveWarning is null ? true : null);
     }
 
     [RelayCommand]
@@ -313,10 +331,14 @@ public sealed partial class AlertsCategoryViewModel : SettingsCategoryViewModel
     {
         if (Form?.ChannelId is not { } id)
             return;
-        var name = _context.Service.Load().ChatChannels.FirstOrDefault(c => c.Id == id)?.Name ?? Form.Name.Trim();
+        var saved = _context.Service.Load().ChatChannels.FirstOrDefault(c => c.Id == id);
+        var name  = saved?.Name ?? Form.Name.Trim();
 
         if (!_context.Dialogs.Confirm(
-                $"Remove the chat channel \"{name}\"?\n\nSqlVitals stops posting to it. The webhook itself stays in Slack or Teams until you delete it there.",
+                $"Remove the chat channel \"{name}\"?\n\n" +
+                (saved?.Service == ChatService.Email
+                    ? "SqlVitals stops sending email to its recipients."
+                    : "SqlVitals stops posting to it. The webhook itself stays in Slack or Teams until you delete it there."),
                 "Remove Chat Channel"))
             return;
 
@@ -350,7 +372,9 @@ public sealed partial class AlertsCategoryViewModel : SettingsCategoryViewModel
         try
         {
             var result = await _context.Chat.SendTestAsync(card.Id);
-            ChatStatus.Show($"\"{card.Name}\": {result.Describe(channel.Service)}", success: result.IsSuccess);
+            ChatStatus.Show($"\"{card.Name}\": {result.Describe(channel.Service)}",
+                            // Sent, but not to everyone: neither green nor red.
+                            success: result is { IsSuccess: true, ServiceError: not null } ? null : result.IsSuccess);
         }
         catch (Exception ex)
         {

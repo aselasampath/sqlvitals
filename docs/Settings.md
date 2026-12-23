@@ -12,7 +12,7 @@ Settings has its own side menu, next to the app's sidebar, with a category per k
 | Monitoring | [Monitoring & history](#monitoring--history) | Start monitoring automatically, command timeout, snapshot interval, retention, how query text is kept, clearing the history or its query text | As you change them |
 | Monitoring | [Health thresholds](#health-thresholds) | The default thresholds: when the health dot turns 🟠 or 🔴, and so what lowers the health score | With **Save** |
 | Monitoring | [Cache](#cache) (from 0.90.0) | Whether slow results are cached, how long they're kept and stay good, query text and plans, the size limit, **Clear cache now**, the pages that always show live data | As you change them |
-| Notifications | [Alerts & chat](#alerts--chat) | How long a breach lasts before it's an alert, Windows notifications, Slack and Teams channels | As you change them (a channel with its own **Save channel**) |
+| Notifications | [Alerts & chat](#alerts--chat) | How long a breach lasts before it's an alert, Windows notifications, Slack, Teams and email channels | As you change them (a channel with its own **Save channel**) |
 | Notifications | [Notification area](#notification-area) | Whether minimizing or closing the window keeps SqlVitals running | As you change it |
 | App | [Appearance](#appearance) | Light or dark theme, grid density | As you change it |
 | App | [Activity log & diagnostics](#activity-log--diagnostics) | When monitoring started and stopped, every settings change, and the app's log files | — |
@@ -117,16 +117,16 @@ What raises an alert is set by the [health thresholds](#health-thresholds).
 
 ### Chat channels
 
-From 0.52.0, the Slack and Microsoft Teams channels alerts are posted to, as cards two a row. Above them, a warning says plainly that alerts stop when this PC sleeps or SqlVitals closes, and that each channel is told when SqlVitals [stops and starts watching](Chat-Notifications.md#stopped-watching-and-watching-again) (0.70.0). Each card shows:
+From 0.52.0, the Slack and Microsoft Teams channels alerts are posted to (and from 0.101.0 the [email](Chat-Notifications.md#email) they are sent by), as cards two a row. Above them, a warning says plainly that alerts stop when this PC sleeps or SqlVitals closes, and that each channel is told when SqlVitals [stops and starts watching](Chat-Notifications.md#stopped-watching-and-watching-again) (0.70.0). Each card shows:
 
-- the name, the service and the webhook URL masked (`hooks.slack.com/…/x7Qa`);
+- the name, the service and the webhook URL masked (`hooks.slack.com/…/x7Qa`), or an email channel's recipients and server;
 - tags for its connections (*All monitored connections*, or their names) and severity (*Warnings and critical* or *Critical only*), *No end messages* when it doesn't post ends, and its heartbeat (*Heartbeat daily 09:00*, *+ ping* with a ping URL);
 - a label: **WORKING** (a message got through), **FAILING** (messages aren't getting through, [#122](Chat-Notifications.md#-failing)), **NOT USED YET** or **OFF** (paused), and under it *Last posted 10:42*, *Never used* or *⚠ Failing since 10:42: webhook not found (404)*;
 - **Send test**, which posts a test message to the channel as saved and shows the result under the cards, and **Edit**.
 
 **+ Add channel** and **Edit** open the channel form: **Name**, **Webhook URL** (masked once saved; **Show** reveals it), **Service** (picked from the URL), **Connections** (all monitored connections, or only the ones you tick), **Post** (warnings and critical, or critical only), **Also post when an alert ends** (on by default: *Back to normal* for the alerts the channel was told about; *stopped watching* and *watching again* are posted either way), **Heartbeat** (off, every 1–12 hours, or daily at a time; with **How to get an alert when a heartbeat is missing** and **Copy steps**), **Heartbeat ping URL** (optional, masked once saved; see [Heartbeat](Chat-Notifications.md#heartbeat)) and **On** (off pauses the channel without removing it). **Save channel** checks the URL first and applies straight away; **Remove channel…** removes it after a confirmation.
 
-The webhook URLs are stored encrypted and never logged. Setup steps for each service, what each test result means and the URL checks are on [Chat Notifications](Chat-Notifications.md).
+Choosing **Email** as the service shows its server, encryption, addresses and sign-in in place of the URL. The webhook URLs and email passwords are stored encrypted and never logged. Setup steps for each service, what each test result means and the URL checks are on [Chat Notifications](Chat-Notifications.md).
 
 ## Collector service
 
@@ -181,7 +181,7 @@ A record of what was done, kept in the history file (`history.db`, table `activi
 | **Connection added** / **edited** / **removed** | Edited: one row per field that changed, with its old and new value |
 | **History cleared** | **🗑 Clear history** |
 | **Query text cleared** | **Clear stored query text…** (from 0.77.0); the collector service's own row says which request it cleared for |
-| **Chat channel added** / **edited** / **removed** | From 0.52.0. The channel's name is in *Detail* (added, removed) or *Setting* (edited, e.g. *DBA team: On*). A new webhook URL only shows as *changed*. |
+| **Chat channel added** / **edited** / **removed** | From 0.52.0. The channel's name is in *Detail* (added, removed) or *Setting* (edited, e.g. *DBA team: On*). A new webhook URL or email password only shows as *changed*. |
 
 Each row also has the **Windows user** and **PC name**, so a shared or copied history file still says who did it.
 

@@ -52,6 +52,38 @@ public sealed class ChannelQueueTests
 
     private FakeSender Answer(Func<string, WebhookResult> answer) => new(_time, answer);
 
+    // ── Email (#297) ──────────────────────────────────────────────────────────
+
+    private sealed class FakeEmails(TimeProvider time) : IEmailSender
+    {
+        public readonly ConcurrentQueue<(string Title, double At)> Sent = new();
+
+        public Task<WebhookResult> SendAsync(EmailSettings email, ChatMessage message, CancellationToken cancel = default)
+        {
+            Sent.Enqueue((message.Title, (time.GetUtcNow() - SteppingTime.T0).TotalSeconds));
+            return Task.FromResult(Ok);
+        }
+    }
+
+    [Fact]
+    public async Task ABurstOfEmails_IsAFew_TenSecondsApart_TheRestCombined()
+    {
+        var emails = new FakeEmails(_time);
+        var target = new ChannelTarget("On call", new EmailSettings { Host = "smtp.example.com" });
+        using var queue = new ChannelQueue(() => target, Answer(_ => NotFound),
+                                           _reports.Enqueue, _time, emails: emails);
+
+        foreach (var i in Enumerable.Range(1, 200))
+            queue.Enqueue(Message($"m{i}"));
+        await queue.WhenIdleAsync().WaitAsync(Wait);
+
+        var sent = emails.Sent.ToList();
+        Assert.InRange(sent.Count, 2, 8);   // the first ones may go while the rest are queued
+        Assert.Equal("m1", sent[0].Title);
+        Assert.Contains("combined", sent[^1].Title);
+        Assert.All(sent.Zip(sent.Skip(1)), pair => Assert.True(pair.Second.At - pair.First.At >= 10));
+    }
+
     // ── Order and pacing ──────────────────────────────────────────────────────
 
     [Fact]

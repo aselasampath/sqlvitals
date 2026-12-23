@@ -8,7 +8,7 @@ using SqlVitals.Engine.History;
 
 namespace SqlVitals.Engine.Service;
 
-/// <summary>Encrypts the collector's secrets (#172): SQL passwords and chat webhook and ping URLs.</summary>
+/// <summary>Encrypts the collector's secrets (#172): SQL passwords, chat webhook and ping URLs, and email passwords.</summary>
 public interface ISecretProtector
 {
     string Protect(string plainText);
@@ -145,16 +145,28 @@ public static class CollectorSettingsFile
         foreach (var channel in settings.ChatChannels)
         {
             var ping = string.Empty;
-            if (!TryUnprotect(channel.WebhookUrl, protector, out var url) ||
+            // An email channel (#297) has no webhook, and a password only when its server asks for one.
+            string url = string.Empty, password = string.Empty;
+            var email = channel.Service == ChatService.Email;
+            if (email && channel.Email is null)
+            {
+                problems.Add($"Chat \"{channel.Name}\": it has no email settings, so nothing is sent to it.");
+                settings.UnreadableChannels.Add(channel);
+                continue;
+            }
+            if ((email ? channel.Email!.Password.Length > 0 && !TryUnprotect(channel.Email.Password, protector, out password)
+                       : !TryUnprotect(channel.WebhookUrl, protector, out url)) ||
                 (channel.HeartbeatPingUrl.Length > 0 && !TryUnprotect(channel.HeartbeatPingUrl, protector, out ping)))
             {
-                problems.Add($"Chat \"{channel.Name}\": its webhook or ping URL can't be used on this PC, so nothing is posted to it. " +
+                problems.Add($"Chat \"{channel.Name}\": its {(email ? "email password" : "webhook")} or ping URL can't be used on this PC, so nothing is posted to it. " +
                              $"Add it again: SqlVitals.Collector remove-channel \"{channel.Name}\", then add-channel");
                 settings.UnreadableChannels.Add(channel);
                 continue;
             }
             channel.WebhookUrl       = url;
             channel.HeartbeatPingUrl = ping;
+            if (email)
+                channel.Email!.Password = password;
             readable.Add(channel);
         }
         settings.ChatChannels = readable;
@@ -194,7 +206,11 @@ public static class CollectorSettingsFile
             ChatChannels           = settings.ChatChannels.Select(c =>
             {
                 var channel = c.Clone();
-                channel.WebhookUrl       = ProtectedPrefix + protector.Protect(channel.WebhookUrl.Trim());
+                channel.WebhookUrl       = channel.Service == ChatService.Email
+                    ? string.Empty
+                    : ProtectedPrefix + protector.Protect(channel.WebhookUrl.Trim());
+                if (channel.Email is { Password.Length: > 0 } email)
+                    email.Password = ProtectedPrefix + protector.Protect(email.Password);
                 channel.HeartbeatPingUrl = string.IsNullOrWhiteSpace(channel.HeartbeatPingUrl)
                     ? string.Empty
                     : ProtectedPrefix + protector.Protect(channel.HeartbeatPingUrl.Trim());
