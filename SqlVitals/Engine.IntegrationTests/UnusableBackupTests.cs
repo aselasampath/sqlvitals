@@ -105,6 +105,29 @@ public class UnusableBackupTests(SqlServerFixture server)
         Assert.False(await IsPastRpoAsync(db), state);
     });
 
+    [SqlServerFact]
+    public Task TheHealthChecksWindow_HidesNoGap() => WithDatabaseAsync("SqlVitalsIT_Window", async db =>
+    {
+        await server.RunAsync($"BACKUP DATABASE [{db}] TO DISK = N'{db}_full.bak' WITH INIT; CREATE TABLE [{db}].dbo.T (Id int); BACKUP LOG [{db}] TO DISK = N'NUL';");
+        await server.RunAsync($"INSERT [{db}].dbo.T VALUES (1); BACKUP LOG [{db}] TO DISK = N'{db}_log.trn' WITH INIT;");
+        var backups = new BackupRepository(server.Target);
+
+        // The full within the window: the gap reads as it does on the page.
+        var page   = await ReadAsync(db);
+        var recent = Assert.Single((await backups.GetRecentBackupStatusAsync(Rpo)).Databases, d => d.Name == db);
+        var state  = await StateAsync(db);
+        Assert.True(page.Status == BackupStatus.LogChainBroken && recent.Status == page.Status && recent.Row.LogGap == page.Row.LogGap, state);
+
+        // The full outside it, the log backups (dated an hour ahead) inside: no gap to count from,
+        // and the database is flagged for its full instead.
+        await server.RunAsync($"UPDATE msdb.dbo.backupset SET backup_finish_date = DATEADD(HOUR, 1, backup_finish_date) WHERE database_name = N'{db}' AND type = 'L'; WAITFOR DELAY '00:00:01.100';");
+        var noWindow = new BackupRpo(TimeSpan.Zero, TimeSpan.Zero);
+        recent = Assert.Single((await backups.GetRecentBackupStatusAsync(noWindow)).Databases, d => d.Name == db);
+        state  = await StateAsync(db);
+        Assert.True(recent is { Status: BackupStatus.NoFullBackup, Full: null, Log: not null }, state);
+        Assert.Contains(db, (await _repo.GetServerChecksAsync(new ServerChecksRequest(noWindow, null, TimeSpan.FromMinutes(5)))).PastRpo!);
+    });
+
     private async Task<DatabaseBackup> ReadAsync(string db) =>
         Assert.Single((await _repo.GetBackupStatusAsync(Rpo)).Databases, d => d.Name == db);
 

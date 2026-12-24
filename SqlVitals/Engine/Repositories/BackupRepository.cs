@@ -33,7 +33,9 @@ public class BackupRepository(SqlTarget target, ServerCapabilitiesCache? capabil
     /// The databases past <paramref name="rpo"/>, as the page judges them, for the health check
     /// (#174). It runs every few minutes, so it reads only the backups that finished within the
     /// RPO's longer age: an older one is past it anyway, so the databases that need attention are
-    /// the same, only told as having none rather than one overdue.
+    /// the same, only told as having none rather than one overdue. That holds for a broken log chain
+    /// (#316) too: it is counted from the newest full or differential, and the lost log backup is
+    /// newer than that. With the full outside the window, the database needs attention for that.
     /// </summary>
     internal Task<BackupList> GetRecentBackupStatusAsync(BackupRpo rpo, CancellationToken cancellationToken = default) =>
         ReadAsync(rpo, rpo.FullMaxAge > rpo.LogMaxAge ? rpo.FullMaxAge : rpo.LogMaxAge, cancellationToken);

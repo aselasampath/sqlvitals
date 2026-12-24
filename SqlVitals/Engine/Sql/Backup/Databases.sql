@@ -1,15 +1,4 @@
-WITH discarded AS (
-    -- Media sets that can't be read back: a family of theirs went to NUL, with no mirror kept.
-    SELECT DISTINCT mf.media_set_id
-    FROM msdb.dbo.backupmediafamily mf
-    WHERE UPPER(LTRIM(RTRIM(mf.physical_device_name))) IN (N'NUL', N'NUL:')
-      AND NOT EXISTS (SELECT 1
-                      FROM msdb.dbo.backupmediafamily kept
-                      WHERE kept.media_set_id = mf.media_set_id
-                        AND kept.family_sequence_number = mf.family_sequence_number
-                        AND UPPER(LTRIM(RTRIM(ISNULL(kept.physical_device_name, N'')))) NOT IN (N'NUL', N'NUL:'))
-),
-backups AS (
+WITH backups AS (
     SELECT d.database_id,
            b.backup_set_id,
            b.type,
@@ -22,18 +11,26 @@ backups AS (
            b.last_lsn,
            -- Why it can't be relied on, or NULL. A differential is no better than the full it is
            -- based on, looked up whatever its age; one msdb doesn't know is given the benefit of the doubt.
-           CASE WHEN own.media_set_id IS NOT NULL THEN 'NUL'
-                WHEN b.is_damaged = 1             THEN 'DAMAGED'
-                WHEN gone.media_set_id IS NOT NULL THEN 'BASE_NUL'
-                WHEN base.is_damaged = 1          THEN 'BASE_DAMAGED'
+           CASE WHEN lost.own = 1               THEN 'NUL'
+                WHEN b.is_damaged = 1           THEN 'DAMAGED'
+                WHEN lost.base = 1              THEN 'BASE_NUL'
+                WHEN base.is_damaged = 1        THEN 'BASE_DAMAGED'
            END AS reason
     FROM msdb.dbo.backupset b
     JOIN sys.databases d
       ON d.name = b.database_name COLLATE DATABASE_DEFAULT
      AND b.backup_finish_date >= d.create_date
-    LEFT JOIN discarded own ON own.media_set_id = b.media_set_id
     LEFT JOIN msdb.dbo.backupset base ON b.type = 'I' AND base.backup_set_uuid = b.differential_base_guid
-    LEFT JOIN discarded gone ON gone.media_set_id = base.media_set_id
+    -- Its media set, or its full's, can't be read back: a family went to NUL, with no mirror kept.
+    -- By media_set_id, the primary key's first column, so only the sets of the backups read.
+    OUTER APPLY (SELECT MAX(CASE WHEN n.media_set_id = b.media_set_id THEN 1 END)    AS own,
+                        MAX(CASE WHEN n.media_set_id = base.media_set_id THEN 1 END) AS base
+                 FROM (SELECT mf.media_set_id
+                       FROM msdb.dbo.backupmediafamily mf
+                       WHERE mf.media_set_id IN (b.media_set_id, base.media_set_id)
+                       GROUP BY mf.media_set_id, mf.family_sequence_number
+                       HAVING MIN(CASE WHEN UPPER(LTRIM(RTRIM(mf.physical_device_name))) IN (N'NUL', N'NUL:')
+                                       THEN 1 ELSE 0 END) = 1) n) lost
     WHERE b.type IN ('D', 'I', 'L')
       AND (@windowMinutes IS NULL OR b.backup_finish_date >= DATEADD(MINUTE, -@windowMinutes, SYSDATETIME()))
 ),
