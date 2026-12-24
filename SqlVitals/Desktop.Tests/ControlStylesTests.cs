@@ -202,7 +202,7 @@ public sealed partial class ControlStylesTests : IDisposable
 
     // Its template has the only colours that can be read in both themes: a colour on a page undoes that for one theme.
     [Fact]
-    public void NoComboBoxOrTabControl_HasColoursOfItsOwn()
+    public void NoComboBoxTabOrListItem_HasColoursOfItsOwn()
     {
         static bool IsLook(string? property) => property is "Background" or "Foreground" or "BorderBrush" or "ItemContainerStyle" or "Template";
         var found = Files()
@@ -211,7 +211,7 @@ public sealed partial class ControlStylesTests : IDisposable
                 .Where(e => e.Name.LocalName is "ComboBox" or "TabControl" or "TabItem")
                 .SelectMany(e => e.Attributes().Where(a => IsLook(a.Name.LocalName)).Select(a => $"{At(file, e)}: {e.Name.LocalName} {a.Name.LocalName}={a.Value}")))
             .ToList();
-        var styles = StylesOf("ComboBox", "TabControl", "TabItem").Where(s => s.File != ControlsFile).ToList();
+        var styles = StylesOf("ComboBox", "TabControl", "TabItem", "ListBoxItem", "TreeViewItem").Where(s => s.File != ControlsFile).ToList();
         foreach (var (file, style) in styles)
         {
             if (style.Attribute("BasedOn") is null)
