@@ -10,12 +10,6 @@
         FontFamily="Segoe UI"
         Loaded="Window_Loaded">
     <Window.Resources>
-        <Style x:Key="Label" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,6,0"/>
-        </Style>
         <Style x:Key="ForcedRow" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsForced}" Value="True">
@@ -60,11 +54,11 @@
 
         <!-- Metric -->
         <WrapPanel Grid.Row="2" Margin="0,0,0,6">
-            <TextBlock Text="Chart:" Style="{StaticResource Label}"/>
+            <TextBlock Text="Chart:" Style="{StaticResource ToolbarLabel}"/>
             <ComboBox ItemsSource="{Binding Metrics}" DisplayMemberPath="Text" SelectedValuePath="Value"
                       SelectedValue="{Binding Metric}" Width="150" Height="26" FontSize="11" Margin="0,0,16,0"
                       ToolTip="Average per execution in each Query Store interval, one line per plan."/>
-            <TextBlock Text="{Binding Status}" Style="{StaticResource Label}"/>
+            <TextBlock Text="{Binding Status}" Style="{StaticResource ToolbarLabel}"/>
         </WrapPanel>
 
         <!-- One line per plan, one point per interval -->
