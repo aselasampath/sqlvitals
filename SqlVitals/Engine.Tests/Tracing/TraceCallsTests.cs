@@ -491,6 +491,47 @@ public class TraceCallsTests
         Assert.Equal(["1", "2"], rows.Take(2).Select(r => r.Event.ParametersText));
     }
 
+    // Where in a millisecond the batch begins decides how each time is cut: a first call that ended
+    // before the next whole one read as ending before its batch began.
+    [Theory]
+    [InlineData(0.05)]
+    [InlineData(0.1)]
+    [InlineData(0.3)]
+    [InlineData(0.75)]
+    [InlineData(1.2)]
+    public void TwoCallsInABatch_AreTheBatchs_WhereverInTheMillisecondItBegins(double durationMs)
+    {
+        var wrong = new List<string>();
+        for (int at = 0; at < 200; at++)
+        {
+            var start = at * 0.005;
+            var rows = TraceCalls.Resolve(
+            [
+                Module("Inner", start + 0.01, durationMs, 1, "EXEC trace.[Inner] 1"), Module("Inner", start + durationMs + 0.02, durationMs, 2, "EXEC trace.[Inner] 2"),
+                Batch("EXEC trace.[Inner] 1; EXEC trace.[Inner] 2", start, 2 * durationMs + 0.03, 3),
+            ]);
+            if (rows[0].Nesting != InBatch || rows[1].Nesting != InBatch)
+                wrong.Add($"{start:0.000}: {rows[0].Nesting}, {rows[1].Nesting}");
+        }
+
+        Assert.True(wrong.Count == 0, $"{wrong.Count} of 200, the first at {wrong.FirstOrDefault()}");
+    }
+
+    [Fact]
+    public void ABatchTakesNoCallOfTheOneBefore_InTheSameRequestAndMillisecond()
+    {
+        var rows = TraceCalls.Resolve(
+        [
+            Module("A", 0.02, 0.05, 1, "EXEC dbo.A 1"), Module("A", 0.08, 0.05, 2, "EXEC dbo.A 2"), Batch("EXEC dbo.A 1; EXEC dbo.A 2", 0, 0.15, 3),
+            Rpc("sp_reset_connection", 0.2, 0.05, 4),
+            Module("B", 0.32, 0.05, 5, "EXEC dbo.B 1"), Module("B", 0.38, 0.05, 6, "EXEC dbo.B 2"), Batch("EXEC dbo.B 1; EXEC dbo.B 2", 0.3, 0.15, 7),
+        ]);
+
+        var client = new CallNesting(CallNesting.Client, 1);
+        Assert.Equal([InBatch, InBatch, client, client, InBatch, InBatch, client], rows.Select(r => r.Nesting));
+        Assert.Equal(["1", "2"], rows.Skip(4).Take(2).Select(r => r.Event.ParametersText));
+    }
+
     [Fact]
     public void ThreeShortCallsInABatch_AreAllTheBatchs_EachWithItsOwnValues()
     {
