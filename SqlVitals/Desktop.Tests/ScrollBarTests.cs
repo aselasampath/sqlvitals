@@ -19,7 +19,8 @@ public sealed class ScrollBarTests
     public static TheoryData<string> Themes => new() { "DarkTheme", "LightTheme" };
 
     // As thick as Windows' own, so its arrows show.
-    private static double Thickness => SystemParameters.VerticalScrollBarWidth;
+    private static double Thickness(Orientation orientation) =>
+        orientation == Orientation.Vertical ? SystemParameters.VerticalScrollBarWidth : SystemParameters.HorizontalScrollBarHeight;
 
     private static DataGrid Grid(int columns, int rows)
     {
@@ -74,7 +75,7 @@ public sealed class ScrollBarTests
             var scroller = UiThread.Find<ScrollViewer>(grid).First();
             var bar = BarOf(scroller, Orientation.Horizontal);
             Assert.Equal(scroller.ViewportWidth, bar.ActualWidth, 1.0);
-            Assert.Equal(Thickness, bar.ActualHeight, 0.5);
+            Assert.Equal(Thickness(bar.Orientation), bar.ActualHeight, 0.5);
 
             // About a third of the columns fit, so the thumb is about a third of the bar.
             Assert.True(bar.Track.Thumb.ActualWidth > 100, $"The thumb is {bar.Track.Thumb.ActualWidth:N0} wide.");
@@ -99,7 +100,7 @@ public sealed class ScrollBarTests
         {
             var scroller = UiThread.Find<ScrollViewer>(grid).First();
             var bar = BarOf(scroller, Orientation.Vertical);
-            Assert.Equal(Thickness, bar.ActualWidth, 0.5);
+            Assert.Equal(Thickness(bar.Orientation), bar.ActualWidth, 0.5);
 
             // In proportion it would be 1 or 2 px high: Windows keeps it at 8, enough to grab.
             Assert.True(bar.Track.Thumb.ActualHeight >= 8, $"The thumb is {bar.Track.Thumb.ActualHeight:N1} high.");
@@ -138,7 +139,7 @@ public sealed class ScrollBarTests
             var scroller = view.DiagramScroll;
             var bar = BarOf(scroller, Orientation.Horizontal);
             Assert.Equal(scroller.ViewportWidth, bar.ActualWidth, 1.0);
-            Assert.Equal(Thickness, bar.ActualHeight, 0.5);
+            Assert.Equal(Thickness(bar.Orientation), bar.ActualHeight, 0.5);
 
             Drag(bar, across: bar.ActualWidth, down: 0);
             Assert.True(scroller.ScrollableWidth > 0);
