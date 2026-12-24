@@ -16,7 +16,7 @@ To find queries that **got slower**, see [Query Regressions](Query-Regressions.m
 
 > **Where:** sidebar → 🔥 Resource Queries · **Use it when:** CPU is high, or I/O waits dominate
 
-The most expensive queries currently in the **plan cache**, on three tabs:
+The most expensive queries of the connection's database currently in the **plan cache**: statements in procedures, functions and triggers, and the ad hoc and prepared SQL that applications send themselves (Entity Framework, inline SQL). SqlVitals' own queries are left out. Three tabs:
 
 | Tab | Sorted by | Best for |
 |---|---|---|
@@ -43,6 +43,7 @@ The most expensive queries currently in the **plan cache**, on three tabs:
 - **Total** columns find what costs the server most overall. **Avg** columns find what's slow per run. A cheap query that runs a million times can cost more than a slow one that runs once.
 - CPU and elapsed times are in **microseconds** (µs). 1,000,000 µs = 1 second.
 - The plan cache is cleared on restart and under memory pressure. A query that ran yesterday may no longer be listed. Use [Query Store](#query-store) or [history](History-Time-Ranges-and-Baselines.md) for older activity.
+- Up to 0.105.0 ad hoc and prepared SQL wasn't listed, only statements in procedures, functions and triggers ([#316](https://github.com/aselasampath/sqlvitals/issues/316)).
 - A group's totals are those of its statements **in the list** (the top *Row Limit*), not of every statement the object has. Raise the row limit to see more of a procedure.
 
 ---
@@ -214,7 +215,7 @@ See [Execution Plans](Execution-Plans.md) for how to read the diagram.
 
 | Screen | Source |
 |---|---|
-| Resource Queries | `sys.dm_exec_query_stats` + `sys.dm_exec_sql_text` + `sys.dm_exec_query_plan` |
+| Resource Queries | `sys.dm_exec_query_stats` + `sys.dm_exec_sql_text` + `sys.dm_exec_plan_attributes` + `sys.dm_exec_query_plan`, plans for the listed rows only |
 | Query Store | `sys.database_query_store_options` and `sys.query_store_query`, `_query_text`, `_plan`, `_runtime_stats`, `_runtime_stats_interval`, `_wait_stats` (2017+) and `_query_hints` (2022+), for the connected database |
 | Plan Cache Health | `sys.dm_exec_cached_plans` / `sys.dm_exec_query_stats` grouped by `query_hash`; live tabs use `sys.dm_exec_query_profiles`; plan guides from `sys.plan_guides`; the Implicit Conversions tab searches cached plan XML (`sys.dm_exec_cached_plans` + `sys.dm_exec_query_plan`) for `CONVERT_IMPLICIT`, read with the rest of the page |
 
@@ -223,6 +224,8 @@ See [Execution Plans](Execution-Plans.md) for how to read the diagram.
 - The live tabs read `estimate_row_count` and `row_count` from `sys.dm_exec_query_profiles`. A parallel node has one row per thread: Cardinality Misestimates sums them into one row per node, and Skewed Parallelism compares the worker threads (thread 0, the coordinator, is left out). Before 0.43.2 both asked for `estimated_row_count` and `actual_row_count`, columns no version has, so the whole page failed with error 207. Before 0.69.1 Cardinality Misestimates could fail with *Divide by zero error encountered* (8134) while any query was running on SQL Server 2019 or later, which profiles every request, and the whole page failed with it.
 - Only the summary and Multi-Plan Queries are required. If Key / RID Lookups, a live tab or Plan Guides hits a missing column or object (error 207 or 208), that tab is left empty and the rest of the page still loads. Query Store says so when its catalog views don't exist (SQL Server 2014 and earlier).
 - **Query Store** (fixed in 0.44.1, #109): `readonly_reason` is a bit map (an `int`), turned into words; reading it as text failed the page. The plan type (`sys.query_store_plan.plan_type_desc`) is SQL Server 2022+, so it's named only where `sys.all_columns` says it exists; before that every plan is a compiled plan. `last_execution_time` is a `datetimeoffset` in UTC. Before 0.44.1 the top queries never loaded, on any version.
+- **An ad hoc or prepared statement's database** is the one its plan was compiled in (`dbid` in `sys.dm_exec_plan_attributes`): `sys.dm_exec_sql_text` has none for it. Every read SqlVitals makes starts with the comment `/* SqlVitals */`, which is how Resource Queries leaves them out.
+- **Key / RID Lookups** looks in the plans of the 500 statements with the most reads for `Lookup="1"`, which is how a plan writes a key lookup, and for the *RID Lookup* operator. Each row is the statement that does the lookup, not every statement of its procedure, and SqlVitals' own queries are left out. Up to 0.105.0 it found RID lookups only (#316).
 - **Multi-Plan Queries** shows the query hash as hex (`CONVERT(varchar(18), query_hash, 1)`, e.g. `0x1A2B…`), so it can be matched with the hash elsewhere. Before 0.44.1 it cast the 8 bytes to characters.
 - **Query Store** (#111):
   - *Versions.* One `sys.all_columns` probe per connection says what the server has: `sys.query_store_wait_stats`, `wait_stats_capture_mode_desc`, `avg_log_bytes_used`, `avg_tempdb_space_used` and `plan_forcing_type_desc` are SQL Server 2017+; `plan_type_desc` and `sys.query_store_query_hints` are 2022+. Azure SQL has them all. A column is named only where it exists; SQL Server 2016 had no automatic plan correction, so every forced plan there is *Manual*. A missing view or column (error 207 or 208) leaves only that tab empty, with the reason.

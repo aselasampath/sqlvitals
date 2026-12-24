@@ -118,6 +118,8 @@ Change them and press **↻ Refresh** (or **Enter**). Only this tab reloads, and
 
 The line beside it says what was found and when: *12 indexes with ≥ 10% fragmentation and ≥ 1,000 pages · updated 09:41:12* for a scan just made, or *· scanned 3 h ago* for one from the cache, whose age moves on while the page is open. Each pair of criteria is kept on its own, so going back to the defaults may show an earlier scan.
 
+**Records** is the row count SQL Server keeps for the index, one row per partition. Page density isn't shown: measuring it means reading far more of each index. Up to 0.105.0 both columns were always 0 ([#316](https://github.com/aselasampath/sqlvitals/issues/316)).
+
 **Maintenance Script** settings:
 
 | Setting | Default | Meaning |
@@ -184,7 +186,7 @@ Below level 130 it is `500 + 20 % of rows` at any size. If the compatibility lev
 | Missing indexes | `sys.dm_db_missing_index_details`, `_groups`, `_group_stats` | `Engine/Scripting/MissingIndexCreateScript.cs` |
 | Unused / usage | `sys.dm_db_index_usage_stats` + `sys.indexes` | `Engine/Scripting/UnusedIndexDropScript.cs` |
 | Duplicates | `sys.indexes`, `sys.index_columns`, `sys.dm_db_partition_stats`, `sys.dm_db_index_usage_stats` | `Engine/Scripting/DuplicateIndexDropScript.cs` |
-| Fragmentation | `sys.dm_db_index_physical_stats` | `Engine/Scripting/IndexMaintenanceScript.cs` |
+| Fragmentation | `sys.dm_db_index_physical_stats` (`LIMITED`), `sys.dm_db_partition_stats` for the row counts | `Engine/Scripting/IndexMaintenanceScript.cs` |
 | Stale statistics | `sys.stats` + `sys.dm_db_stats_properties` | `Engine/Scripting/UpdateStatisticsScript.cs` |
 | Table Statistics: identity columns (`Engine/TableStatistics/IdentityRange.cs`) | `sys.identity_columns` | None |
 | Table Statistics: health and details (ratings in `Engine/TableStatistics/StatisticsFindings.cs`) | `sys.stats`, `sys.dm_db_stats_properties`, `sys.dm_db_stats_histogram`, `DBCC SHOW_STATISTICS` | `Engine/Scripting/UpdateStatisticsScript.cs` |

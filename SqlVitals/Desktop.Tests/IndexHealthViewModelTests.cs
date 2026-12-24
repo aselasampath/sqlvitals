@@ -21,7 +21,7 @@ public sealed class IndexHealthViewModelTests
     private static readonly DateTime Now = DateTime.Now;
 
     private static IndexFragmentation Frag(string index, double pct) =>
-        new("dbo", "Orders", index, "NONCLUSTERED INDEX", pct, 120_000, 71.2, 48_000_000, "SalesDb", pct >= 30 ? "Rebuild" : "Reorganize", Now);
+        new("dbo", "Orders", index, "NONCLUSTERED INDEX", pct, 120_000, 48_000_000, "SalesDb", pct >= 30 ? "Rebuild" : "Reorganize", Now);
 
     private static UnusedIndex Unused(string index, bool unique = false) =>
         new("SalesDb", "dbo", "Orders", index, "NONCLUSTERED", unique, false, false, 0, 0, 0, 912_000, null, null, Now, 0, 48_000_000, Now);

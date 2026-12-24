@@ -197,7 +197,7 @@ public sealed class Wave3PagesTests : IDisposable
         GetIndexUsagePatternsAsync = () => Task.FromResult<IEnumerable<IndexUsagePattern>>([]),
         SupportsOnlineIndexRebuildAsync = () => Task.FromResult(true),
         GetIndexFragmentationAsync = (_, _) => Task.FromResult<IEnumerable<IndexFragmentation>>(
-            [new("dbo", "Orders", "IX_Orders_Date", "NONCLUSTERED INDEX", 41.5, 120_000, 71.2, 48_000_000, "SalesDb", "Rebuild", DateTime.Now)]),
+            [new("dbo", "Orders", "IX_Orders_Date", "NONCLUSTERED INDEX", 41.5, 120_000, 48_000_000, "SalesDb", "Rebuild", DateTime.Now)]),
     };
 
     [Theory, MemberData(nameof(Themes))]

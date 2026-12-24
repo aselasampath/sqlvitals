@@ -152,6 +152,8 @@ public class QueryStoreTests(SqlServerFixture server)
         var hashes = detail.Queries.Select(q => q.QueryHash).ToList();
         var texts = await _repo.GetQueryTextsAsync(hashes, maxLength: 4000);
         Assert.NotEmpty(texts);
+        Assert.All(texts.Where(t => t.QueryText.StartsWith("SELECT", StringComparison.Ordinal) && t.QueryText.Contains("dbo.Orders", StringComparison.Ordinal)),
+                   t => Assert.Equal(SqlServerFixture.Database, t.DatabaseName));   // an ad hoc one's too (#316)
 
         // A hash still in the plan cache has its plan.
         string? plan = null;

@@ -370,6 +370,9 @@ public sealed partial class SqlServerFixture : IAsyncLifetime
         await ExecuteAsync(conn, sql);
     }
 
+    /// <summary>The number a test's own COUNT_BIG query returns.</summary>
+    public async Task<long> CountAsync(string sql) => Convert.ToInt64(await ScalarAsync(Target.ConnectionString, sql), CultureInfo.InvariantCulture);
+
     private static async Task ExecuteAsync(SqlConnection conn, string sql, SqlTransaction? transaction = null)
     {
         await using var cmd = new SqlCommand(sql, conn, transaction) { CommandTimeout = 300 };
