@@ -340,9 +340,10 @@
     </Style>
 
     <!-- ── ScrollBar ───────────────────────────────────────────────── -->
+    <!-- No size here: a Width set for both directions squashed the horizontal bar and left it no thumb
+         to drag. Windows' own style sizes each by its direction. -->
     <Style TargetType="ScrollBar">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Width"      Value="6" />
     </Style>
 
     <!-- ── ComboBox item ─────────────────────────────────────────── -->
