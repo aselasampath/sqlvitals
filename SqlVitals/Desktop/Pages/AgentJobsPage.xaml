@@ -5,18 +5,6 @@
       Background="{StaticResource BgDeep}" Title="SQL Agent Jobs">
     <Page.Resources>
         <BooleanToVisibilityConverter x:Key="Visible"/>
-        <Style x:Key="SingleLineText" TargetType="TextBlock">
-            <Setter Property="TextWrapping" Value="NoWrap"/>
-            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="MaxHeight" Value="18"/>
-            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-        </Style>
-        <Style x:Key="Number" TargetType="TextBlock">
-            <Setter Property="HorizontalAlignment" Value="Right"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,6,0"/>
-        </Style>
         <!-- Failed in red and running long in amber: the two a DBA has to act on. -->
         <Style x:Key="StatusText" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center"/>
@@ -42,7 +30,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="JobName" TargetType="TextBlock" BasedOn="{StaticResource SingleLineText}">
+        <Style x:Key="JobName" TargetType="TextBlock" BasedOn="{StaticResource TextCellWithTip}">
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Enabled}" Value="False">
@@ -60,16 +48,13 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="Duration" TargetType="TextBlock" BasedOn="{StaticResource Number}">
+        <Style x:Key="Duration" TargetType="TextBlock" BasedOn="{StaticResource NumberCell}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsRunningLong}" Value="True">
                     <Setter Property="Foreground" Value="{StaticResource Warning}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
             </Style.Triggers>
-        </Style>
-        <Style x:Key="Muted" TargetType="TextBlock" BasedOn="{StaticResource SingleLineText}">
-            <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
         </Style>
         <!-- Runs and steps: failed ones in red. -->
         <Style x:Key="RunOutcome" TargetType="TextBlock">
@@ -80,20 +65,6 @@
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
             </Style.Triggers>
-        </Style>
-        <Style x:Key="ToolbarCombo" TargetType="ComboBox">
-            <Setter Property="Height" Value="26"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="Background" Value="{StaticResource BgCard}"/>
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource Border}"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,16,0"/>
-            <Setter Property="ItemContainerStyle">
-                <Setter.Value>
-                    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DarkComboItem}"/>
-                </Setter.Value>
-            </Setter>
         </Style>
     </Page.Resources>
 
@@ -157,22 +128,22 @@
                                 <DataGridTextColumn Header="Duration" Binding="{Binding DurationText}" Width="80" SortMemberPath="Duration" ElementStyle="{StaticResource Duration}">
                                     <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="How long it has been running so far, or how long its last run took (h:mm:ss)."/></Style></DataGridTextColumn.HeaderStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Average" Binding="{Binding AverageText}" Width="78" SortMemberPath="AverageDuration" ElementStyle="{StaticResource Number}">
+                                <DataGridTextColumn Header="Average" Binding="{Binding AverageText}" Width="78" SortMemberPath="AverageDuration" ElementStyle="{StaticResource NumberCell}">
                                     <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Average duration of its successful runs that msdb's job history still keeps."/></Style></DataGridTextColumn.HeaderStyle>
                                 </DataGridTextColumn>
                                 <DataGridTextColumn Header="vs avg" Binding="{Binding RatioText}" Width="64" SortMemberPath="Ratio" ElementStyle="{StaticResource Duration}">
                                     <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Duration divided by the average: ×2.0 took twice as long as usual."/></Style></DataGridTextColumn.HeaderStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Next run" Binding="{Binding NextRunText}" Width="170" SortMemberPath="NextRun" ElementStyle="{StaticResource SingleLineText}">
+                                <DataGridTextColumn Header="Next run" Binding="{Binding NextRunText}" Width="170" SortMemberPath="NextRun" ElementStyle="{StaticResource TextCellWithTip}">
                                     <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="When its enabled schedules run it next, in the server's time. (due): the time has passed and it hasn't started, e.g. because SQL Server Agent is stopped."/></Style></DataGridTextColumn.HeaderStyle>
                                 </DataGridTextColumn>
                                 <DataGridTextColumn Header="Enabled" Binding="{Binding EnabledText}" Width="74"/>
-                                <DataGridTextColumn Header="Failed runs" Binding="{Binding FailuresText}" Width="88" SortMemberPath="FailedRuns" ElementStyle="{StaticResource Number}">
+                                <DataGridTextColumn Header="Failed runs" Binding="{Binding FailuresText}" Width="88" SortMemberPath="FailedRuns" ElementStyle="{StaticResource NumberCell}">
                                     <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Failed runs out of all the runs msdb still keeps. msdb trims its job history (by default to 100 rows per job), so this covers recent runs only."/></Style></DataGridTextColumn.HeaderStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="110" ElementStyle="{StaticResource Muted}"/>
-                                <DataGridTextColumn Header="Owner" Binding="{Binding OwnerText}" Width="100" SortMemberPath="Owner" ElementStyle="{StaticResource Muted}"/>
-                                <DataGridTextColumn Header="Last message" Binding="{Binding LastMessage}" Width="*" MinWidth="150" ElementStyle="{StaticResource SingleLineText}"/>
+                                <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="110" ElementStyle="{StaticResource MutedCell}"/>
+                                <DataGridTextColumn Header="Owner" Binding="{Binding OwnerText}" Width="100" SortMemberPath="Owner" ElementStyle="{StaticResource MutedCell}"/>
+                                <DataGridTextColumn Header="Last message" Binding="{Binding LastMessage}" Width="*" MinWidth="150" ElementStyle="{StaticResource TextCellWithTip}"/>
                             </DataGrid.Columns>
                         </DataGrid>
                         <TextBlock x:Name="TxtNoData" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="620"
@@ -213,8 +184,8 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Started" Binding="{Binding Start, StringFormat='yyyy-MM-dd HH:mm:ss'}" Width="150"/>
                             <DataGridTextColumn Header="Outcome" Binding="{Binding OutcomeText}" Width="90" ElementStyle="{StaticResource RunOutcome}"/>
-                            <DataGridTextColumn Header="Duration" Binding="{Binding DurationText}" Width="72" SortMemberPath="Duration" ElementStyle="{StaticResource Number}"/>
-                            <DataGridTextColumn Header="Message" Binding="{Binding Detail}" Width="*" MinWidth="240" ElementStyle="{StaticResource SingleLineText}">
+                            <DataGridTextColumn Header="Duration" Binding="{Binding DurationText}" Width="72" SortMemberPath="Duration" ElementStyle="{StaticResource NumberCell}"/>
+                            <DataGridTextColumn Header="Message" Binding="{Binding Detail}" Width="*" MinWidth="240" ElementStyle="{StaticResource TextCellWithTip}">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="For a failed run, the step that failed and its error; otherwise the job's own message."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
                         </DataGrid.Columns>
@@ -225,12 +196,12 @@
                     <DataGrid x:Name="StepsGrid" Grid.Row="4" ItemsSource="{Binding Steps}" SelectedItem="{Binding SelectedStep}" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False"
                               SelectionMode="Single">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Step" Binding="{Binding StepId}" Width="44" ElementStyle="{StaticResource Number}"/>
-                            <DataGridTextColumn Header="Name" Binding="{Binding StepName}" Width="170" ElementStyle="{StaticResource SingleLineText}"/>
+                            <DataGridTextColumn Header="Step" Binding="{Binding StepId}" Width="44" ElementStyle="{StaticResource NumberCell}"/>
+                            <DataGridTextColumn Header="Name" Binding="{Binding StepName}" Width="170" ElementStyle="{StaticResource TextCellWithTip}"/>
                             <DataGridTextColumn Header="Outcome" Binding="{Binding OutcomeText}" Width="80" ElementStyle="{StaticResource RunOutcome}"/>
                             <DataGridTextColumn Header="Started" Binding="{Binding Start, StringFormat='HH:mm:ss'}" Width="64"/>
-                            <DataGridTextColumn Header="Duration" Binding="{Binding DurationText}" Width="72" SortMemberPath="Duration" ElementStyle="{StaticResource Number}"/>
-                            <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*" MinWidth="160" ElementStyle="{StaticResource SingleLineText}"/>
+                            <DataGridTextColumn Header="Duration" Binding="{Binding DurationText}" Width="72" SortMemberPath="Duration" ElementStyle="{StaticResource NumberCell}"/>
+                            <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*" MinWidth="160" ElementStyle="{StaticResource TextCellWithTip}"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>

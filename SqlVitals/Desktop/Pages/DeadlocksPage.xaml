@@ -5,20 +5,8 @@
       Background="{StaticResource BgDeep}" Title="Deadlocks">
     <Page.Resources>
         <BooleanToVisibilityConverter x:Key="Visible"/>
-        <Style x:Key="SingleLineText" TargetType="TextBlock">
-            <Setter Property="TextWrapping" Value="NoWrap"/>
-            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="MaxHeight" Value="18"/>
-            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-        </Style>
-        <Style x:Key="Number" TargetType="TextBlock">
-            <Setter Property="HorizontalAlignment" Value="Right"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,6,0"/>
-        </Style>
         <!-- A deadlock seen more than once in the range is the one to look at first. -->
-        <Style x:Key="TimesSeen" TargetType="TextBlock" BasedOn="{StaticResource Number}">
+        <Style x:Key="TimesSeen" TargetType="TextBlock" BasedOn="{StaticResource NumberCell}">
             <Setter Property="Foreground" Value="{StaticResource Warning}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Style.Triggers>
@@ -28,33 +16,13 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="VictimText" TargetType="TextBlock" BasedOn="{StaticResource SingleLineText}">
+        <Style x:Key="VictimText" TargetType="TextBlock" BasedOn="{StaticResource TextCellWithTip}">
             <Setter Property="Foreground" Value="{StaticResource Danger}"/>
         </Style>
         <Style x:Key="RoleText" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{StaticResource Danger}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
-        </Style>
-        <Style x:Key="ToolbarLabel" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,6,0"/>
-        </Style>
-        <Style x:Key="ToolbarCombo" TargetType="ComboBox">
-            <Setter Property="Height" Value="26"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="Background" Value="{StaticResource BgCard}"/>
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource Border}"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,16,0"/>
-            <Setter Property="ItemContainerStyle">
-                <Setter.Value>
-                    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DarkComboItem}"/>
-                </Setter.Value>
-            </Setter>
         </Style>
         <Style x:Key="SmallButton" TargetType="Button" BasedOn="{StaticResource RefreshButton}">
             <Setter Property="Padding" Value="10,3"/>
@@ -122,17 +90,17 @@
                                         <DataGridTextColumn Header="Victim" Binding="{Binding VictimText}" Width="230" ElementStyle="{StaticResource VictimText}">
                                             <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="The session SQL Server rolled back (error 1205): SPID, login and the procedure or statement it was running."/></Style></DataGridTextColumn.HeaderStyle>
                                         </DataGridTextColumn>
-                                        <DataGridTextColumn Header="Other participants" Binding="{Binding OthersText}" Width="230" ElementStyle="{StaticResource SingleLineText}">
+                                        <DataGridTextColumn Header="Other participants" Binding="{Binding OthersText}" Width="230" ElementStyle="{StaticResource TextCellWithTip}">
                                             <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="The sessions that went on: they got the locks the victim held."/></Style></DataGridTextColumn.HeaderStyle>
                                         </DataGridTextColumn>
-                                        <DataGridTextColumn Header="Objects" Binding="{Binding ObjectsText}" Width="230" ElementStyle="{StaticResource SingleLineText}">
+                                        <DataGridTextColumn Header="Objects" Binding="{Binding ObjectsText}" Width="230" ElementStyle="{StaticResource TextCellWithTip}">
                                             <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="The tables (and indexes) whose locks they fought over."/></Style></DataGridTextColumn.HeaderStyle>
                                         </DataGridTextColumn>
-                                        <DataGridTextColumn Header="Database" Binding="{Binding DatabasesText}" Width="100" ElementStyle="{StaticResource SingleLineText}"/>
+                                        <DataGridTextColumn Header="Database" Binding="{Binding DatabasesText}" Width="100" ElementStyle="{StaticResource TextCellWithTip}"/>
                                         <DataGridTextColumn Header="Seen" Binding="{Binding TimesSeen, StringFormat='×{0}'}" Width="56" ElementStyle="{StaticResource TimesSeen}" SortMemberPath="TimesSeen">
                                             <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Deadlocks in the range with the same pattern: the same objects and the same code. See the Recurring tab."/></Style></DataGridTextColumn.HeaderStyle>
                                         </DataGridTextColumn>
-                                        <DataGridTextColumn Header="Victim statement" Binding="{Binding VictimStatement}" Width="*" MinWidth="200" ElementStyle="{StaticResource SingleLineText}">
+                                        <DataGridTextColumn Header="Victim statement" Binding="{Binding VictimStatement}" Width="*" MinWidth="200" ElementStyle="{StaticResource TextCellWithTip}">
                                             <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="First line of the statement that was rolled back."/></Style></DataGridTextColumn.HeaderStyle>
                                         </DataGridTextColumn>
                                     </DataGrid.Columns>
@@ -179,23 +147,23 @@
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="Role" Binding="{Binding Role}" Width="56" ElementStyle="{StaticResource RoleText}"/>
                                     <DataGridTextColumn Header="SPID" Binding="{Binding SessionText}" Width="72"/>
-                                    <DataGridTextColumn Header="Login" Binding="{Binding LoginName}" Width="110" ElementStyle="{StaticResource SingleLineText}"/>
-                                    <DataGridTextColumn Header="Host" Binding="{Binding HostName}" Width="90" ElementStyle="{StaticResource SingleLineText}"/>
-                                    <DataGridTextColumn Header="Application" Binding="{Binding ClientApp}" Width="120" ElementStyle="{StaticResource SingleLineText}"/>
-                                    <DataGridTextColumn Header="Database" Binding="{Binding DatabaseName}" Width="90" ElementStyle="{StaticResource SingleLineText}"/>
-                                    <DataGridTextColumn Header="Procedure / statement" Binding="{Binding CodeText}" Width="200" ElementStyle="{StaticResource SingleLineText}"/>
-                                    <DataGridTextColumn Header="Waiting for" Binding="{Binding WaitingFor}" Width="200" ElementStyle="{StaticResource SingleLineText}">
+                                    <DataGridTextColumn Header="Login" Binding="{Binding LoginName}" Width="110" ElementStyle="{StaticResource TextCellWithTip}"/>
+                                    <DataGridTextColumn Header="Host" Binding="{Binding HostName}" Width="90" ElementStyle="{StaticResource TextCellWithTip}"/>
+                                    <DataGridTextColumn Header="Application" Binding="{Binding ClientApp}" Width="120" ElementStyle="{StaticResource TextCellWithTip}"/>
+                                    <DataGridTextColumn Header="Database" Binding="{Binding DatabaseName}" Width="90" ElementStyle="{StaticResource TextCellWithTip}"/>
+                                    <DataGridTextColumn Header="Procedure / statement" Binding="{Binding CodeText}" Width="200" ElementStyle="{StaticResource TextCellWithTip}"/>
+                                    <DataGridTextColumn Header="Waiting for" Binding="{Binding WaitingFor}" Width="200" ElementStyle="{StaticResource TextCellWithTip}">
                                         <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="The lock it asked for (mode on object) and couldn't get."/></Style></DataGridTextColumn.HeaderStyle>
                                     </DataGridTextColumn>
-                                    <DataGridTextColumn Header="Holding" Binding="{Binding Holding}" Width="200" ElementStyle="{StaticResource SingleLineText}">
+                                    <DataGridTextColumn Header="Holding" Binding="{Binding Holding}" Width="200" ElementStyle="{StaticResource TextCellWithTip}">
                                         <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="The lock it held that another participant was waiting for."/></Style></DataGridTextColumn.HeaderStyle>
                                     </DataGridTextColumn>
-                                    <DataGridTextColumn Header="Wait ms" Binding="{Binding WaitTimeMs, StringFormat=N0}" Width="70" ElementStyle="{StaticResource Number}"/>
-                                    <DataGridTextColumn Header="Isolation" Binding="{Binding IsolationLevel}" Width="130" ElementStyle="{StaticResource SingleLineText}"/>
-                                    <DataGridTextColumn Header="Tran count" Binding="{Binding TranCount}" Width="75" ElementStyle="{StaticResource Number}">
+                                    <DataGridTextColumn Header="Wait ms" Binding="{Binding WaitTimeMs, StringFormat=N0}" Width="70" ElementStyle="{StaticResource NumberCell}"/>
+                                    <DataGridTextColumn Header="Isolation" Binding="{Binding IsolationLevel}" Width="130" ElementStyle="{StaticResource TextCellWithTip}"/>
+                                    <DataGridTextColumn Header="Tran count" Binding="{Binding TranCount}" Width="75" ElementStyle="{StaticResource NumberCell}">
                                         <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Open transactions (@@TRANCOUNT). More than 1 often means a transaction started by the caller."/></Style></DataGridTextColumn.HeaderStyle>
                                     </DataGridTextColumn>
-                                    <DataGridTextColumn Header="Wait resource" Binding="{Binding WaitResource}" Width="200" ElementStyle="{StaticResource SingleLineText}"/>
+                                    <DataGridTextColumn Header="Wait resource" Binding="{Binding WaitResource}" Width="200" ElementStyle="{StaticResource TextCellWithTip}"/>
                                 </DataGrid.Columns>
                             </DataGrid>
 
@@ -211,10 +179,10 @@
                                 <DataGrid x:Name="ResourcesGrid" Grid.Column="0" ItemsSource="{Binding Resources}" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="Kind" Binding="{Binding Kind}" Width="80"/>
-                                        <DataGridTextColumn Header="Object" Binding="{Binding ObjectText}" Width="*" MinWidth="140" ElementStyle="{StaticResource SingleLineText}"/>
-                                        <DataGridTextColumn Header="Held by" Binding="{Binding OwnersText}" Width="100" ElementStyle="{StaticResource SingleLineText}"/>
-                                        <DataGridTextColumn Header="Wanted by" Binding="{Binding WaitersText}" Width="100" ElementStyle="{StaticResource SingleLineText}"/>
-                                        <DataGridTextColumn Header="Detail" Binding="{Binding Detail}" Width="140" ElementStyle="{StaticResource SingleLineText}"/>
+                                        <DataGridTextColumn Header="Object" Binding="{Binding ObjectText}" Width="*" MinWidth="140" ElementStyle="{StaticResource TextCellWithTip}"/>
+                                        <DataGridTextColumn Header="Held by" Binding="{Binding OwnersText}" Width="100" ElementStyle="{StaticResource TextCellWithTip}"/>
+                                        <DataGridTextColumn Header="Wanted by" Binding="{Binding WaitersText}" Width="100" ElementStyle="{StaticResource TextCellWithTip}"/>
+                                        <DataGridTextColumn Header="Detail" Binding="{Binding Detail}" Width="140" ElementStyle="{StaticResource TextCellWithTip}"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
 
@@ -246,11 +214,11 @@
                         <DataGrid x:Name="PatternsGrid" ItemsSource="{Binding Patterns}" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False"
                                   SelectionMode="Single" MouseDoubleClick="PatternsGrid_MouseDoubleClick">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Deadlocks" Binding="{Binding Count, StringFormat=N0}" Width="80" ElementStyle="{StaticResource Number}"/>
+                                <DataGridTextColumn Header="Deadlocks" Binding="{Binding Count, StringFormat=N0}" Width="80" ElementStyle="{StaticResource NumberCell}"/>
                                 <DataGridTextColumn Header="Last seen" Binding="{Binding LastSeen, StringFormat='yyyy-MM-dd HH:mm:ss'}" Width="130"/>
                                 <DataGridTextColumn Header="First seen" Binding="{Binding FirstSeen, StringFormat='yyyy-MM-dd HH:mm:ss'}" Width="130"/>
-                                <DataGridTextColumn Header="Objects" Binding="{Binding Objects}" Width="260" ElementStyle="{StaticResource SingleLineText}"/>
-                                <DataGridTextColumn Header="Code" Binding="{Binding Code}" Width="*" MinWidth="240" ElementStyle="{StaticResource SingleLineText}">
+                                <DataGridTextColumn Header="Objects" Binding="{Binding Objects}" Width="260" ElementStyle="{StaticResource TextCellWithTip}"/>
+                                <DataGridTextColumn Header="Code" Binding="{Binding Code}" Width="*" MinWidth="240" ElementStyle="{StaticResource TextCellWithTip}">
                                     <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="The procedures that took part, or the statements when they ran outside one (ad hoc statements count as the same whatever their values)."/></Style></DataGridTextColumn.HeaderStyle>
                                 </DataGridTextColumn>
                                 <DataGridTemplateColumn Header="" Width="110" CanUserSort="False">

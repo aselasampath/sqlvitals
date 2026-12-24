@@ -5,13 +5,6 @@
       Background="{StaticResource BgDeep}" Title="Config Checks">
     <Page.Resources>
         <BooleanToVisibilityConverter x:Key="Visible"/>
-        <Style x:Key="SingleLineText" TargetType="TextBlock">
-            <Setter Property="TextWrapping" Value="NoWrap"/>
-            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="MaxHeight" Value="18"/>
-            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-        </Style>
         <!-- Warn in amber, Pass in green, Not checked muted. -->
         <Style x:Key="StatusText" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center"/>
@@ -26,18 +19,15 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="CheckName" TargetType="TextBlock" BasedOn="{StaticResource SingleLineText}">
+        <Style x:Key="CheckName" TargetType="TextBlock" BasedOn="{StaticResource TextCellWithTip}">
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
-        <Style x:Key="CurrentValue" TargetType="TextBlock" BasedOn="{StaticResource SingleLineText}">
+        <Style x:Key="CurrentValue" TargetType="TextBlock" BasedOn="{StaticResource TextCellWithTip}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Status}" Value="Warn">
                     <Setter Property="Foreground" Value="{StaticResource Warning}"/>
                 </DataTrigger>
             </Style.Triggers>
-        </Style>
-        <Style x:Key="Muted" TargetType="TextBlock" BasedOn="{StaticResource SingleLineText}">
-            <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
         </Style>
         <Style x:Key="CheckRow" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
             <Style.Triggers>
@@ -72,20 +62,6 @@
                     <Setter Property="Visibility" Value="Collapsed"/>
                 </Trigger>
             </Style.Triggers>
-        </Style>
-        <Style x:Key="ToolbarCombo" TargetType="ComboBox">
-            <Setter Property="Height" Value="26"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="Background" Value="{StaticResource BgCard}"/>
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource Border}"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,16,0"/>
-            <Setter Property="ItemContainerStyle">
-                <Setter.Value>
-                    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DarkComboItem}"/>
-                </Setter.Value>
-            </Setter>
         </Style>
     </Page.Resources>
 
@@ -166,12 +142,12 @@
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Warn: not what best practice recommends. Pass: it is. Not checked: a permission is missing, or Azure manages the setting. Sorted with warnings first."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
                             <DataGridTextColumn Header="Check" Binding="{Binding Name}" Width="200" SortMemberPath="Kind" ElementStyle="{StaticResource CheckName}"/>
-                            <DataGridTextColumn Header="Scope" Binding="{Binding Scope}" Width="150" ElementStyle="{StaticResource SingleLineText}">
+                            <DataGridTextColumn Header="Scope" Binding="{Binding Scope}" Width="150" ElementStyle="{StaticResource TextCellWithTip}">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Server: a setting of the whole server. Otherwise the database it's about; databases that pass are listed together."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
                             <DataGridTextColumn Header="Current" Binding="{Binding Current}" Width="210" ElementStyle="{StaticResource CurrentValue}"/>
-                            <DataGridTextColumn Header="Recommended" Binding="{Binding Recommended}" Width="210" ElementStyle="{StaticResource SingleLineText}"/>
-                            <DataGridTextColumn Header="Explanation" Binding="{Binding Explanation}" Width="*" MinWidth="220" ElementStyle="{StaticResource Muted}"/>
+                            <DataGridTextColumn Header="Recommended" Binding="{Binding Recommended}" Width="210" ElementStyle="{StaticResource TextCellWithTip}"/>
+                            <DataGridTextColumn Header="Explanation" Binding="{Binding Explanation}" Width="*" MinWidth="220" ElementStyle="{StaticResource MutedCell}"/>
                         </DataGrid.Columns>
                     </DataGrid>
                     <TextBlock x:Name="TxtNoData" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="620"

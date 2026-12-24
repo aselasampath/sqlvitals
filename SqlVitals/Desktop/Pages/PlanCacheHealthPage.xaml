@@ -7,16 +7,8 @@
       Background="{StaticResource BgDeep}" Title="Plan Cache Health">
     <Page.Resources>
         <BooleanToVisibilityConverter x:Key="Visible"/>
-        <!-- Query text (#232): one line without its comments, so a procedure's whole batch keeps
-             its row one line high; hover for the text with its line breaks, View for all of it. -->
+        <!-- Query text (#232): one line in the grid (the shared QueryTextCell), View for all of it. -->
         <helpers:Shown x:Key="ShownIfText"/>
-        <Style x:Key="QueryTextCell" TargetType="TextBlock">
-            <Setter Property="TextWrapping" Value="NoWrap"/>
-            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="FontFamily" Value="Consolas"/>
-            <Setter Property="ToolTip" Value="{Binding QueryTextTip}"/>
-        </Style>
         <DataTemplate x:Key="ViewTextCell">
             <Button Content="View" CommandParameter="{Binding QueryText}" Command="{x:Static helpers:QueryTextWindow.Show}"
                     Visibility="{Binding QueryText, Converter={StaticResource ShownIfText}}"

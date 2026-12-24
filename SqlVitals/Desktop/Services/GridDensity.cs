@@ -14,7 +14,7 @@ public enum GridDensity
 }
 
 /// <summary>
-/// The resources the theme's grid styles take their spacing from (#148). Both themes define the
+/// The resources the grid styles take their spacing from (#148). <c>Styles/Controls.xaml</c> defines the
 /// comfortable values; the application's own dictionary overrides them for the density chosen, so
 /// a change applies to every grid at once, and survives a theme switch, without a restart.
 /// </summary>

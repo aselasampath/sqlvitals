@@ -74,7 +74,7 @@
         </Setter>
       </Style>
 
-      <Style x:Key="NumberCell" TargetType="TextBlock">
+      <Style x:Key="MapNumberCell" TargetType="TextBlock">
         <Setter Property="HorizontalAlignment" Value="Right"/>
       </Style>
 
@@ -83,7 +83,7 @@
 
       <!-- A SPID to go to: underlined, so it reads as a link without relying on colour. The click
            is handled once, on the grid (ProcessGrid_PreviewMouseLeftButtonUp). -->
-      <Style x:Key="BlockedByCell" TargetType="TextBlock" BasedOn="{StaticResource NumberCell}">
+      <Style x:Key="BlockedByCell" TargetType="TextBlock" BasedOn="{StaticResource MapNumberCell}">
         <Setter Property="ToolTip" Value="{Binding BlockedByTooltip}"/>
         <Style.Triggers>
           <DataTrigger Binding="{Binding BlockedByIsLink}" Value="True">
@@ -92,7 +92,7 @@
           </DataTrigger>
         </Style.Triggers>
       </Style>
-      <Style x:Key="HeadCell" TargetType="TextBlock" BasedOn="{StaticResource NumberCell}">
+      <Style x:Key="HeadCell" TargetType="TextBlock" BasedOn="{StaticResource MapNumberCell}">
         <Style.Triggers>
           <DataTrigger Binding="{Binding HeadIsLink}" Value="True">
             <Setter Property="TextDecorations" Value="Underline"/>
@@ -355,14 +355,14 @@
                     </DataGrid.GroupStyle>
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="SPID" Binding="{Binding SessionId}" Width="55"
-                                            ElementStyle="{StaticResource NumberCell}"/>
+                                            ElementStyle="{StaticResource MapNumberCell}"/>
                         <!-- A bar in the state's colour, as on the map; the word says it without colour -->
                         <DataGridTextColumn Header="State" Binding="{Binding State}" Width="110" SortMemberPath="StateRank"
                                             CellStyle="{StaticResource StateCell}"/>
                         <DataGridTextColumn x:Name="BlockedByColumn" Header="Blocked by" Binding="{Binding BlockedBy}" Width="75"
                                             ElementStyle="{StaticResource BlockedByCell}"/>
                         <DataGridTextColumn Header="Blocking" Binding="{Binding Blocking}" Width="65"
-                                            ElementStyle="{StaticResource NumberCell}"/>
+                                            ElementStyle="{StaticResource MapNumberCell}"/>
                         <DataGridTextColumn x:Name="HeadColumn" Header="Head of chain" Binding="{Binding HeadOfChain}" Width="90"
                                             ElementStyle="{StaticResource HeadCell}"/>
                         <!-- Only in the flat list: grouped, the login is in the group header -->
@@ -375,18 +375,18 @@
                         <DataGridTextColumn Header="Command"  Binding="{Binding Command}"  Width="135"/>
                         <DataGridTextColumn Header="Wait type" Binding="{Binding WaitType}" Width="130"/>
                         <DataGridTextColumn Header="Wait (s)" Binding="{Binding WaitSec, StringFormat=N2}" Width="65"
-                                            ElementStyle="{StaticResource NumberCell}"/>
+                                            ElementStyle="{StaticResource MapNumberCell}"/>
                         <DataGridTextColumn Header="Wait resource" Binding="{Binding WaitResource}" Width="130"/>
                         <DataGridTextColumn Header="CPU (ms)" Binding="{Binding CpuMs, StringFormat=N0}" Width="80"
-                                            ElementStyle="{StaticResource NumberCell}"/>
+                                            ElementStyle="{StaticResource MapNumberCell}"/>
                         <DataGridTextColumn Header="Physical I/O" Binding="{Binding PhysicalIo, StringFormat=N0}" Width="85"
-                                            ElementStyle="{StaticResource NumberCell}"/>
+                                            ElementStyle="{StaticResource MapNumberCell}"/>
                         <DataGridTextColumn Header="Memory (pages)" Binding="{Binding Memory, StringFormat=N0}" Width="100"
-                                            ElementStyle="{StaticResource NumberCell}"/>
+                                            ElementStyle="{StaticResource MapNumberCell}"/>
                         <DataGridTextColumn Header="Open tran" Binding="{Binding OpenTran}" Width="70"
-                                            ElementStyle="{StaticResource NumberCell}"/>
+                                            ElementStyle="{StaticResource MapNumberCell}"/>
                         <DataGridTextColumn Header="Tran age" Binding="{Binding TransactionAge}" Width="75"
-                                            SortMemberPath="TransactionAgeSec" ElementStyle="{StaticResource NumberCell}"/>
+                                            SortMemberPath="TransactionAgeSec" ElementStyle="{StaticResource MapNumberCell}"/>
                         <DataGridTextColumn Header="Login time" Binding="{Binding LoginTime, StringFormat={}{0:yyyy-MM-dd HH:mm:ss}}" Width="130"/>
                         <DataGridTextColumn Header="Last batch" Binding="{Binding LastBatch, StringFormat={}{0:yyyy-MM-dd HH:mm:ss}}" Width="130"/>
                         <DataGridTextColumn Header="Query text" Binding="{Binding QueryFirstLine}" Width="420"

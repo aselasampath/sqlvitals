@@ -73,6 +73,10 @@
         </Border>
 
         <TabControl Grid.Row="2" SelectedIndex="{Binding SelectedTab}">
+            <TabControl.Resources>
+                <!-- A tab's button is as bold as the open tab, in the dark theme too, where the button isn't by itself. -->
+                <FontWeight x:Key="PrimaryButtonWeight">SemiBold</FontWeight>
+            </TabControl.Resources>
 
             <!-- Graphical plan -->
             <TabItem Header="Graphical">

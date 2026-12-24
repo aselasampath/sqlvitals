@@ -6,31 +6,20 @@
       Background="{StaticResource BgDeep}" Title="Query Regressions">
     <Page.Resources>
         <BooleanToVisibilityConverter x:Key="Visible"/>
-        <!-- Query text (#232): one line without its comments, so a procedure's whole batch keeps
-             its row one line high; hover for the text with its line breaks, View for all of it. -->
+        <!-- Query text (#232): one line in the grid (the shared QueryTextCell), View for all of it. -->
         <helpers:Shown x:Key="ShownIfText"/>
-        <Style x:Key="QueryTextCell" TargetType="TextBlock">
-            <Setter Property="TextWrapping" Value="NoWrap"/>
-            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="FontFamily" Value="Consolas"/>
-            <Setter Property="ToolTip" Value="{Binding QueryTextTip}"/>
-        </Style>
         <DataTemplate x:Key="ViewTextCell">
             <Button Content="View" CommandParameter="{Binding QueryText}" Command="{x:Static helpers:QueryTextWindow.Show}"
                     Visibility="{Binding QueryText, Converter={StaticResource ShownIfText}}"
                     Style="{StaticResource RefreshButton}" Padding="6,3" FontSize="11" Margin="2,1"
                     ToolTip="Open the whole query text in its own window, line breaks kept, to read, copy or save"/>
         </DataTemplate>
-        <Style x:Key="SingleLineText" TargetType="TextBlock">
-            <Setter Property="TextWrapping" Value="NoWrap"/>
-            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <!-- Statements keep their line breaks; show only the first line. -->
+        <!-- Statements keep their line breaks; show only the first line. -->
+        <Style x:Key="FirstLineCell" TargetType="TextBlock" BasedOn="{StaticResource TextCell}">
             <Setter Property="MaxHeight" Value="18"/>
         </Style>
         <!-- A Query Store query_id opens Query Store on that query (#145); a query_hash has nowhere to go. -->
-        <Style x:Key="QueryLink" TargetType="TextBlock" BasedOn="{StaticResource SingleLineText}">
+        <Style x:Key="QueryLink" TargetType="TextBlock" BasedOn="{StaticResource FirstLineCell}">
             <Setter Property="Foreground" Value="{StaticResource AccentLight}"/>
             <Setter Property="TextDecorations" Value="Underline"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -44,13 +33,8 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="Number" TargetType="TextBlock">
-            <Setter Property="HorizontalAlignment" Value="Right"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,6,0"/>
-        </Style>
         <!-- The figures that crossed the threshold are shown in red. -->
-        <Style x:Key="DurationAfter" TargetType="TextBlock" BasedOn="{StaticResource Number}">
+        <Style x:Key="DurationAfter" TargetType="TextBlock" BasedOn="{StaticResource NumberCell}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding DurationRegressed}" Value="True">
                     <Setter Property="Foreground" Value="{StaticResource Danger}"/>
@@ -58,7 +42,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="CpuAfter" TargetType="TextBlock" BasedOn="{StaticResource Number}">
+        <Style x:Key="CpuAfter" TargetType="TextBlock" BasedOn="{StaticResource NumberCell}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding CpuRegressed}" Value="True">
                     <Setter Property="Foreground" Value="{StaticResource Danger}"/>
@@ -66,39 +50,8 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="PlanChangeText" TargetType="TextBlock" BasedOn="{StaticResource SingleLineText}">
+        <Style x:Key="PlanChangeText" TargetType="TextBlock" BasedOn="{StaticResource FirstLineCell}">
             <Setter Property="Foreground" Value="{StaticResource Warning}"/>
-        </Style>
-        <Style x:Key="ToolbarLabel" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,6,0"/>
-        </Style>
-        <Style x:Key="ToolbarCombo" TargetType="ComboBox">
-            <Setter Property="Height" Value="26"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="Background" Value="{StaticResource BgCard}"/>
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource Border}"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,16,0"/>
-            <Setter Property="ItemContainerStyle">
-                <Setter.Value>
-                    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DarkComboItem}"/>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="ToolbarBox" TargetType="TextBox">
-            <Setter Property="Height" Value="26"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Padding" Value="4,0"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="HorizontalContentAlignment" Value="Right"/>
-            <Setter Property="Background" Value="{StaticResource BgCard}"/>
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
-            <Setter Property="CaretBrush" Value="{StaticResource TextPrimary}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource Border}"/>
         </Style>
     </Page.Resources>
 
@@ -146,7 +99,7 @@
 
                 <WrapPanel Margin="0,10,0,0">
                     <TextBlock Text="Flag a rise in average duration or CPU of more than" Style="{StaticResource ToolbarLabel}"/>
-                    <TextBox x:Name="TxtThreshold" Width="60" Style="{StaticResource ToolbarBox}" Text="{Binding ThresholdText, UpdateSourceTrigger=PropertyChanged}"
+                    <TextBox x:Name="TxtThreshold" Width="60" Style="{StaticResource ToolbarNumberBox}" Text="{Binding ThresholdText, UpdateSourceTrigger=PropertyChanged}"
                              ToolTip="Percent. 50 flags a query whose average went up by more than half; 100, one that more than doubled.">
                         <TextBox.InputBindings>
                             <KeyBinding Key="Enter" Command="{Binding CheckCommand}"/>
@@ -155,7 +108,7 @@
                     <TextBlock Text="%" Style="{StaticResource ToolbarLabel}" Margin="4,0,16,0"/>
 
                     <TextBlock Text="with at least" Style="{StaticResource ToolbarLabel}"/>
-                    <TextBox x:Name="TxtMinExecutions" Width="60" Style="{StaticResource ToolbarBox}" Text="{Binding MinExecutionsText, UpdateSourceTrigger=PropertyChanged}"
+                    <TextBox x:Name="TxtMinExecutions" Width="60" Style="{StaticResource ToolbarNumberBox}" Text="{Binding MinExecutionsText, UpdateSourceTrigger=PropertyChanged}"
                              ToolTip="Executions a query needs in each period to be compared, so one odd run can't flag it. Lower it to 1 for jobs that run once a day.">
                         <TextBox.InputBindings>
                             <KeyBinding Key="Enter" Command="{Binding CheckCommand}"/>
@@ -187,13 +140,13 @@
                             <DataGridTextColumn x:Name="QueryColumn" Header="Query" Binding="{Binding QueryKey}" Width="75" ElementStyle="{StaticResource QueryLink}">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Query Store query_id, or the query_hash (0x…) when the monitoring history is the source."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="Database" Binding="{Binding DatabaseName}" Width="90" ElementStyle="{StaticResource SingleLineText}">
+                            <DataGridTextColumn Header="Database" Binding="{Binding DatabaseName}" Width="90" ElementStyle="{StaticResource FirstLineCell}">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Query Store covers the connection's database; the monitoring history covers the whole server."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="Slower in" Binding="{Binding RegressedOn}" Width="112" ElementStyle="{StaticResource SingleLineText}">
+                            <DataGridTextColumn Header="Slower in" Binding="{Binding RegressedOn}" Width="112" ElementStyle="{StaticResource FirstLineCell}">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Which average rose by more than the threshold: duration (what users wait), CPU, or both."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="Duration before ms" Binding="{Binding BaselineAvgDurationMs, StringFormat=N1}" Width="128" ElementStyle="{StaticResource Number}">
+                            <DataGridTextColumn Header="Duration before ms" Binding="{Binding BaselineAvgDurationMs, StringFormat=N1}" Width="128" ElementStyle="{StaticResource NumberCell}">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Average duration per execution in the baseline (milliseconds)."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
                             <DataGridTextColumn Header="Duration now ms" Binding="{Binding RecentAvgDurationMs, StringFormat=N1}" Width="118" ElementStyle="{StaticResource DurationAfter}">
@@ -202,7 +155,7 @@
                             <DataGridTextColumn Header="Duration change" Binding="{Binding DurationChangePct, StringFormat='{}{0:+#,0;-#,0;0} %'}" Width="110" ElementStyle="{StaticResource DurationAfter}">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="How much the average duration changed. Blank when the baseline average was zero."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="CPU before ms" Binding="{Binding BaselineAvgCpuMs, StringFormat=N1}" Width="106" ElementStyle="{StaticResource Number}">
+                            <DataGridTextColumn Header="CPU before ms" Binding="{Binding BaselineAvgCpuMs, StringFormat=N1}" Width="106" ElementStyle="{StaticResource NumberCell}">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Average CPU time per execution in the baseline (milliseconds)."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
                             <DataGridTextColumn Header="CPU now ms" Binding="{Binding RecentAvgCpuMs, StringFormat=N1}" Width="96" ElementStyle="{StaticResource CpuAfter}">
@@ -211,13 +164,13 @@
                             <DataGridTextColumn Header="CPU change" Binding="{Binding CpuChangePct, StringFormat='{}{0:+#,0;-#,0;0} %'}" Width="86" ElementStyle="{StaticResource CpuAfter}">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="How much the average CPU time changed. Blank when the baseline average was zero."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="Runs before" Binding="{Binding BaselineExecutions, StringFormat=N0}" Width="88" ElementStyle="{StaticResource Number}">
+                            <DataGridTextColumn Header="Runs before" Binding="{Binding BaselineExecutions, StringFormat=N0}" Width="88" ElementStyle="{StaticResource NumberCell}">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Executions in the baseline."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="Runs now" Binding="{Binding RecentExecutions, StringFormat=N0}" Width="75" ElementStyle="{StaticResource Number}">
+                            <DataGridTextColumn Header="Runs now" Binding="{Binding RecentExecutions, StringFormat=N0}" Width="75" ElementStyle="{StaticResource NumberCell}">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Executions in the recent period."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="Extra time ms" Binding="{Binding ExtraTimeMs, StringFormat=N0}" Width="100" ElementStyle="{StaticResource Number}">
+                            <DataGridTextColumn Header="Extra time ms" Binding="{Binding ExtraTimeMs, StringFormat=N0}" Width="100" ElementStyle="{StaticResource NumberCell}">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="How much longer the recent executions took than they would have at the baseline average (duration or CPU, whichever regressed more). The list starts with the costliest regression."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
                             <DataGridTextColumn Header="Plan change" Binding="{Binding PlanChange}" Width="100" ElementStyle="{StaticResource PlanChangeText}">

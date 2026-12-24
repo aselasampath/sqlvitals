@@ -34,18 +34,6 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="SingleLineText" TargetType="TextBlock">
-            <Setter Property="TextWrapping" Value="NoWrap"/>
-            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="MaxHeight" Value="18"/>
-            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-        </Style>
-        <Style x:Key="Number" TargetType="TextBlock">
-            <Setter Property="HorizontalAlignment" Value="Right"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,6,0"/>
-        </Style>
         <!-- No backup to restore in red, an overdue one in amber: the two a DBA has to act on. -->
         <Style x:Key="StatusText" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center"/>
@@ -69,7 +57,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="DatabaseName" TargetType="TextBlock" BasedOn="{StaticResource SingleLineText}">
+        <Style x:Key="DatabaseName" TargetType="TextBlock" BasedOn="{StaticResource TextCellWithTip}">
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsOnline}" Value="False">
@@ -78,7 +66,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="FullAge" TargetType="TextBlock" BasedOn="{StaticResource Number}">
+        <Style x:Key="FullAge" TargetType="TextBlock" BasedOn="{StaticResource NumberCell}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding FullIsOverdue}" Value="True">
                     <Setter Property="Foreground" Value="{StaticResource Warning}"/>
@@ -86,7 +74,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="LogAge" TargetType="TextBlock" BasedOn="{StaticResource Number}">
+        <Style x:Key="LogAge" TargetType="TextBlock" BasedOn="{StaticResource NumberCell}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding UsesLogBackups}" Value="False">
                     <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
@@ -97,11 +85,8 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="Muted" TargetType="TextBlock" BasedOn="{StaticResource SingleLineText}">
-            <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
-        </Style>
         <!-- History: backups from before the database was created or restored don't count. -->
-        <Style x:Key="HistoryText" TargetType="TextBlock" BasedOn="{StaticResource SingleLineText}">
+        <Style x:Key="HistoryText" TargetType="TextBlock" BasedOn="{StaticResource TextCellWithTip}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsFull}" Value="True">
                     <Setter Property="FontWeight" Value="SemiBold"/>
@@ -121,37 +106,6 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="ToolbarLabel" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,6,0"/>
-        </Style>
-        <Style x:Key="ToolbarCombo" TargetType="ComboBox">
-            <Setter Property="Height" Value="26"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="Background" Value="{StaticResource BgCard}"/>
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource Border}"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,16,0"/>
-            <Setter Property="ItemContainerStyle">
-                <Setter.Value>
-                    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DarkComboItem}"/>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="ToolbarBox" TargetType="TextBox">
-            <Setter Property="Height" Value="26"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Padding" Value="4,0"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="HorizontalContentAlignment" Value="Right"/>
-            <Setter Property="Background" Value="{StaticResource BgCard}"/>
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
-            <Setter Property="CaretBrush" Value="{StaticResource TextPrimary}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource Border}"/>
-        </Style>
     </Page.Resources>
 
     <!-- The page template (#146): the verdict first, the RPO and counts folding to one line, then the
@@ -170,7 +124,7 @@
             <StackPanel>
                 <WrapPanel>
                     <TextBlock Text="Warn when the last full backup is older than" Style="{StaticResource ToolbarLabel}"/>
-                    <TextBox x:Name="TxtFullAge" Width="70" Style="{StaticResource ToolbarBox}"
+                    <TextBox x:Name="TxtFullAge" Width="70" Style="{StaticResource ToolbarNumberBox}"
                              Text="{Binding FullAgeText, UpdateSourceTrigger=PropertyChanged}"
                              ToolTip="A number of days (7), or with a unit: 26h, 1d 12h. Every online database except tempdb is checked.">
                         <TextBox.InputBindings>
@@ -178,7 +132,7 @@
                         </TextBox.InputBindings>
                     </TextBox>
                     <TextBlock Text=", or the last log backup older than" Style="{StaticResource ToolbarLabel}" Margin="6,0,6,0"/>
-                    <TextBox x:Name="TxtLogAge" Width="70" Style="{StaticResource ToolbarBox}"
+                    <TextBox x:Name="TxtLogAge" Width="70" Style="{StaticResource ToolbarNumberBox}"
                              Text="{Binding LogAgeText, UpdateSourceTrigger=PropertyChanged}"
                              ToolTip="A number of minutes (60), or with a unit: 2h, 90 min. Set it a little above how often your log backups run. Checked for databases in the FULL or BULK_LOGGED recovery model.">
                         <TextBox.InputBindings>
@@ -244,16 +198,16 @@
                             </DataGridTextColumn>
                             <DataGridTextColumn Header="Full age" Binding="{Binding FullAgeText}" Width="88" SortMemberPath="FullAge" ElementStyle="{StaticResource FullAge}"/>
                             <DataGridTextColumn Header="Last diff" Binding="{Binding DifferentialFinish, StringFormat='yyyy-MM-dd HH:mm'}" Width="124"/>
-                            <DataGridTextColumn Header="Diff age" Binding="{Binding DifferentialAgeText}" Width="88" SortMemberPath="DifferentialAge" ElementStyle="{StaticResource Number}"/>
+                            <DataGridTextColumn Header="Diff age" Binding="{Binding DifferentialAgeText}" Width="88" SortMemberPath="DifferentialAge" ElementStyle="{StaticResource NumberCell}"/>
                             <DataGridTextColumn Header="Last log" Binding="{Binding LogFinish, StringFormat='yyyy-MM-dd HH:mm'}" Width="124"/>
                             <DataGridTextColumn Header="Log age" Binding="{Binding LogAgeText}" Width="88" SortMemberPath="LogAge" ElementStyle="{StaticResource LogAge}">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="How long ago the last log backup finished. n/a: SIMPLE recovery has no log backups."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="Data at risk" Binding="{Binding DataAtRiskText}" Width="96" SortMemberPath="DataAtRisk" ElementStyle="{StaticResource Number}">
+                            <DataGridTextColumn Header="Data at risk" Binding="{Binding DataAtRiskText}" Width="96" SortMemberPath="DataAtRisk" ElementStyle="{StaticResource NumberCell}">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="The work lost if the database were lost now, without a tail-log backup: the time since the newest backup it could be restored to (the last log backup in FULL recovery, the last full or differential in SIMPLE). This is the RPO you have right now."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="Full size" Binding="{Binding FullSizeText}" Width="80" SortMemberPath="FullBytes" ElementStyle="{StaticResource Number}"/>
-                            <DataGridTextColumn Header="Warnings" Binding="{Binding WarningsText}" Width="*" MinWidth="180" ElementStyle="{StaticResource SingleLineText}"/>
+                            <DataGridTextColumn Header="Full size" Binding="{Binding FullSizeText}" Width="80" SortMemberPath="FullBytes" ElementStyle="{StaticResource NumberCell}"/>
+                            <DataGridTextColumn Header="Warnings" Binding="{Binding WarningsText}" Width="*" MinWidth="180" ElementStyle="{StaticResource TextCellWithTip}"/>
                         </DataGrid.Columns>
                     </DataGrid>
                     <TextBlock x:Name="TxtNoData" Text="{Binding NoDataText}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="620"
@@ -291,17 +245,17 @@
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Finished" Binding="{Binding Finish, StringFormat='yyyy-MM-dd HH:mm:ss'}" Width="140" ElementStyle="{StaticResource HistoryText}"/>
                         <DataGridTextColumn Header="Type" Binding="{Binding TypeText}" Width="150" ElementStyle="{StaticResource HistoryText}"/>
-                        <DataGridTextColumn Header="Duration" Binding="{Binding DurationText}" Width="72" SortMemberPath="Duration" ElementStyle="{StaticResource Number}"/>
-                        <DataGridTextColumn Header="Size" Binding="{Binding SizeText}" Width="80" SortMemberPath="Bytes" ElementStyle="{StaticResource Number}"/>
-                        <DataGridTextColumn Header="Compressed" Binding="{Binding CompressedText}" Width="88" SortMemberPath="CompressedBytes" ElementStyle="{StaticResource Number}">
+                        <DataGridTextColumn Header="Duration" Binding="{Binding DurationText}" Width="72" SortMemberPath="Duration" ElementStyle="{StaticResource NumberCell}"/>
+                        <DataGridTextColumn Header="Size" Binding="{Binding SizeText}" Width="80" SortMemberPath="Bytes" ElementStyle="{StaticResource NumberCell}"/>
+                        <DataGridTextColumn Header="Compressed" Binding="{Binding CompressedText}" Width="88" SortMemberPath="CompressedBytes" ElementStyle="{StaticResource NumberCell}">
                             <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="What was written, when backup compression made it smaller."/></Style></DataGridTextColumn.HeaderStyle>
                         </DataGridTextColumn>
                         <DataGridTextColumn Header="Checksum" Binding="{Binding ChecksumText}" Width="76" ElementStyle="{StaticResource ChecksumText}">
                             <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Whether it was taken WITH CHECKSUM, so pages were verified as they were read. Damaged: SQL Server found damage while backing up (CONTINUE_AFTER_ERROR)."/></Style></DataGridTextColumn.HeaderStyle>
                         </DataGridTextColumn>
-                        <DataGridTextColumn Header="Recovery" Binding="{Binding RecoveryModel}" Width="90" ElementStyle="{StaticResource Muted}"/>
-                        <DataGridTextColumn Header="By" Binding="{Binding UserName}" Width="130" ElementStyle="{StaticResource Muted}"/>
-                        <DataGridTextColumn Header="Written to" Binding="{Binding Device}" Width="*" MinWidth="200" ElementStyle="{StaticResource SingleLineText}"/>
+                        <DataGridTextColumn Header="Recovery" Binding="{Binding RecoveryModel}" Width="90" ElementStyle="{StaticResource MutedCell}"/>
+                        <DataGridTextColumn Header="By" Binding="{Binding UserName}" Width="130" ElementStyle="{StaticResource MutedCell}"/>
+                        <DataGridTextColumn Header="Written to" Binding="{Binding Device}" Width="*" MinWidth="200" ElementStyle="{StaticResource TextCellWithTip}"/>
                     </DataGrid.Columns>
                 </DataGrid>
             </Grid>

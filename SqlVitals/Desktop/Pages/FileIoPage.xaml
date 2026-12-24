@@ -5,19 +5,7 @@
       Background="{StaticResource BgDeep}" Title="File I/O">
     <Page.Resources>
         <BooleanToVisibilityConverter x:Key="Visible"/>
-        <Style x:Key="SingleLineText" TargetType="TextBlock">
-            <Setter Property="TextWrapping" Value="NoWrap"/>
-            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="MaxHeight" Value="18"/>
-            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-        </Style>
-        <Style x:Key="Number" TargetType="TextBlock">
-            <Setter Property="HorizontalAlignment" Value="Right"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,6,0"/>
-        </Style>
-        <Style x:Key="MutedNumber" TargetType="TextBlock" BasedOn="{StaticResource Number}">
+        <Style x:Key="MutedNumber" TargetType="TextBlock" BasedOn="{StaticResource NumberCell}">
             <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
         </Style>
         <!-- Over the threshold in amber, five times over in red; nothing measured is muted. -->
@@ -48,7 +36,7 @@
         <Style x:Key="VolumeStatusText" TargetType="TextBlock" BasedOn="{StaticResource StatusText}">
             <Setter Property="ToolTip" Value="{x:Null}"/>
         </Style>
-        <Style x:Key="ReadMs" TargetType="TextBlock" BasedOn="{StaticResource Number}">
+        <Style x:Key="ReadMs" TargetType="TextBlock" BasedOn="{StaticResource NumberCell}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding ReadIsSlow}" Value="True">
                     <Setter Property="Foreground" Value="{StaticResource Warning}"/>
@@ -60,7 +48,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="WriteMs" TargetType="TextBlock" BasedOn="{StaticResource Number}">
+        <Style x:Key="WriteMs" TargetType="TextBlock" BasedOn="{StaticResource NumberCell}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding WriteIsSlow}" Value="True">
                     <Setter Property="Foreground" Value="{StaticResource Warning}"/>
@@ -72,11 +60,8 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="DatabaseName" TargetType="TextBlock" BasedOn="{StaticResource SingleLineText}">
+        <Style x:Key="DatabaseName" TargetType="TextBlock" BasedOn="{StaticResource TextCellWithTip}">
             <Setter Property="FontWeight" Value="SemiBold"/>
-        </Style>
-        <Style x:Key="Muted" TargetType="TextBlock" BasedOn="{StaticResource SingleLineText}">
-            <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
         </Style>
         <!-- Slow rows tinted so they stand out in a long list; selection still shows over the tint. -->
         <Style x:Key="LatencyRow" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
@@ -91,37 +76,6 @@
                     <Setter Property="Background" Value="#337C3AED"/>
                 </Trigger>
             </Style.Triggers>
-        </Style>
-        <Style x:Key="ToolbarLabel" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,6,0"/>
-        </Style>
-        <Style x:Key="ToolbarCombo" TargetType="ComboBox">
-            <Setter Property="Height" Value="26"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="Background" Value="{StaticResource BgCard}"/>
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource Border}"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,16,0"/>
-            <Setter Property="ItemContainerStyle">
-                <Setter.Value>
-                    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DarkComboItem}"/>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="ToolbarBox" TargetType="TextBox">
-            <Setter Property="Height" Value="26"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Padding" Value="4,0"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="HorizontalContentAlignment" Value="Right"/>
-            <Setter Property="Background" Value="{StaticResource BgCard}"/>
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
-            <Setter Property="CaretBrush" Value="{StaticResource TextPrimary}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource Border}"/>
         </Style>
     </Page.Resources>
 
@@ -162,14 +116,14 @@
 
                         <WrapPanel Margin="0,10,0,0">
                             <TextBlock Text="Highlight data files slower than" Style="{StaticResource ToolbarLabel}"/>
-                            <TextBox x:Name="TxtDataMs" Width="64" Style="{StaticResource ToolbarBox}" Text="{Binding DataMsText, UpdateSourceTrigger=PropertyChanged}"
+                            <TextBox x:Name="TxtDataMs" Width="64" Style="{StaticResource ToolbarNumberBox}" Text="{Binding DataMsText, UpdateSourceTrigger=PropertyChanged}"
                                      ToolTip="Average read or write latency in milliseconds (20, or 2.5). Applies to data, FILESTREAM and full-text files.">
                                 <TextBox.InputBindings>
                                     <KeyBinding Key="Enter" Command="{Binding ApplyThresholdsCommand}"/>
                                 </TextBox.InputBindings>
                             </TextBox>
                             <TextBlock Text="and log files slower than" Style="{StaticResource ToolbarLabel}" Margin="6,0,6,0"/>
-                            <TextBox x:Name="TxtLogMs" Width="64" Style="{StaticResource ToolbarBox}" Text="{Binding LogMsText, UpdateSourceTrigger=PropertyChanged}"
+                            <TextBox x:Name="TxtLogMs" Width="64" Style="{StaticResource ToolbarNumberBox}" Text="{Binding LogMsText, UpdateSourceTrigger=PropertyChanged}"
                                      ToolTip="Average read or write latency in milliseconds. Every commit waits for its log write, so keep this lower than the data file threshold.">
                                 <TextBox.InputBindings>
                                     <KeyBinding Key="Enter" Command="{Binding ApplyThresholdsCommand}"/>
@@ -216,28 +170,28 @@
                                     <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Amber: reads or writes averaged more than the threshold for the file's type. Red: five times it or more. Sorted with these first."/></Style></DataGridTextColumn.HeaderStyle>
                                 </DataGridTextColumn>
                                 <DataGridTextColumn Header="Database" Binding="{Binding DatabaseName}" Width="130" ElementStyle="{StaticResource DatabaseName}"/>
-                                <DataGridTextColumn Header="File" Binding="{Binding FileName}" Width="130" ElementStyle="{StaticResource SingleLineText}"/>
-                                <DataGridTextColumn Header="Type" Binding="{Binding TypeText}" Width="56" ElementStyle="{StaticResource Muted}"/>
+                                <DataGridTextColumn Header="File" Binding="{Binding FileName}" Width="130" ElementStyle="{StaticResource TextCellWithTip}"/>
+                                <DataGridTextColumn Header="Type" Binding="{Binding TypeText}" Width="56" ElementStyle="{StaticResource MutedCell}"/>
                                 <DataGridTextColumn Header="Read ms" Binding="{Binding ReadLatencyText}" Width="70" SortMemberPath="ReadLatencyMs" ElementStyle="{StaticResource ReadMs}">
                                     <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Average read latency between the readings: the change in io_stall_read_ms divided by the change in num_of_reads. Blank: no reads."/></Style></DataGridTextColumn.HeaderStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Reads" Binding="{Binding ReadsText}" Width="70" SortMemberPath="Reads" ElementStyle="{StaticResource Number}"/>
+                                <DataGridTextColumn Header="Reads" Binding="{Binding ReadsText}" Width="70" SortMemberPath="Reads" ElementStyle="{StaticResource NumberCell}"/>
                                 <DataGridTextColumn Header="Write ms" Binding="{Binding WriteLatencyText}" Width="70" SortMemberPath="WriteLatencyMs" ElementStyle="{StaticResource WriteMs}">
                                     <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Average write latency between the readings: the change in io_stall_write_ms divided by the change in num_of_writes. Blank: no writes."/></Style></DataGridTextColumn.HeaderStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Writes" Binding="{Binding WritesText}" Width="70" SortMemberPath="Writes" ElementStyle="{StaticResource Number}"/>
-                                <DataGridTextColumn Header="Read MB/s" Binding="{Binding ReadMBpsText}" Width="76" SortMemberPath="ReadMBps" ElementStyle="{StaticResource Number}"/>
-                                <DataGridTextColumn Header="Write MB/s" Binding="{Binding WriteMBpsText}" Width="78" SortMemberPath="WriteMBps" ElementStyle="{StaticResource Number}"/>
-                                <DataGridTextColumn Header="KB/read" Binding="{Binding AvgReadKBText}" Width="62" SortMemberPath="AvgReadKB" ElementStyle="{StaticResource Number}">
+                                <DataGridTextColumn Header="Writes" Binding="{Binding WritesText}" Width="70" SortMemberPath="Writes" ElementStyle="{StaticResource NumberCell}"/>
+                                <DataGridTextColumn Header="Read MB/s" Binding="{Binding ReadMBpsText}" Width="76" SortMemberPath="ReadMBps" ElementStyle="{StaticResource NumberCell}"/>
+                                <DataGridTextColumn Header="Write MB/s" Binding="{Binding WriteMBpsText}" Width="78" SortMemberPath="WriteMBps" ElementStyle="{StaticResource NumberCell}"/>
+                                <DataGridTextColumn Header="KB/read" Binding="{Binding AvgReadKBText}" Width="62" SortMemberPath="AvgReadKB" ElementStyle="{StaticResource NumberCell}">
                                     <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Average size of a read. 8 KB is single pages; 64 KB and more is read-ahead or scans, which take longer each."/></Style></DataGridTextColumn.HeaderStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="KB/write" Binding="{Binding AvgWriteKBText}" Width="64" SortMemberPath="AvgWriteKB" ElementStyle="{StaticResource Number}"/>
+                                <DataGridTextColumn Header="KB/write" Binding="{Binding AvgWriteKBText}" Width="64" SortMemberPath="AvgWriteKB" ElementStyle="{StaticResource NumberCell}"/>
                                 <DataGridTextColumn Header="Read ms (start)" Binding="{Binding StartupReadLatencyText}" Width="96" SortMemberPath="StartupReadLatencyMs" ElementStyle="{StaticResource MutedNumber}">
                                     <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="For comparison only: the average read latency over the file's totals since its database came online, usually since SQL Server started. Old slow periods (backups, CHECKDB) stay in it for good, so it isn't highlighted."/></Style></DataGridTextColumn.HeaderStyle>
                                 </DataGridTextColumn>
                                 <DataGridTextColumn Header="Write ms (start)" Binding="{Binding StartupWriteLatencyText}" Width="98" SortMemberPath="StartupWriteLatencyMs" ElementStyle="{StaticResource MutedNumber}"/>
                                 <DataGridTextColumn Header="Size" Binding="{Binding SizeText}" Width="72" SortMemberPath="SizeBytes" ElementStyle="{StaticResource MutedNumber}"/>
-                                <DataGridTextColumn Header="Volume" Binding="{Binding Volume}" Width="*" MinWidth="80" ElementStyle="{StaticResource SingleLineText}"/>
+                                <DataGridTextColumn Header="Volume" Binding="{Binding Volume}" Width="*" MinWidth="80" ElementStyle="{StaticResource TextCellWithTip}"/>
                             </DataGrid.Columns>
                         </DataGrid>
                         <TextBlock x:Name="TxtNoData" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="620"
@@ -262,14 +216,14 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Status" Binding="{Binding StatusText}" Width="96" SortMemberPath="Status" ElementStyle="{StaticResource VolumeStatusText}"/>
                             <DataGridTextColumn Header="Volume" Binding="{Binding VolumeText}" Width="220" ElementStyle="{StaticResource DatabaseName}"/>
-                            <DataGridTextColumn Header="Files" Binding="{Binding FilesText}" Width="90" SortMemberPath="FileCount" ElementStyle="{StaticResource Number}"/>
-                            <DataGridTextColumn Header="Free" Binding="{Binding FreeText}" Width="96" SortMemberPath="FreePct" ElementStyle="{StaticResource Number}"/>
+                            <DataGridTextColumn Header="Files" Binding="{Binding FilesText}" Width="90" SortMemberPath="FileCount" ElementStyle="{StaticResource NumberCell}"/>
+                            <DataGridTextColumn Header="Free" Binding="{Binding FreeText}" Width="96" SortMemberPath="FreePct" ElementStyle="{StaticResource NumberCell}"/>
                             <DataGridTextColumn Header="Read ms" Binding="{Binding ReadLatencyText}" Width="70" SortMemberPath="ReadLatencyMs" ElementStyle="{StaticResource ReadMs}"/>
-                            <DataGridTextColumn Header="Reads/s" Binding="{Binding ReadsPerSec, StringFormat='N0'}" Width="70" SortMemberPath="ReadsPerSec" ElementStyle="{StaticResource Number}"/>
+                            <DataGridTextColumn Header="Reads/s" Binding="{Binding ReadsPerSec, StringFormat='N0'}" Width="70" SortMemberPath="ReadsPerSec" ElementStyle="{StaticResource NumberCell}"/>
                             <DataGridTextColumn Header="Write ms" Binding="{Binding WriteLatencyText}" Width="70" SortMemberPath="WriteLatencyMs" ElementStyle="{StaticResource WriteMs}"/>
-                            <DataGridTextColumn Header="Writes/s" Binding="{Binding WritesPerSec, StringFormat='N0'}" Width="70" SortMemberPath="WritesPerSec" ElementStyle="{StaticResource Number}"/>
-                            <DataGridTextColumn Header="Read MB/s" Binding="{Binding ReadMBpsText}" Width="76" SortMemberPath="ReadMBps" ElementStyle="{StaticResource Number}"/>
-                            <DataGridTextColumn Header="Write MB/s" Binding="{Binding WriteMBpsText}" Width="78" SortMemberPath="WriteMBps" ElementStyle="{StaticResource Number}"/>
+                            <DataGridTextColumn Header="Writes/s" Binding="{Binding WritesPerSec, StringFormat='N0'}" Width="70" SortMemberPath="WritesPerSec" ElementStyle="{StaticResource NumberCell}"/>
+                            <DataGridTextColumn Header="Read MB/s" Binding="{Binding ReadMBpsText}" Width="76" SortMemberPath="ReadMBps" ElementStyle="{StaticResource NumberCell}"/>
+                            <DataGridTextColumn Header="Write MB/s" Binding="{Binding WriteMBpsText}" Width="78" SortMemberPath="WriteMBps" ElementStyle="{StaticResource NumberCell}"/>
                             <DataGridTextColumn Header="Threshold" Binding="{Binding ThresholdMs, StringFormat='{}{0:0.##} ms'}" Width="*" MinWidth="80" ElementStyle="{StaticResource MutedNumber}"/>
                         </DataGrid.Columns>
                     </DataGrid>
