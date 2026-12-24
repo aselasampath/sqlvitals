@@ -592,6 +592,54 @@ public class TraceCallsTests
         Assert.Equal([InBatch, new("dbo.A", 3), InBatch], rows.Take(3).Select(r => r.Nesting));
     }
 
+    // Seen on SQL Server 2019: a statement stamped as ending before its procedure, and its batch, began
+    // was tied to neither, and named its procedure as the event does, without the schema.
+    [Theory]
+    [InlineData(0.05)]
+    [InlineData(0.3)]
+    [InlineData(0.69)]
+    public void AShortStatement_IsItsProcedures_WhereverInTheMillisecondItRan(double procedureMs)
+    {
+        AssertAtEveryPhase([new("dbo.Elsewhere", 2), new(CallNesting.Client, 1)], at =>
+        [
+            Statement("Elsewhere", "SELECT V FROM dbo.OnlyInOther WHERE Id = @Id", at + 0.648, 0.046, 1),
+            Module("Elsewhere", at + 0.697 - procedureMs, procedureMs, 2, "EXEC dbo.Elsewhere 1"), Batch("EXEC dbo.Elsewhere 1", at, 0.702, 3),
+        ]);
+    }
+
+    [Fact]
+    public void TheFirstStatementsOfAShortRpc_AreItsProcedures_WhereverInTheMillisecondTheyRan()
+    {
+        var fails = new CallNesting("trace.Fails", 2);
+        AssertAtEveryPhase([fails, fails, fails, new(CallNesting.Client, 1)], at =>
+        [
+            Statement("Fails", "IF @How = 1", at + 0.02, 0.001, 1), Statement("Fails", "IF @How = 2", at + 0.022, 0.001, 2), Statement("Fails", "END CATCH", at + 0.1, 0.002, 8),
+            Module("Fails", at + 0.015, 0.09, 9), Rpc("trace.Fails", at, 0.118, 10) with { Statement = "exec trace.Fails @How=3" },
+        ]);
+    }
+
+    [Fact]
+    public void AStatementOfANestedCall_IsThatCalls_WhereverInTheMillisecondItRan() =>
+        AssertAtEveryPhase([new("trace.Inner", 3), new("trace.Outer", 2), new(CallNesting.Client, 1)], at =>
+        [
+            Statement("Inner", "SELECT 1", at + 0.05, 0.1, 1), Module("Inner", at + 0.04, 0.12, 2, "EXEC trace.[Inner] @Id = @CustId"),
+            Statement("Outer", "EXEC trace.[Inner] @Id = @CustId", at + 0.03, 0.14, 3), Module("Outer", at + 0.02, 0.16, 4, "EXEC trace.[Outer] 7"),
+            Batch("EXEC trace.[Outer] 7", at, 0.2, 5),
+        ]);
+
+    // The same events from 200 points of the millisecond: the rows are nested so at each of them.
+    private static void AssertAtEveryPhase(CallNesting[] expected, Func<double, SpTraceEvent[]> events)
+    {
+        var wrong = new List<string>();
+        for (int i = 0; i < 200; i++)
+        {
+            var nesting = TraceCalls.Resolve(events(i * 0.005), Everything).Select(r => r.Nesting).ToList();
+            if (!nesting.SequenceEqual(expected))
+                wrong.Add($"{i * 0.005:0.000}: {string.Join(", ", nesting)}");
+        }
+        Assert.True(wrong.Count == 0, $"{wrong.Count} of 200, the first at {wrong.FirstOrDefault()}");
+    }
+
     [Fact]
     public void ANestedCall_DoesntTakeThePlaceOfTheBatchsOwn_ThatWasntCaptured()
     {

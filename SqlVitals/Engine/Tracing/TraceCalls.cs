@@ -377,14 +377,16 @@ public static class TraceCalls
     // batch made are taken back out by its text, where that is certain (Separate).
     // A client's event gets that millisecond on the end too (#316): its first call can be stamped as
     // ending before it began, and would read as nobody's. What ran before it can't be taken in: the
-    // client's event of an earlier batch comes between them, and is never inside.
+    // client's event of an earlier batch comes between them, and is never inside. So does a statement's
+    // own procedure, which its event names: that procedure's call before it ended between them too.
     // A client's event is never inside another call. sp_reset_connection comes in the same request,
     // just before the call it resets for, and would otherwise read as called by it (seen on SQL
     // Server 2019-2025).
     private static bool Inside(Call call, Call caller) =>
         !call.IsClient
         && call.Event.StartTime >= caller.Event.StartTime - Slack
-        && (call.Event.EventTime >= caller.Event.StartTime || caller.IsClient && call.Event.EventTime + Slack > caller.Event.StartTime);
+        && (call.Event.EventTime >= caller.Event.StartTime || (caller.IsClient || call.IsStatement && SameProcedure(call.Event.ObjectName, caller.Event.ObjectName))
+               && call.Event.EventTime + Slack > caller.Event.StartTime);
 
     // The procedure a client's event names, ended just before it in its request: the same call,
     // though the client's event can be stamped some milliseconds late, and so read as starting after
