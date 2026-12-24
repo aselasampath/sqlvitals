@@ -348,7 +348,7 @@ public sealed class ControlGalleryTests
         [
             new ScrollViewer { Height = 300, Width = 300, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Content = new Border { Width = 900, Height = 900 } },
         ];
-        Shown(theme, ground, Scroller, $"gallery-scrollbars-{ground}-{theme}.png", page =>
+        Shown(theme, ground, Scroller, png: null, page =>   // no text in it for ContrastProbe to read
         {
             var scroller = UiThread.Find<ScrollViewer>(page).First();
             var picture  = new ControlPicture(page);
