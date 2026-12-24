@@ -126,8 +126,7 @@ public class IndexRepository(SqlTarget target, ServerCapabilitiesCache? capabili
                 (string)r.SchemaName, (string)r.TableName, (string?)r.IndexName, (string)r.IndexType,
                 Convert.ToDouble(Get("FragmentationPercent") ?? 0.0, CultureInfo.InvariantCulture),
                 Convert.ToInt64(Get("PageCount") ?? 0L, CultureInfo.InvariantCulture),
-                Convert.ToDouble(Get("AvgPageSpaceUsed") ?? 0.0, CultureInfo.InvariantCulture),
-                Convert.ToInt64(Get("RecordCount") ?? 0L, CultureInfo.InvariantCulture),
+                Get("RecordCount") is { } records ? Convert.ToInt64(records, CultureInfo.InvariantCulture) : null,
                 (string)r.DatabaseName, (string)r.RecommendedAction, (DateTime)r.CaptureTime);
         });
     }

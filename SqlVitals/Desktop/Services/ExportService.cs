@@ -523,7 +523,7 @@ public class ExportService(IWaitStatsRepository repo)
                 ("Index",     r => r.IndexName),
                 ("Frag %",    r => r.FragmentationPercent.ToString("F1", CultureInfo.InvariantCulture)),
                 ("Pages",     r => r.PageCount),
-                ("Density %", r => r.AvgPageSpaceUsed.ToString("F1", CultureInfo.InvariantCulture)),
+                ("Records",   r => r.RecordCount),
                 ("Action",    r => r.RecommendedAction)));
         }
         catch (Exception ex) { sb.AppendLine(CultureInfo.InvariantCulture, $"  ERROR: {ex.Message}"); }

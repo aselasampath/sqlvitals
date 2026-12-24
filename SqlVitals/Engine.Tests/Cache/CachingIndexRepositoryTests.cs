@@ -365,7 +365,7 @@ public sealed class CachingIndexRepositoryTests : IDisposable
         new("ServerRepository", "GetDatabaseIdentityAsync", new InvalidOperationException(message), SqlFailure.Classify(number, message));
 
     private static IndexFragmentation Frag(string index, double pct) =>
-        new("dbo", "Orders", index, "NONCLUSTERED INDEX", pct, 120_000, 71.2, 48_000_000, "Sales", pct >= 30 ? "Rebuild" : "Reorganize", Captured);
+        new("dbo", "Orders", index, "NONCLUSTERED INDEX", pct, 120_000, 48_000_000, "Sales", pct >= 30 ? "Rebuild" : "Reorganize", Captured);
 
     /// <summary>The index DMVs: what each read returns, and how often each was read.</summary>
     private sealed class FakeIndexes : IIndexRepository

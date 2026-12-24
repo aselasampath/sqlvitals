@@ -118,9 +118,10 @@ public sealed record CacheKind(string Name, int SchemaVersion, CacheAgeClass Age
 
     /// <summary>
     /// Index Health's fragmentation scan (#258), the slowest query in the app: one entry per pair
-    /// of criteria, checked against the database's create date, which a restore changes.
+    /// of criteria, checked against the database's create date, which a restore changes. Version 2
+    /// has the stored row counts, which version 1 kept as 0, and no page density (#316).
     /// </summary>
-    public static CacheKind IndexFragmentation { get; } = new("index-fragmentation", 1, CacheAgeClass.FragmentationScan) { Title = "Index fragmentation" };
+    public static CacheKind IndexFragmentation { get; } = new("index-fragmentation", 2, CacheAgeClass.FragmentationScan) { Title = "Index fragmentation" };
 
     /// <summary>Stale Statistics (#258), checked against the server's start time. Version 2 has what decides an automatic update (#286).</summary>
     public static CacheKind StaleStatistics { get; } = new("stale-statistics", 2, CacheAgeClass.UsageStats) { Title = "Stale statistics" };

@@ -25,11 +25,18 @@ public abstract class BaseRepository(SqlTarget target, ServerCapabilitiesCache? 
         Connect?.Invoke() ?? new SqlConnection(target.ConnectionString);
 
     /// <summary>
-    /// What every read starts with: READ UNCOMMITTED when <see cref="SqlTarget.UseNoLock"/> (no shared
+    /// Starts every read, so that Resource Queries can leave SqlVitals' own queries out of the plan
+    /// cache (#316): its SQL looks for this same text.
+    /// </summary>
+    internal const string OwnQueryMarker = "/* SqlVitals */";
+
+    /// <summary>
+    /// What every read starts with: <see cref="OwnQueryMarker"/>, READ UNCOMMITTED when <see cref="SqlTarget.UseNoLock"/> (no shared
     /// locks), and how long it may wait for a lock it still needs, such as one held by a schema
     /// change (#167). Set on every read, since a pooled connection keeps the last one's.
     /// </summary>
     internal string ReadPrefix =>
+        OwnQueryMarker + "\n" +
         (_useNoLock ? "SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;\n" : "") +
         $"SET LOCK_TIMEOUT {target.LockTimeoutMilliseconds};\n";
 

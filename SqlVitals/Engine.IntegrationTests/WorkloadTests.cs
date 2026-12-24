@@ -168,6 +168,18 @@ public class WorkloadTests(SqlServerFixture server)
         var fragmented = (await _repo.GetIndexFragmentationAsync(minFragmentationPercent: 0, minPageCount: 0)).ToList();
 
         Assert.Contains(fragmented, f => f.IndexName == "PK_Events" && f.FragmentationPercent > 0);
+
+        // Records is each index's own row count (#316): the filtered index has fewer than its table.
+        async Task Same(string index, string count) =>
+            Assert.True(await server.CountAsync(count) is var rows and > 0 && fragmented.Where(f => f.IndexName == index).Select(f => f.RecordCount).Distinct().SequenceEqual([rows]),
+                        $"{index}: {string.Join(", ", fragmented.Where(f => f.IndexName == index))}{Environment.NewLine}" + await server.DescribeAsync($"""
+                            SELECT i.name, ps.partition_number, ps.row_count, ({count}) AS counted
+                            FROM sys.dm_db_partition_stats ps JOIN sys.indexes i ON i.object_id = ps.object_id AND i.index_id = ps.index_id
+                            WHERE i.name = N'{index}'
+                            """));
+        await Same("PK_Events", "SELECT COUNT_BIG(*) FROM dbo.Events");
+        await Same("PK_Orders", "SELECT COUNT_BIG(*) FROM dbo.Orders");
+        await Same("IX_Orders_Filtered", "SELECT COUNT_BIG(*) FROM dbo.Orders WHERE CustomerId = 1");
     }
 
     [SqlServerFact]
@@ -197,6 +209,55 @@ public class WorkloadTests(SqlServerFixture server)
     }
 
     [SqlServerFact]
+    public async Task ResourceIntensiveQueries_HaveAdHocAndPreparedOnes_OfThisDatabaseOnly_AndNoneOfSqlVitals()
+    {
+        // #316. A join and a GROUP BY, so SQL Server doesn't parameterise the ad hoc one into another text.
+        const string Body = "FROM dbo.Orders o JOIN dbo.Customers c ON c.CustomerId = o.CustomerId WHERE o.Amount >";
+        await server.RunAsync($"SELECT c.Region, COUNT(*) AS AdHocOf316 {Body} 5 GROUP BY c.Region");
+        await using (var conn = new SqlConnection(server.Target.ConnectionString))
+        {
+            await conn.OpenAsync();
+            await using var prepared = new SqlCommand($"SELECT c.Region, COUNT(*) AS PreparedOf316 {Body} @p0 GROUP BY c.Region", conn);
+            prepared.Parameters.AddWithValue("@p0", 5);
+            await prepared.ExecuteNonQueryAsync();
+        }
+        var elsewhere = new SqlConnectionStringBuilder(server.Target.ConnectionString) { InitialCatalog = "master" }.ConnectionString;
+        await using (var conn = new SqlConnection(elsewhere))
+        {
+            await conn.OpenAsync();
+            await using var other = new SqlCommand("SELECT o.type, COUNT(*) AS ElsewhereOf316 FROM sys.all_columns c JOIN sys.all_objects o ON o.object_id = c.object_id GROUP BY o.type", conn);
+            await other.ExecuteNonQueryAsync();
+        }
+
+        await _repo.GetResourceIntensiveQueriesAsync(topN: 1);   // so SqlVitals' own are in the cache
+        var (byReads, byCpu, byHighestReads) = await _repo.GetResourceIntensiveQueriesAsync(topN: 1000);
+
+        // The names are put together here, so this query's own text doesn't have them.
+        var cached = await server.DescribeAsync("""
+            SELECT DB_NAME(t.dbid) AS text_db, DB_NAME(CONVERT(int, a.value)) AS plan_db, qs.total_logical_reads, LEFT(t.text, 200) AS text
+            FROM sys.dm_exec_query_stats qs
+            CROSS APPLY sys.dm_exec_sql_text(qs.sql_handle) t
+            CROSS APPLY sys.dm_exec_plan_attributes(qs.plan_handle) a
+            WHERE a.attribute = N'dbid' AND (t.text LIKE N'%Of' + N'316%' OR t.text LIKE N'%/* Sql' + N'Vitals */%PlanCreationTime%')
+            """);
+        Assert.True(cached.Contains("ElsewhereOf316", StringComparison.Ordinal) && cached.Contains(BaseRepository.OwnQueryMarker, StringComparison.Ordinal),
+                    $"Nothing to leave out in the cache:{Environment.NewLine}{cached}");
+
+        foreach (var (list, rows) in new[] { ("reads", byReads.ToList()), ("CPU", byCpu.ToList()), ("highest reads", byHighestReads.ToList()) })
+        {
+            var state = $"by {list}, {rows.Count} rows; in the cache:{Environment.NewLine}{cached}";
+            Assert.True(rows.Exists(r => Has(r, "AdHocOf316") && r is { ObjectType: "Ad-Hoc", ObjectName: "" }), state);
+            Assert.True(rows.Exists(r => Has(r, "PreparedOf316") && r is { ObjectType: "Ad-Hoc", ObjectName: "" }), state);
+            Assert.True(rows.Exists(r => r.ObjectName == "GetCustomerOrders" && r.ObjectType == "Stored Proc"), state);
+            Assert.True(rows.TrueForAll(r => r.DatabaseName == SqlServerFixture.Database), state);
+            Assert.False(rows.Exists(r => Has(r, "ElsewhereOf316")), state);
+            Assert.False(rows.Exists(r => Has(r, BaseRepository.OwnQueryMarker) || Has(r, "AS PlanCreationTime")), state);
+        }
+
+        static bool Has(ResourceIntensiveQuery row, string text) => row.QueryText?.Contains(text, StringComparison.Ordinal) == true;
+    }
+
+    [SqlServerFact]
     [Covers(nameof(IResourceQueryRepository.GetObjectQueryPlanAsync))]
     public async Task ObjectQueryPlan_IsTheProceduresCachedPlan()
     {
@@ -213,17 +274,31 @@ public class WorkloadTests(SqlServerFixture server)
         var conversions = (await _repo.GetImplicitConversionsAsync()).ToList();
 
         Assert.NotEmpty(conversions);
+        // An ad hoc query's database is its plan's (#316).
+        Assert.All(conversions.Where(c => c.ObjectName is null or ""), c => Assert.False(string.IsNullOrEmpty(c.DatabaseName), c.ToString()));
     }
 
     [SqlServerFact]
     [Covers(nameof(IPlanCacheHealthRepository.GetPlanCacheHealthAsync))]
     public async Task PlanCacheHealth_HasThePlanGuide()
     {
+        await server.RunProceduresAsync(200);   // enough reads for GetCustomerOrders to be among the 40 busiest plans with a lookup
         var (summary, multiPlan, keyLookups, misestimates, skewed, guides) = await _repo.GetPlanCacheHealthAsync();
 
         Assert.NotNull(summary);
-        _ = multiPlan.ToList();
-        _ = keyLookups.ToList();
+        // An ad hoc query's database is its plan's (#316).
+        var literals = multiPlan.ToList();
+        Assert.True(literals.Exists(m => m.QueryText?.Contains("AS Total FROM dbo.Orders", StringComparison.Ordinal) == true && m.DatabaseName == SqlServerFixture.Database),
+                    string.Join(Environment.NewLine, literals));
+        var lookups = keyLookups.ToList();
+        Assert.True(lookups.Exists(k => k is { ObjectName: "GetCustomerOrders", LookupType: "Key Lookup", DatabaseName: SqlServerFixture.Database }),
+                    string.Join(Environment.NewLine, lookups) + Environment.NewLine + await server.DescribeAsync("""
+                        SELECT qs.execution_count, qs.total_logical_reads, p.query_plan
+                        FROM sys.dm_exec_procedure_stats s
+                        JOIN sys.dm_exec_query_stats qs ON qs.plan_handle = s.plan_handle
+                        CROSS APPLY sys.dm_exec_text_query_plan(qs.plan_handle, 0, -1) p
+                        WHERE s.database_id = DB_ID() AND s.object_id = OBJECT_ID(N'dbo.GetCustomerOrders')
+                        """));
         _ = misestimates.ToList();
         _ = skewed.ToList();
         Assert.Contains(guides.ToList(), g => g.GuideName == "PG_Orders_MaxDop1");

@@ -124,8 +124,8 @@ public static class IndexMaintenanceScript
 
                 sb.AppendLine();
                 sb.AppendLine(ScriptText.Comment($"{table}.{(string.IsNullOrEmpty(ix.IndexName) ? "(heap)" : UnusedIndexDropScript.QuoteName(ix.IndexName))}  ({ix.IndexType})"));
-                sb.AppendLine(CultureInfo.InvariantCulture, $"-- Fragmentation: {ix.FragmentationPercent:N1}%  Pages: {ix.PageCount:N0}  " +
-                              $"Page density: {ix.AvgPageSpaceUsed:N1}%  Rows: {ix.RecordCount:N0}");
+                var rows = ix.RecordCount is { } count ? count.ToString("N0", CultureInfo.InvariantCulture) : null;
+                sb.AppendLine(CultureInfo.InvariantCulture, $"-- Fragmentation: {ix.FragmentationPercent:N1}%  Pages: {ix.PageCount:N0}{(rows is null ? "" : "  Rows: " + rows)}");
 
                 switch (action)
                 {
