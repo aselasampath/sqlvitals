@@ -219,18 +219,20 @@ public static class TraceCalls
 
     private const long MaxLooks = 200_000;
 
-    // By its name and its parameters: the same values, or, where it was passed a variable, an EXEC
-    // that is in the batch's text as it is written.
+    // By its name, its EXEC, which is in the batch's text as it was written, and the values both
+    // texts have. A call another procedure made is mostly written otherwise.
     private static bool IsCallAsWritten(Call call, ProcedureCall written, string? batch)
     {
         if (!SameProcedure(call.Event.ObjectName, written.Procedure))
             return false;
-        if (call.Event.Text is not { IsOneCall: true, Calls: [var own] })
-            return true;
-        if (own.Parameters.Any(p => !p.IsValue))
-            return batch is null || call.Event.Statement is not { } exec || batch.Contains(exec.Trim(), StringComparison.Ordinal);
-        return written.Parameters.Any(p => !p.IsValue) || own.Parameters.SequenceEqual(written.Parameters);
+        if (batch is not null && call.Event.Statement?.Trim(ExecEnds) is { Length: > 0 } exec && !batch.Contains(exec, StringComparison.Ordinal))
+            return false;
+        return call.Event.Text is not { IsOneCall: true, Calls: [var own] }
+               || own.Parameters.Any(p => !p.IsValue) || written.Parameters.Any(p => !p.IsValue)
+               || own.Parameters.SequenceEqual(written.Parameters);
     }
+
+    private static readonly char[] ExecEnds = [' ', '\t', '\r', '\n', ';'];
 
     // Which of the calls a client's event holds is the procedure it called, and so the same call read
     // twice: the longest module_end of that name (a recursive call inside is the shorter one). A name

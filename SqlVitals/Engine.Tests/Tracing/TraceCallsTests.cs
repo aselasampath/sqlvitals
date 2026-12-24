@@ -551,6 +551,28 @@ public class TraceCallsTests
         Assert.Equal([InBatch, new("dbo.A", 3), InBatch], rows.Take(3).Select(r => r.Nesting));
     }
 
+    [Fact]
+    public void ANestedCall_DoesntTakeThePlaceOfTheBatchsOwn_ThatWasntCaptured()
+    {
+        // The batch's own A 1 is missing. B's has its name and value, but isn't written as the batch has it.
+        var rows = TraceCalls.Resolve([Module("A", 0.3, 0.1, 1, "EXEC A 1"), Module("B", 0.2, 0.3, 2, "EXEC dbo.B 2"), Batch("EXEC dbo.A 1; EXEC dbo.B 2", 0, 0.9, 3)]);
+
+        Assert.Equal([new("dbo.B", 3), InBatch], rows.Take(2).Select(r => r.Nesting));
+    }
+
+    [Theory]
+    [InlineData("EXEC dbo.A 1;  EXEC dbo.B 2 ;", "EXEC dbo.A 1", "EXEC dbo.B 2")]
+    [InlineData("EXEC dbo.A 1 ;\n\tEXEC dbo.B 2\n", "EXEC dbo.A 1 ;", "\tEXEC dbo.B 2\n")]
+    [InlineData("EXEC dbo.A 1 EXEC dbo.B 2", "EXEC dbo.A 1;", " EXEC dbo.B 2;")]   // a semicolon of the event's own
+    public void SemicolonsAndSpacesAroundACall_DontMatter(string sql, string first, string second)
+    {
+        SpTraceEvent[] calls = [Module("A", 0.1, 0.2, 1, first), Module("B", 0.4, 0.2, 2, second)];
+
+        Assert.All(TraceCalls.Resolve([.. calls, Batch(sql, 0, 0.9, 3)]).Take(2), r => Assert.Equal(InBatch, r.Nesting));
+        var rpc = Rpc("sp_executesql", 0, 0.9, 3) with { Statement = $"exec sp_executesql N'{sql}'", Result = "OK" };
+        Assert.All(TraceCalls.Resolve([.. calls, rpc]).Take(2), r => Assert.Equal(InBatch, r.Nesting));
+    }
+
     [Theory]
     [InlineData("EXEC dbo.B; EXEC dbo.A; EXEC dbo.C")]          // one of them wasn't captured
     [InlineData("EXEC dbo.C; EXEC dbo.A")]                      // not those that ran
