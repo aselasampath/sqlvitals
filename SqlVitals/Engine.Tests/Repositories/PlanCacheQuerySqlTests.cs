@@ -42,6 +42,9 @@ public class PlanCacheQuerySqlTests
         Assert.Contains("LIKE '%Lookup=\"1\"%'", sql);
         Assert.Contains("LIKE '%PhysicalOp=\"RID Lookup\"%'", sql);
         Assert.DoesNotContain("%Key Lookup%", sql);
+        // One statement's plan, not its whole batch's, and none of SqlVitals' own.
+        Assert.Contains("sys.dm_exec_text_query_plan(qs.plan_handle, qs.statement_start_offset, qs.statement_end_offset)", sql);
+        Assert.Contains($"CHARINDEX(N'{BaseRepository.OwnQueryMarker}', ", sql);
     }
 
     [Fact]

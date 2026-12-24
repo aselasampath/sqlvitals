@@ -305,6 +305,60 @@ public class WorkloadTests(SqlServerFixture server)
     }
 
     [SqlServerFact]
+    public async Task KeyLookups_AreTheStatementsThatDoThem_AndNoneOfSqlVitals()
+    {
+        // #316: two statements, one with a lookup. The whole procedure's plan has it for both.
+        await server.RunAsync("""
+            CREATE PROCEDURE dbo.OneLookup316 @Code varchar(20)
+            AS
+            SELECT c.Name AS NoLookup316 FROM dbo.Customers c WHERE c.Code = @Code;
+            SELECT o.OrderId, o.Notes AS WithLookup316 FROM dbo.Orders o WHERE o.CustomerCode = @Code;
+            """);
+        try
+        {
+            await server.RunAsync("""
+                SET NOCOUNT ON;
+                DECLARE @i int = 0;
+                WHILE @i < 300
+                BEGIN
+                    EXEC dbo.OneLookup316 'C00017';
+                    SET @i += 1;
+                END
+                """);
+            await _repo.GetPlanCacheHealthAsync();   // so SqlVitals' own are in the cache
+            var rows = (await _repo.GetPlanCacheHealthAsync()).KeyLookupQueries.ToList();
+            var listed = string.Join(Environment.NewLine, rows);
+
+            var ours = rows.Where(r => r.ObjectName == "OneLookup316").ToList();
+            Assert.True(ours is [{ LookupType: "Key Lookup", DatabaseName: SqlServerFixture.Database, QueryText: { } text }]
+                        && text.Contains("WithLookup316", StringComparison.Ordinal) && !text.Contains("NoLookup316", StringComparison.Ordinal),
+                        listed + Environment.NewLine + await server.DescribeAsync("""
+                            SELECT qs.statement_start_offset, qs.statement_end_offset, qs.plan_generation_num, qs.total_logical_reads, p.query_plan
+                            FROM sys.dm_exec_procedure_stats s
+                            JOIN sys.dm_exec_query_stats qs ON qs.plan_handle = s.plan_handle
+                            CROSS APPLY sys.dm_exec_text_query_plan(qs.plan_handle, qs.statement_start_offset, qs.statement_end_offset) p
+                            WHERE s.database_id = DB_ID() AND s.object_id = OBJECT_ID(N'dbo.OneLookup316')
+                            """));
+
+            // SqlVitals' statements in the cache, cut as the list cuts them. The marker is put together here, so this query isn't one.
+            var own = (await server.DescribeAsync("""
+                SELECT SUBSTRING(REPLACE(REPLACE(SUBSTRING(t.text, (qs.statement_start_offset/2)+1,
+                           ((CASE qs.statement_end_offset WHEN -1 THEN DATALENGTH(t.text) ELSE qs.statement_end_offset END
+                             - qs.statement_start_offset)/2)+1), CHAR(13), ' '), CHAR(10), ' '), 1, 400) AS own
+                FROM sys.dm_exec_query_stats qs
+                CROSS APPLY sys.dm_exec_sql_text(qs.sql_handle) t
+                WHERE t.text LIKE N'%/* Sql' + N'Vitals */%'
+                """)).Split(Environment.NewLine).Select(line => line.Replace("own=", "", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
+            Assert.Contains(own, o => o.Contains("dm_exec_query_stats", StringComparison.Ordinal));
+            Assert.True(!rows.Exists(r => own.Contains(r.QueryText ?? "")), listed);
+        }
+        finally
+        {
+            await server.RunAsync("DROP PROCEDURE IF EXISTS dbo.OneLookup316;");
+        }
+    }
+
+    [SqlServerFact]
     [Covers(nameof(IStorageRepository.GetDatabaseStorageAsync))]
     public async Task Storage_HasTheDatabasesFiles_AndItsLargestTable()
     {
