@@ -62,6 +62,30 @@ public sealed partial class ControlStylesTests : IDisposable
         Assert.True(found.Count == 0, $"{ControlsFile} has these: use it, or give a style that differs its own name, BasedOn the shared one.\n" + string.Join('\n', found));
     }
 
+    // The same style under another name: a change to the shared one would miss it.
+    [Fact]
+    public void NoOtherXaml_RepeatsASharedStyle()
+    {
+        var shared = Styles(ControlsFile).ToLookup(s => s.Setters, s => Key(s.Style)!);
+        var found  = Files()
+            .Where(file => file != ControlsFile)
+            .SelectMany(file => Styles(file)
+                .Where(s => shared.Contains(s.Setters))
+                .Select(s => $"{At(file, s.Style)}: {Key(s.Style)} is {shared[s.Setters].First()}"))
+            .ToList();
+
+        Assert.True(shared.Count > 5, $"Only {shared.Count} shared styles found: has the search stopped working?");
+        Assert.True(found.Count == 0, $"{ControlsFile} has these under another name: use that.\n" + string.Join('\n', found));
+
+        // A keyed style that is only setters with plain values, those in any order.
+        static IEnumerable<(XElement Style, string Setters)> Styles(string file) => Xaml(file).Descendants()
+            .Where(e => e.Name.LocalName == "Style" && Key(e) is not null && e.HasElements
+                        && e.Elements().All(s => s.Name.LocalName == "Setter" && s.Attribute("Value") is not null))
+            .Select(e => (e, $"{e.Attribute("TargetType")?.Value} {e.Attribute("BasedOn")?.Value}: " + string.Join("; ", e.Elements()
+                .Select(s => $"{s.Attribute("Property")!.Value}={s.Attribute("Value")!.Value.Replace("{StaticResource ", "{DynamicResource ", StringComparison.Ordinal)}")
+                .Order(StringComparer.Ordinal))));
+    }
+
     // A missing DynamicResource says nothing at run time: the control just has the wrong colour.
     [Fact]
     public void EveryResourceNamedInXaml_IsWithinReach()
