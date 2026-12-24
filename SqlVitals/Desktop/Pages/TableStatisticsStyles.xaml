@@ -5,58 +5,8 @@
     <Style x:Key="SpacedToolbarLabel" TargetType="TextBlock" BasedOn="{StaticResource ToolbarLabel}">
         <Setter Property="Margin" Value="12,0,6,0"/>
     </Style>
-    <Style x:Key="TableStatisticsCombo" TargetType="ComboBox">
-        <Setter Property="Height" Value="26"/>
-        <Setter Property="FontSize" Value="11"/>
-        <Setter Property="Background" Value="{StaticResource BgCard}"/>
-        <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
-        <Setter Property="BorderBrush" Value="{StaticResource Border}"/>
-        <Setter Property="VerticalContentAlignment" Value="Center"/>
-        <Setter Property="ItemContainerStyle">
-            <Setter.Value>
-                <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DarkComboItem}"/>
-            </Setter.Value>
-        </Setter>
-        <!-- Its own template: Windows' draws a light box whatever the Background, unreadable on the dark theme. -->
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="ComboBox">
-                    <Grid>
-                        <ToggleButton Focusable="False" ClickMode="Press"
-                                      IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
-                            <ToggleButton.Template>
-                                <ControlTemplate TargetType="ToggleButton">
-                                    <Border x:Name="Box" Background="{StaticResource BgCard}" BorderBrush="{StaticResource Border}" BorderThickness="1">
-                                        <TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="8" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                   Margin="0,0,6,0" Foreground="{StaticResource TextMuted}"/>
-                                    </Border>
-                                    <ControlTemplate.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}"/>
-                                        </Trigger>
-                                    </ControlTemplate.Triggers>
-                                </ControlTemplate>
-                            </ToggleButton.Template>
-                        </ToggleButton>
-                        <ContentPresenter x:Name="Chosen" IsHitTestVisible="False" Margin="6,0,20,0" VerticalAlignment="Center"
-                                          Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
-                                          TextElement.Foreground="{TemplateBinding Foreground}"/>
-                        <Border x:Name="FocusEdge" BorderBrush="{StaticResource Accent}" BorderThickness="1" IsHitTestVisible="False" Visibility="Collapsed"/>
-                        <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" Focusable="False" AllowsTransparency="True">
-                            <Border Background="{StaticResource BgCard}" BorderBrush="{StaticResource Border}" BorderThickness="1"
-                                    MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
-                                <ScrollViewer><ItemsPresenter/></ScrollViewer>
-                            </Border>
-                        </Popup>
-                    </Grid>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                            <Setter TargetName="FocusEdge" Property="Visibility" Value="Visible"/>
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
+    <Style x:Key="TableStatisticsCombo" TargetType="ComboBox" BasedOn="{StaticResource ToolbarCombo}">
+        <Setter Property="Margin" Value="0"/>
     </Style>
     <Style x:Key="FlatButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
         <Setter Property="Padding" Value="10,3"/>

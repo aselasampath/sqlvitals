@@ -129,6 +129,53 @@ public sealed partial class ControlStylesTests : IDisposable
         Assert.True(found.Count == 0, "Use DynamicResource for what the theme has:\n" + string.Join('\n', found));
     }
 
+    // ── What a page leaves to the shared styles ──────────────────────────
+
+    // A value on the grid beats its rows' styles: a grid with its own RowBackground never showed which row is selected.
+    [Fact]
+    public void NoGrid_SetsItsRowsBackground_OutsideTheSharedStyles()
+    {
+        var found = Files()
+            .Where(file => file != ControlsFile)
+            .SelectMany(file => Xaml(file).Descendants()
+                .SelectMany(e => e.Attributes().Where(a => IsRows(a.Name.LocalName) || a.Name.LocalName == "Property" && IsRows(a.Value)).Select(a => $"{At(file, e)}: {e.Name.LocalName} {a.Name.LocalName}={a.Value}")))
+            .ToList();
+
+        Assert.True(found.Count == 0, $"Leave the rows' colours to {ControlsFile}; a row style of the page is BasedOn the shared one.\n" + string.Join('\n', found));
+
+        static bool IsRows(string property) => property.Split('.')[^1] is "RowBackground" or "AlternatingRowBackground";
+    }
+
+    [Fact]
+    public void ARowStyle_ColoursTheSelectedRow_AsEveryOtherGridDoes()
+    {
+        var setters = Files()
+            .SelectMany(file => Xaml(file).Descendants()
+                .Where(e => e.Name.LocalName == "Style" && e.Attribute("TargetType")?.Value is "DataGridRow" or "{x:Type DataGridRow}")
+                .Descendants().Where(e => e.Name.LocalName == "Trigger" && e.Attribute("Property")?.Value == "IsSelected")
+                .Descendants().Where(e => e.Name.LocalName == "Setter" && e.Attribute("Property")?.Value == "Background")
+                .Select(e => (Where: At(file, e), Value: e.Attribute("Value")?.Value)))
+            .ToList();
+
+        Assert.True(setters.Count >= 5, $"Only {setters.Count} found: has the search stopped working?");
+        Assert.All(setters, s => Assert.True(s.Value == "{DynamicResource SelectionWash}", $"{s.Where}: {s.Value}"));
+    }
+
+    // Its template has the only colours that can be read in both themes: a colour on a page undoes that for one theme.
+    [Fact]
+    public void NoComboBoxOrTabControl_HasColoursOfItsOwn()
+    {
+        var found = Files()
+            .Where(file => file != ControlsFile)
+            .SelectMany(file => Xaml(file).Descendants()
+                .Where(e => e.Name.LocalName is "ComboBox" or "TabControl" or "TabItem")
+                .SelectMany(e => e.Attributes().Where(a => a.Name.LocalName is "Background" or "Foreground" or "BorderBrush" or "ItemContainerStyle" or "Template")
+                    .Select(a => $"{At(file, e)}: {e.Name.LocalName} {a.Name.LocalName}={a.Value}")))
+            .ToList();
+
+        Assert.True(found.Count == 0, $"{ControlsFile} has the look of these.\n" + string.Join('\n', found));
+    }
+
     // ── A theme switch ───────────────────────────────────────────────────
 
     [Fact]
@@ -148,7 +195,7 @@ public sealed partial class ControlStylesTests : IDisposable
         var value     = Styled<TextBlock>("KpiValue");
         var label     = Styled<TextBlock>("ToolbarLabel");
         var combo     = Styled<ComboBox>("ToolbarCombo");
-        var item      = Styled<ComboBoxItem>("DarkComboItem");
+        var item      = Styled<ComboBoxItem>("ComboItem");
         var box       = Styled<TextBox>("ToolbarNumberBox");
         var muted     = Styled<TextBlock>("MutedCell");
         var grid      = new DataGrid { ItemsSource = new[] { "a row", "another" }, Columns = { new DataGridTextColumn { Header = "Text", Binding = new Binding() } } };
@@ -193,7 +240,7 @@ public sealed partial class ControlStylesTests : IDisposable
 
             Assert.DoesNotContain(light, p => Theme(p.Key) == p.Was);   // each differs, so each has to follow
             Assert.Empty(Wrong());
-            Assert.Equal((FontWeights.Normal, new Thickness(0)), (primary.FontWeight, primary.BorderThickness));
+            Assert.Equal((FontWeights.SemiBold, new Thickness(1)), (primary.FontWeight, primary.BorderThickness));
         }
         finally
         {

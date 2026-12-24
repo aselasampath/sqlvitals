@@ -82,16 +82,11 @@
                            Foreground="{StaticResource TextMuted}"
                            FontFamily="Segoe UI" FontSize="13" Margin="0,0,8,0"/>
                 <ComboBox x:Name="CmbTopN" Width="80" Height="30"
-                          Background="{StaticResource BgCard}"
-                          Foreground="{StaticResource TextPrimary}"
-                          BorderBrush="{StaticResource Border}"
                           ItemsSource="{Binding TopNChoices}" SelectedItem="{Binding TopN}"/>
             </StackPanel>
         </controls:PageShell.Actions>
 
-            <TabControl x:Name="Tabs" SelectedIndex="{Binding SelectedTab}" Background="{StaticResource BgDeep}"
-                        BorderBrush="{StaticResource Border}"
-                        Foreground="{StaticResource TextPrimary}">
+            <TabControl x:Name="Tabs" SelectedIndex="{Binding SelectedTab}">
 
                 <!-- Tab 1: By Logical Reads -->
                 <TabItem x:Name="TabReads" Header="By Logical Reads">
@@ -110,8 +105,6 @@
                             <DataGrid x:Name="ReadsGrid" ItemsSource="{Binding ByReads}" SelectedItem="{Binding SelectedByReads}" CanUserAddRows="False"
                                       IsReadOnly="True" AutoGenerateColumns="False"
                                       SelectionMode="Extended" ClipboardCopyMode="IncludeHeader"
-                                      RowBackground="{StaticResource BgDeep}"
-                                      AlternatingRowBackground="{StaticResource BgSidebar}"
                                       Foreground="{StaticResource TextPrimary}"
                                       BorderBrush="{StaticResource Border}" GridLinesVisibility="Horizontal"
                                       HorizontalGridLinesBrush="{StaticResource Border}"
@@ -189,8 +182,6 @@
                             <DataGrid x:Name="CpuGrid" ItemsSource="{Binding ByCpu}" SelectedItem="{Binding SelectedByCpu}" CanUserAddRows="False"
                                       IsReadOnly="True" AutoGenerateColumns="False"
                                       SelectionMode="Extended" ClipboardCopyMode="IncludeHeader"
-                                      RowBackground="{StaticResource BgDeep}"
-                                      AlternatingRowBackground="{StaticResource BgSidebar}"
                                       Foreground="{StaticResource TextPrimary}"
                                       BorderBrush="{StaticResource Border}" GridLinesVisibility="Horizontal"
                                       HorizontalGridLinesBrush="{StaticResource Border}"
@@ -254,8 +245,6 @@
                             <DataGrid x:Name="HighestReadsGrid" ItemsSource="{Binding ByHighestReads}" SelectedItem="{Binding SelectedByHighestReads}" CanUserAddRows="False"
                                       IsReadOnly="True" AutoGenerateColumns="False"
                                       SelectionMode="Extended" ClipboardCopyMode="IncludeHeader"
-                                      RowBackground="{StaticResource BgDeep}"
-                                      AlternatingRowBackground="{StaticResource BgSidebar}"
                                       Foreground="{StaticResource TextPrimary}"
                                       BorderBrush="{StaticResource Border}" GridLinesVisibility="Horizontal"
                                       HorizontalGridLinesBrush="{StaticResource Border}"

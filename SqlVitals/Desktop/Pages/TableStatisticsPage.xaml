@@ -202,7 +202,7 @@
                           Visibility="{Binding ShowsStatistics, Converter={StaticResource Shown}, ConverterParameter=Not}"/>
 
             <!-- ── The selected table ── -->
-            <TabControl x:Name="DetailTabs" Grid.Row="2" Background="Transparent" BorderThickness="0"
+            <TabControl x:Name="DetailTabs" Grid.Row="2"
                         SelectedIndex="{Binding DetailTab}">
                 <TabItem x:Name="TabSizes" Header="Sizes">
                     <Border Style="{StaticResource KpiCard}" Margin="0,8,0,0">

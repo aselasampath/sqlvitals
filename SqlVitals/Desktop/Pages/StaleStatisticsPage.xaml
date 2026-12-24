@@ -50,8 +50,6 @@
                           IsReadOnly="True" AutoGenerateColumns="False"
                           SelectionMode="Extended" SelectionUnit="FullRow"
                           SelectionChanged="StatsGrid_SelectionChanged" MouseDoubleClick="StatsGrid_MouseDoubleClick"
-                          RowBackground="{StaticResource BgDeep}"
-                          AlternatingRowBackground="{StaticResource BgSidebar}"
                           Foreground="{StaticResource TextPrimary}"
                           BorderBrush="{StaticResource Border}" GridLinesVisibility="Horizontal"
                           HorizontalGridLinesBrush="{StaticResource Border}">

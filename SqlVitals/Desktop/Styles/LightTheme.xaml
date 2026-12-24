@@ -1,7 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <!-- Colours, and the few values that differ between the themes. The controls' styles are in Controls.xaml (#320). -->
+    <!-- The theme's colours. The controls' styles are in Controls.xaml (#320). -->
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="/SqlVitals.Desktop;component/Styles/Controls.xaml" />
     </ResourceDictionary.MergedDictionaries>
@@ -150,17 +150,18 @@
     <SolidColorBrush x:Key="PrimaryButtonText"       Color="#FF6D28D9" />
     <SolidColorBrush x:Key="PrimaryButtonBorder"     Color="#FFDDD6FE" />
     <SolidColorBrush x:Key="PrimaryButtonHoverFill"  Color="#FFDDD6FE" />
-    <Thickness x:Key="PrimaryButtonBorderThickness">1</Thickness>
-    <FontWeight x:Key="PrimaryButtonWeight">SemiBold</FontWeight>
     <SolidColorBrush x:Key="SecondaryButtonHoverFill" Color="{StaticResource BgDeepColor}" />
     <SolidColorBrush x:Key="ButtonHoverBorder"        Color="#FFC4B5FD" />
-    <!-- Grids -->
-    <SolidColorBrush x:Key="GridHeaderFill" Color="#15000000" />
+    <!-- Grids. The header is opaque: the one past the last column is painted over the row's own. -->
+    <SolidColorBrush x:Key="GridHeaderFill" Color="#FFEAEAEA" />
     <SolidColorBrush x:Key="GridRowStripe"  Color="#07000000" />
     <SolidColorBrush x:Key="GridRowHover"   Color="#0D000000" />
+    <!-- A scrollbar's thumb: 3:1 or more on a card and on the page -->
+    <SolidColorBrush x:Key="ScrollThumb"      Color="{StaticResource TextDisabledColor}" />
+    <SolidColorBrush x:Key="ScrollThumbHover" Color="{StaticResource TextMutedColor}" />
     <!-- An item in a combo box's list -->
     <SolidColorBrush x:Key="ComboItemFill"         Color="#FFFFFFFF" />
     <SolidColorBrush x:Key="ComboItemSelectedFill" Color="#447C3AED" />
-    <SolidColorBrush x:Key="ComboItemSelectedText" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="ComboItemSelectedText" Color="{StaticResource TextPrimaryColor}" />
 
 </ResourceDictionary>

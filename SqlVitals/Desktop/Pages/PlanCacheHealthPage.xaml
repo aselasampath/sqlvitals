@@ -74,9 +74,7 @@
         </controls:PageShell.Sections>
 
             <!-- Tab control -->
-            <TabControl x:Name="Tabs" SelectedIndex="{Binding SelectedTab}" Background="{StaticResource BgDeep}"
-                        BorderBrush="{StaticResource Border}"
-                        Foreground="{StaticResource TextPrimary}">
+            <TabControl x:Name="Tabs" SelectedIndex="{Binding SelectedTab}">
 
                 <!-- ── Tab 1: Multi-Plan Queries ─────────────────────────────── -->
                 <TabItem Header="Multi-Plan Queries">
@@ -97,8 +95,6 @@
                                       CanUserAddRows="False" ClipboardCopyMode="IncludeHeader"
                                       SelectionMode="Extended" SelectionUnit="FullRow"
                                       AutoGenerateColumns="False"
-                                      RowBackground="{StaticResource BgDeep}"
-                                      AlternatingRowBackground="{StaticResource BgSidebar}"
                                       Foreground="{StaticResource TextPrimary}"
                                       BorderBrush="{StaticResource Border}"
                                       GridLinesVisibility="Horizontal"
@@ -145,8 +141,6 @@
                                       CanUserAddRows="False" ClipboardCopyMode="IncludeHeader"
                                       SelectionMode="Extended" SelectionUnit="FullRow"
                                       AutoGenerateColumns="False"
-                                      RowBackground="{StaticResource BgDeep}"
-                                      AlternatingRowBackground="{StaticResource BgSidebar}"
                                       Foreground="{StaticResource TextPrimary}"
                                       BorderBrush="{StaticResource Border}"
                                       GridLinesVisibility="Horizontal"
@@ -195,8 +189,6 @@
                                       CanUserAddRows="False" ClipboardCopyMode="IncludeHeader"
                                       SelectionMode="Extended" SelectionUnit="FullRow"
                                       AutoGenerateColumns="False"
-                                      RowBackground="{StaticResource BgDeep}"
-                                      AlternatingRowBackground="{StaticResource BgSidebar}"
                                       Foreground="{StaticResource TextPrimary}"
                                       BorderBrush="{StaticResource Border}"
                                       GridLinesVisibility="Horizontal"
@@ -248,8 +240,6 @@
                                       CanUserAddRows="False" ClipboardCopyMode="IncludeHeader"
                                       SelectionMode="Extended" SelectionUnit="FullRow"
                                       AutoGenerateColumns="False"
-                                      RowBackground="{StaticResource BgDeep}"
-                                      AlternatingRowBackground="{StaticResource BgSidebar}"
                                       Foreground="{StaticResource TextPrimary}"
                                       BorderBrush="{StaticResource Border}"
                                       GridLinesVisibility="Horizontal"
@@ -301,8 +291,6 @@
                                       CanUserAddRows="False" ClipboardCopyMode="IncludeHeader"
                                       SelectionMode="Extended" SelectionUnit="FullRow"
                                       AutoGenerateColumns="False"
-                                      RowBackground="{StaticResource BgDeep}"
-                                      AlternatingRowBackground="{StaticResource BgSidebar}"
                                       Foreground="{StaticResource TextPrimary}"
                                       BorderBrush="{StaticResource Border}"
                                       GridLinesVisibility="Horizontal"
@@ -352,8 +340,6 @@
                                       CanUserAddRows="False" ClipboardCopyMode="IncludeHeader"
                                       SelectionMode="Extended" SelectionUnit="FullRow"
                                       AutoGenerateColumns="False"
-                                      RowBackground="{StaticResource BgDeep}"
-                                      AlternatingRowBackground="{StaticResource BgSidebar}"
                                       Foreground="{StaticResource TextPrimary}"
                                       BorderBrush="{StaticResource Border}"
                                       GridLinesVisibility="Horizontal"

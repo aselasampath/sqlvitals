@@ -35,7 +35,7 @@
                     <Setter Property="Background" Value="#1FF59E0B"/>
                 </DataTrigger>
                 <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="#337C3AED"/>
+                    <Setter Property="Background" Value="{DynamicResource SelectionWash}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>

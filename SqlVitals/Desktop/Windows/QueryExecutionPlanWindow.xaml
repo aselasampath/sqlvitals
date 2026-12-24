@@ -9,40 +9,6 @@
         WindowStartupLocation="CenterOwner"
         FontFamily="Segoe UI">
 
-    <Window.Resources>
-        <Style TargetType="TabControl">
-            <Setter Property="Background"      Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding"         Value="0,10,0,0" />
-        </Style>
-
-        <Style TargetType="TabItem">
-            <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
-            <Setter Property="FontSize"   Value="12" />
-            <Setter Property="Cursor"     Value="Hand" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="TabItem">
-                        <Border x:Name="Bd" Padding="14,7" Margin="0,0,4,0" Background="Transparent"
-                                BorderThickness="0,0,0,2" BorderBrush="Transparent">
-                            <ContentPresenter ContentSource="Header" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}" />
-                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
-                                <Setter Property="FontWeight" Value="SemiBold" />
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-    </Window.Resources>
-
     <Grid Margin="20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -72,11 +38,7 @@
             </StackPanel>
         </Border>
 
-        <TabControl Grid.Row="2" SelectedIndex="{Binding SelectedTab}">
-            <TabControl.Resources>
-                <!-- A tab's button is as bold as the open tab, in the dark theme too, where the button isn't by itself. -->
-                <FontWeight x:Key="PrimaryButtonWeight">SemiBold</FontWeight>
-            </TabControl.Resources>
+        <TabControl Grid.Row="2" SelectedIndex="{Binding SelectedTab}" Margin="0,8,0,0" Padding="0,10,0,0">
 
             <!-- Graphical plan -->
             <TabItem Header="Graphical">

@@ -14,7 +14,7 @@ namespace SqlVitals.Desktop.Services.Wpf;
 /// in front (<see cref="OwnerWindow"/>), so it stays over it and closes with it. Each window has
 /// its view model (#191), which copies and saves through the clipboard and file dialogs.
 /// </summary>
-internal sealed class WpfDialogService(IClipboard clipboard, IFileDialogs files, INavigator navigator) : IDialogService
+internal sealed class WpfDialogService(IClipboard clipboard, IFileDialogs files, INavigator navigator, IThemeService themes) : IDialogService
 {
     public bool Confirm(string message, string caption) =>
         Show(message, caption, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
@@ -48,7 +48,7 @@ internal sealed class WpfDialogService(IClipboard clipboard, IFileDialogs files,
     }
 
     public void ShowQueryStoreQuery(IWaitStatsRepository repo, long queryId, QueryStorePeriod period, QueryStoreStatus status, bool live = false) =>
-        new QueryStoreQueryWindow(new QueryStoreQueryViewModel(repo, queryId, period, status, this, clipboard, live: live)) { Owner = OwnerWindow() }.Show();
+        new QueryStoreQueryWindow(new QueryStoreQueryViewModel(repo, queryId, period, status, this, clipboard, live: live), themes) { Owner = OwnerWindow() }.Show();
 
     // A task dialog (WinForms, which the app has for its tray icon): two worded choices and
     // Don't ask again, which a message box can't do.

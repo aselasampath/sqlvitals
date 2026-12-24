@@ -10,53 +10,6 @@
                 <ResourceDictionary Source="/SqlVitals.Desktop;component/Pages/Settings/SettingsStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
-            <!-- Tabs underlined in the accent colour, as in the mockups. -->
-            <Style TargetType="TabControl">
-                <Setter Property="Background" Value="Transparent" />
-                <Setter Property="BorderThickness" Value="0" />
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="TabControl">
-                            <DockPanel>
-                                <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Margin="0,0,0,18">
-                                    <TabPanel IsItemsHost="True" />
-                                </Border>
-                                <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" />
-                            </DockPanel>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
-            <!-- The header's colour and weight are set on its border, not the tab: the tab's content
-                 inherits from the tab, and would turn bold and purple with it. -->
-            <Style TargetType="TabItem">
-                <Setter Property="Cursor" Value="Hand" />
-                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="TabItem">
-                            <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2"
-                                    Padding="2,6,2,8" Margin="0,0,24,-1"
-                                    TextElement.Foreground="{DynamicResource TextMuted}" TextElement.FontSize="13">
-                                <ContentPresenter ContentSource="Header" />
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Bd" Property="TextElement.Foreground" Value="{DynamicResource TextPrimary}" />
-                                </Trigger>
-                                <Trigger Property="IsSelected" Value="True">
-                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}" />
-                                    <Setter TargetName="Bd" Property="TextElement.Foreground" Value="{DynamicResource Accent}" />
-                                    <Setter TargetName="Bd" Property="TextElement.FontWeight" Value="SemiBold" />
-                                </Trigger>
-                                <Trigger Property="IsKeyboardFocused" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="#187C3AED" />
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
             <!-- A card's title and what it's for, on the left of its fields. -->
             <Style x:Key="CardSide" TargetType="StackPanel">
                 <Setter Property="Margin" Value="0,0,24,0" />
@@ -146,7 +99,7 @@
                     </StackPanel>
                 </DockPanel>
 
-                <TabControl x:Name="Tabs" SelectedIndex="{Binding SelectedTabIndex}">
+                <TabControl x:Name="Tabs" SelectedIndex="{Binding SelectedTabIndex}" Padding="0,18,0,0">
                     <!-- ── Connection ─────────────────────────────────────── -->
                     <TabItem x:Name="TabConnection" Header="Connection">
                         <StackPanel>

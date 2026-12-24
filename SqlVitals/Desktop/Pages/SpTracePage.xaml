@@ -91,22 +91,13 @@
             <StackPanel>
             <WrapPanel Orientation="Horizontal">
                 <ToggleButton x:Name="BtnTrace" Content="{Binding TraceButtonText}"
-                              Width="104" Height="26" Padding="6,0"
-                              Background="#1A22C55E" BorderBrush="{StaticResource Success}"
-                              Foreground="{StaticResource Success}"
-                              FontFamily="Segoe UI" FontSize="11" Cursor="Hand"
+                              Width="104" Style="{StaticResource StartStopToggle}"
                               Command="{Binding ToggleTraceCommand}" IsChecked="{Binding IsTracing, Mode=OneWay}"/>
 
                 <TextBlock Text="Poll:" Style="{StaticResource TraceLabel}"/>
                 <ComboBox x:Name="CmbInterval" Width="64" Height="26"
-                          Background="{StaticResource BgCard}" Foreground="{StaticResource TextPrimary}"
-                          BorderBrush="{StaticResource Border}"
                           FontFamily="Segoe UI" FontSize="11"
-                          ItemsSource="{Binding IntervalNames}" SelectedIndex="{Binding IntervalIndex}">
-                    <ComboBox.ItemContainerStyle>
-                        <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DarkComboItem}"/>
-                    </ComboBox.ItemContainerStyle>
-                </ComboBox>
+                          ItemsSource="{Binding IntervalNames}" SelectedIndex="{Binding IntervalIndex}"/>
 
                 <Border Margin="6,0,0,0" Background="{StaticResource BgDeep}"
                         BorderBrush="{StaticResource Border}" BorderThickness="1"
@@ -118,18 +109,12 @@
                 </Border>
 
                 <ToggleButton x:Name="BtnPause" Content="{Binding PauseText}" IsChecked="{Binding IsPaused}" IsEnabled="{Binding CanPause}"
-                              Height="26" Padding="8,0" Margin="10,0,0,0"
-                              Background="{StaticResource BgDeep}" BorderBrush="{StaticResource Border}"
-                              Foreground="{StaticResource TextMuted}"
-                              FontFamily="Segoe UI" FontSize="11" Cursor="Hand"
+                              Margin="10,0,0,0" Style="{StaticResource ToolbarToggle}"
                               ToolTip="Hold the list still to read it. The capture goes on, and Resume shows what came in."/>
 
                 <ToggleButton x:Name="BtnAutoScroll" Content="Auto-scroll" IsChecked="{Binding AutoScroll}"
                               ToolTip="Keep the newest call in view. It waits while a call is selected, or while the list is sorted by something other than time."
-                              Height="26" Padding="8,0" Margin="6,0,0,0"
-                              Background="{StaticResource BgDeep}" BorderBrush="{StaticResource Border}"
-                              Foreground="{StaticResource TextMuted}"
-                              FontFamily="Segoe UI" FontSize="11" Cursor="Hand"/>
+                              Margin="6,0,0,0" Style="{StaticResource ToolbarToggle}"/>
 
                 <Button x:Name="BtnClear" Content="Clear" Margin="6,0,0,0"
                         Style="{StaticResource TraceFlatBtn}" Command="{Binding ClearCommand}"/>
