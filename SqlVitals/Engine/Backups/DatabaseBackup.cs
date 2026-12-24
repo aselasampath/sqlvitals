@@ -173,21 +173,22 @@ public sealed record DatabaseBackup(DatabaseBackupRow Row, DateTime ServerNow, I
     /// <summary>
     /// The newer backups that were passed over (#316), a sentence each. Not warnings: a database
     /// whose older backups still meet the RPO is within it. A lost log backup that broke the chain has its warning.
+    /// A differential or log backup from before the last one it would be restored on top of no longer matters.
     /// </summary>
     public IReadOnlyList<string> Notes
     {
         get
         {
             var notes = new List<string>();
-            void Add(string type, SkippedBackup? skipped, BackupInfo? counted)
+            void Add(string type, SkippedBackup? skipped, params BackupInfo?[] counted)
             {
-                if (skipped is not null && (counted is null || skipped.Finish >= counted.Finish))
+                if (skipped is not null && counted.All(c => c is null || skipped.Finish >= c.Finish))
                     notes.Add($"The {type} backup of {skipped.Finish:yyyy-MM-dd HH:mm} doesn't count: it {skipped.ReasonText}.");
             }
             Add("full", Row.SkippedFull, Full);
-            Add("differential", Row.SkippedDifferential, Differential);
+            Add("differential", Row.SkippedDifferential, Differential, Full);
             if (NeedsLogBackups && Row.LogGap is null)
-                Add("log", Row.SkippedLog, Log);
+                Add("log", Row.SkippedLog, Log, Differential, Full);
             return notes;
         }
     }
@@ -256,7 +257,7 @@ public sealed record DatabaseBackup(DatabaseBackupRow Row, DateTime ServerNow, I
         {
             warnings.Add(new(BackupStatus.NoFullBackup,
                 $"No {(row.SkippedFull is null ? "" : "usable ")}full backup since it was created or restored ({row.CreateDate:yyyy-MM-dd HH:mm}): there is nothing to restore it from." +
-                (db.NeedsLogBackups ? " Log backups can't start until there is one." : "")));
+                (db.NeedsLogBackups && !row.LogChainStarted ? " Log backups can't start until there is one." : "")));
             return db;
         }
 

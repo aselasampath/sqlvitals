@@ -23,14 +23,16 @@ WITH backups AS (
     LEFT JOIN msdb.dbo.backupset base ON b.type = 'I' AND base.backup_set_uuid = b.differential_base_guid
     -- Its media set, or its full's, can't be read back: a family went to NUL, with no mirror kept.
     -- By media_set_id, the primary key's first column, so only the sets of the backups read.
-    OUTER APPLY (SELECT MAX(CASE WHEN n.media_set_id = b.media_set_id THEN 1 END)    AS own,
-                        MAX(CASE WHEN n.media_set_id = base.media_set_id THEN 1 END) AS base
-                 FROM (SELECT mf.media_set_id
-                       FROM msdb.dbo.backupmediafamily mf
-                       WHERE mf.media_set_id IN (b.media_set_id, base.media_set_id)
-                       GROUP BY mf.media_set_id, mf.family_sequence_number
-                       HAVING MIN(CASE WHEN UPPER(LTRIM(RTRIM(mf.physical_device_name))) IN (N'NUL', N'NUL:')
-                                       THEN 1 ELSE 0 END) = 1) n) lost
+    -- (The flags are columns first: an aggregate can't mix its own columns with outer ones.)
+    OUTER APPLY (SELECT MAX(f.own) AS own, MAX(f.base) AS base
+                 FROM (SELECT CASE WHEN n.media_set_id = b.media_set_id    THEN 1 END AS own,
+                              CASE WHEN n.media_set_id = base.media_set_id THEN 1 END AS base
+                       FROM (SELECT mf.media_set_id
+                             FROM msdb.dbo.backupmediafamily mf
+                             WHERE mf.media_set_id IN (b.media_set_id, base.media_set_id)
+                             GROUP BY mf.media_set_id, mf.family_sequence_number
+                             HAVING MIN(CASE WHEN UPPER(LTRIM(RTRIM(mf.physical_device_name))) IN (N'NUL', N'NUL:')
+                                             THEN 1 ELSE 0 END) = 1) n) f) lost
     WHERE b.type IN ('D', 'I', 'L')
       AND (@windowMinutes IS NULL OR b.backup_finish_date >= DATEADD(MINUTE, -@windowMinutes, SYSDATETIME()))
 ),

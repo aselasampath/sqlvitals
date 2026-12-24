@@ -45,7 +45,7 @@ public class DatabaseBackupTests
     [Fact]
     public void No_full_backup_is_critical_and_says_log_backups_need_one()
     {
-        var db = Check(Row(full: null, log: null));
+        var db = Check(Row(full: null, chainStarted: false, log: null));
 
         Assert.Equal(BackupStatus.NoFullBackup, db.Status);
         Assert.True(db.IsCritical);
@@ -324,6 +324,39 @@ public class DatabaseBackupTests
         Assert.Equal(BackupStatus.NoLogBackup, db.Status);
         Assert.Contains("no usable log backup", db.WarningsText);
         Assert.DoesNotContain("never", db.WarningsText);
+    }
+
+    [Fact]
+    public void A_differential_passed_over_before_the_last_good_full_is_not_mentioned()
+    {
+        var row = Row(recovery: "SIMPLE", full: Ago(Day)) with { SkippedDifferential = Skipped(40 * Day) };
+
+        Assert.Empty(Check(row).WarningsText);
+        Assert.Contains("doesn't count", Check(row with { SkippedDifferential = Skipped(TimeSpan.FromHours(3)) }).WarningsText);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_log_backup_passed_over_before_a_later_full_or_differential_is_not_mentioned(bool differential)
+    {
+        var row = Row(full: Ago(differential ? 3 * Day : TimeSpan.FromMinutes(10)), diff: differential ? Ago(TimeSpan.FromMinutes(10)) : null,
+                      log: Ago(TimeSpan.FromMinutes(30))) with { SkippedLog = Skipped(TimeSpan.FromMinutes(20)) };
+
+        Assert.Empty(Check(row).WarningsText);
+        Assert.Contains("The log backup of", Check(row with { SkippedLog = Skipped(TimeSpan.FromMinutes(5)) }).WarningsText);
+    }
+
+    [Theory]
+    [InlineData(true,  false)]
+    [InlineData(false, true)]
+    public void Without_a_usable_full_log_backups_are_said_to_wait_only_when_the_chain_has_not_started(bool started, bool said)
+    {
+        // A full backup to NUL starts the log chain all the same.
+        var db = Check(Row(chainStarted: started) with { SkippedFull = Skipped(TimeSpan.FromHours(2)) });
+
+        Assert.Equal(BackupStatus.NoFullBackup, db.Status);
+        Assert.Equal(said, db.WarningsText.Contains("Log backups can't start", StringComparison.Ordinal));
     }
 
     // ── The list ─────────────────────────────────────────────────────────────
