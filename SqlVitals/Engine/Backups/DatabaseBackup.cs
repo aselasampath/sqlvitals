@@ -11,7 +11,8 @@ public enum BackupStatus
 
     /// <summary>
     /// FULL or BULK_LOGGED recovery, but the log chain hasn't started (no full backup since a switch
-    /// from SIMPLE, say), so no log backup can be taken and the log is truncated as in SIMPLE.
+    /// from SIMPLE, say), so no log backup can be taken and the log is truncated as in SIMPLE. Or a
+    /// log backup was lost (#316), so those after it can't be restored.
     /// </summary>
     LogChainBroken,
 
@@ -38,6 +39,35 @@ public sealed record BackupInfo(DateTime Start, DateTime Finish, long? Bytes, bo
     public TimeSpan Duration => Finish > Start ? Finish - Start : TimeSpan.Zero;
 }
 
+/// <summary>Why a backup msdb recorded doesn't count (#316).</summary>
+public enum SkippedReason
+{
+    /// <summary>It was written to NUL, which keeps nothing.</summary>
+    Discarded,
+
+    /// <summary>backupset.is_damaged: SQL Server found damage and was told to carry on.</summary>
+    Damaged,
+
+    /// <summary>A differential of a full backup that was written to NUL.</summary>
+    BaseDiscarded,
+
+    /// <summary>A differential of a full backup marked damaged.</summary>
+    BaseDamaged,
+}
+
+/// <summary>A backup that was passed over, and why.</summary>
+public sealed record SkippedBackup(DateTime Finish, SkippedReason Reason)
+{
+    /// <summary>What happened to it: "went to NUL, which keeps nothing".</summary>
+    public string ReasonText => Reason switch
+    {
+        SkippedReason.Discarded     => "went to NUL, which keeps nothing",
+        SkippedReason.Damaged       => "is marked damaged",
+        SkippedReason.BaseDiscarded => "needs a full backup that went to NUL",
+        _                           => "needs a full backup that is marked damaged",
+    };
+}
+
 /// <summary>
 /// A database as the backups query reads it: sys.databases with the newest full, differential
 /// and log backup msdb recorded for it since <see cref="CreateDate"/>. Times are the server's
@@ -61,7 +91,24 @@ public sealed record DatabaseBackupRow(
     BackupInfo? Full,
     BackupInfo? Differential,
     BackupInfo? Log,
-    bool        PreferredBackupReplica = true);
+    bool        PreferredBackupReplica = true)
+{
+    /// <summary>The newest full backup that doesn't count; <see cref="Full"/> is the newest that does.</summary>
+    public SkippedBackup? SkippedFull { get; init; }
+
+    public SkippedBackup? SkippedDifferential { get; init; }
+
+    public SkippedBackup? SkippedLog { get; init; }
+
+    /// <summary>
+    /// The first lost log backup that no full or differential that counts reaches past, or null:
+    /// the log backups after it can't be restored. Never a copy-only one, which leaves the chain alone.
+    /// </summary>
+    public SkippedBackup? LogGap { get; init; }
+
+    /// <summary>With a <see cref="LogGap"/>, when the newest log backup before it finished.</summary>
+    public DateTime? LogBeforeGap { get; init; }
+}
 
 /// <summary>A problem with a database's backups, in a sentence.</summary>
 public sealed record BackupWarning(BackupStatus Kind, string Text);
@@ -123,10 +170,33 @@ public sealed record DatabaseBackup(DatabaseBackupRow Row, DateTime ServerNow, I
     public string StateText => Row.State.Length == 0 ? string.Empty
         : char.ToUpperInvariant(Row.State[0]) + Row.State[1..].ToLowerInvariant().Replace('_', ' ');
 
-    /// <summary>Every warning, for the grid's Warnings column and the detail header.</summary>
+    /// <summary>
+    /// The newer backups that were passed over (#316), a sentence each. Not warnings: a database
+    /// whose older backups still meet the RPO is within it. A lost log backup that broke the chain has its warning.
+    /// A differential or log backup from before the last one it would be restored on top of no longer matters.
+    /// </summary>
+    public IReadOnlyList<string> Notes
+    {
+        get
+        {
+            var notes = new List<string>();
+            void Add(string type, SkippedBackup? skipped, params BackupInfo?[] counted)
+            {
+                if (skipped is not null && counted.All(c => c is null || skipped.Finish >= c.Finish))
+                    notes.Add($"The {type} backup of {skipped.Finish:yyyy-MM-dd HH:mm} doesn't count: it {skipped.ReasonText}.");
+            }
+            Add("full", Row.SkippedFull, Full);
+            Add("differential", Row.SkippedDifferential, Differential, Full);
+            if (NeedsLogBackups && Row.LogGap is null)
+                Add("log", Row.SkippedLog, Log, Differential, Full);
+            return notes;
+        }
+    }
+
+    /// <summary>Every warning, then the notes, for the grid's Warnings column and the detail header.</summary>
     public string WarningsText => !IsOnline
         ? $"{StateText}: a database that isn't online can't be backed up, so it isn't checked."
-        : Warnings.Count == 0 ? string.Empty : string.Join(" ", Warnings.Select(w => w.Text));
+        : string.Join(" ", Warnings.Select(w => w.Text).Concat(Notes));
 
     public TimeSpan? FullAge => AgeOf(Full);
     public TimeSpan? DifferentialAge => AgeOf(Differential);
@@ -139,7 +209,8 @@ public sealed record DatabaseBackup(DatabaseBackupRow Row, DateTime ServerNow, I
     /// <summary>
     /// The newest backup it could be restored to: in FULL or BULK_LOGGED recovery the last log
     /// backup (or a newer full or differential); otherwise the last full or differential. A
-    /// differential needs a full to restore on top of. Null when there's nothing to restore.
+    /// differential needs a full to restore on top of. After a lost log backup, no later log backup
+    /// counts (#316). Null when there's nothing to restore.
     /// </summary>
     public DateTime? RecoveryPoint
     {
@@ -151,8 +222,8 @@ public sealed record DatabaseBackup(DatabaseBackupRow Row, DateTime ServerNow, I
             var newest = Full.Finish;
             if (Differential is { } diff && diff.Finish > newest)
                 newest = diff.Finish;
-            if (UsesLogBackups && Log is { } log && log.Finish > newest)
-                newest = log.Finish;
+            if (UsesLogBackups && (Row.LogGap is null ? Log?.Finish : Row.LogBeforeGap) is { } log && log > newest)
+                newest = log;
             return newest;
         }
     }
@@ -185,8 +256,8 @@ public sealed record DatabaseBackup(DatabaseBackupRow Row, DateTime ServerNow, I
         if (row.Full is null)
         {
             warnings.Add(new(BackupStatus.NoFullBackup,
-                $"No full backup since it was created or restored ({row.CreateDate:yyyy-MM-dd HH:mm}): there is nothing to restore it from." +
-                (db.NeedsLogBackups ? " Log backups can't start until there is one." : "")));
+                $"No {(row.SkippedFull is null ? "" : "usable ")}full backup since it was created or restored ({row.CreateDate:yyyy-MM-dd HH:mm}): there is nothing to restore it from." +
+                (db.NeedsLogBackups && !row.LogChainStarted ? " Log backups can't start until there is one." : "")));
             return db;
         }
 
@@ -202,6 +273,15 @@ public sealed record DatabaseBackup(DatabaseBackupRow Row, DateTime ServerNow, I
                 $"In {row.RecoveryModel} recovery, but its log chain hasn't started (e.g. it was switched from SIMPLE after " +
                 "the last full backup), so no log backup can be taken and the log is truncated as in SIMPLE. A full or " +
                 "differential backup starts the chain again."));
+        else if (row.LogGap is { } gap)
+            warnings.Add(new(BackupStatus.LogChainBroken,
+                $"The log backup of {gap.Finish:yyyy-MM-dd HH:mm} {gap.ReasonText}, so " +
+                (gap.Reason == SkippedReason.Damaged ? "the log chain can't be relied on: the log backups after it may not restore"
+                                                     : "the log chain is broken: the log backups after it can't be restored") +
+                " until there is a new full or differential backup."));
+        else if (row.Log is null && row.SkippedLog is not null)
+            warnings.Add(new(BackupStatus.NoLogBackup,
+                $"In {row.RecoveryModel} recovery with no usable log backup: only the last full or differential backup can be restored."));
         else if (row.Log is null)
             warnings.Add(new(BackupStatus.NoLogBackup,
                 $"In {row.RecoveryModel} recovery but never had a log backup: the log keeps growing, and only the last full " +

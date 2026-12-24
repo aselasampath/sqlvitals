@@ -385,10 +385,10 @@ public sealed partial class BackupsViewModel : PageViewModel
     private static string DetailOf(DatabaseBackup db)
     {
         var parts = new List<string>();
+        if (db.Status == BackupStatus.Ok)
+            parts.Add("Its backups are within the ages set above.");
         if (db.WarningsText.Length > 0)
             parts.Add(db.WarningsText);
-        else
-            parts.Add("Its backups are within the ages set above.");
 
         if (db.RecoveryPoint is { } point)
             parts.Add($"Newest point it can be restored to: {point:yyyy-MM-dd HH:mm:ss} ({DatabaseBackup.FormatAge(db.DataAtRisk)} ago).");
