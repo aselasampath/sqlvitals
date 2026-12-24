@@ -19,14 +19,8 @@
                                VerticalAlignment="Center" Margin="0,0,6,0" />
                     <ComboBox x:Name="CmbMetric"
                               Width="200" Height="26" FontSize="11"
-                              Background="{StaticResource BgCard}" Foreground="{StaticResource TextPrimary}"
-                              BorderBrush="{StaticResource Border}" VerticalContentAlignment="Center"
                               ItemsSource="{Binding MetricNames}" SelectedIndex="{Binding MetricIndex}"
-                              Margin="0,0,20,0">
-                        <ComboBox.ItemContainerStyle>
-                            <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DarkComboItem}"/>
-                        </ComboBox.ItemContainerStyle>
-                    </ComboBox>
+                              Margin="0,0,20,0"/>
 
                     <!-- Interval -->
                     <TextBlock Text="Interval:"
@@ -34,16 +28,10 @@
                                VerticalAlignment="Center" Margin="0,0,6,0" />
                     <ComboBox x:Name="CmbInterval"
                               Width="80" Height="26" FontSize="11"
-                              Background="{StaticResource BgCard}" Foreground="{StaticResource TextPrimary}"
-                              BorderBrush="{StaticResource Border}" VerticalContentAlignment="Center"
                               ItemsSource="{Binding IntervalNames}" SelectedIndex="{Binding IntervalIndex}"
                               IsEnabled="{Binding IsLive}"
                               ToolTip="How often the waits are read while live. Resume (▶) in the top bar starts reading, Pause stops it."
-                              Margin="0,0,8,0">
-                        <ComboBox.ItemContainerStyle>
-                            <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DarkComboItem}"/>
-                        </ComboBox.ItemContainerStyle>
-                    </ComboBox>
+                              Margin="0,0,8,0"/>
 
                     <!-- Countdown badge -->
                     <Border Background="{StaticResource BgCard}" BorderBrush="{StaticResource Border}" BorderThickness="1"

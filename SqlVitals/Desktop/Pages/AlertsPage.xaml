@@ -58,7 +58,7 @@
                           ItemsSource="{Binding Connections}" SelectedItem="{Binding SelectedConnection}" DisplayMemberPath="Name"
                           ToolTip="Show every connection's alerts, or one connection's. Alerts of a deleted connection show under All connections.">
                     <ComboBox.ItemContainerStyle>
-                        <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DarkComboItem}">
+                        <Style TargetType="ComboBoxItem" BasedOn="{StaticResource ComboItem}">
                             <Setter Property="ToolTip" Value="{Binding Summary}"/>
                         </Style>
                     </ComboBox.ItemContainerStyle>

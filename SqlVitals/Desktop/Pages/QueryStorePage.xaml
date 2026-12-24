@@ -51,7 +51,7 @@
                     <Setter Property="Background" Value="#1FF59E0B"/>
                 </DataTrigger>
                 <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="#337C3AED"/>
+                    <Setter Property="Background" Value="{DynamicResource SelectionWash}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -245,7 +245,7 @@
             </StackPanel>
         </Border>
 
-        <TabControl Grid.Row="1" x:Name="Tabs" Background="Transparent" BorderThickness="0"
+        <TabControl Grid.Row="1" x:Name="Tabs"
                     SelectedIndex="{Binding SelectedTab}">
 
             <!-- ── Top Queries (SSMS: Top Resource Consuming Queries) ──────── -->

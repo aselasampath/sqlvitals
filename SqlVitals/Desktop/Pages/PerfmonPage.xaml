@@ -10,16 +10,10 @@
         <BooleanToVisibilityConverter x:Key="Visible"/>
 
         <!-- Flat button for Select All / Clear All -->
-        <Style x:Key="FlatBtn" TargetType="Button">
+        <Style x:Key="FlatBtn" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
             <Setter Property="Height"           Value="24"/>
             <Setter Property="Padding"          Value="10,0"/>
-            <Setter Property="Background"       Value="{StaticResource BgCard}"/>
-            <Setter Property="Foreground"       Value="{StaticResource TextPrimary}"/>
-            <Setter Property="BorderBrush"      Value="{StaticResource Border}"/>
-            <Setter Property="BorderThickness"  Value="1"/>
-            <Setter Property="FontFamily"       Value="Segoe UI"/>
             <Setter Property="FontSize"         Value="11"/>
-            <Setter Property="Cursor"           Value="Hand"/>
         </Style>
 
         <!-- Checkbox style to match dark theme -->
@@ -46,16 +40,10 @@
                            VerticalAlignment="Center" Margin="0,0,6,0"
                            FontFamily="Segoe UI" FontSize="12"/>
                 <ComboBox x:Name="CmbInterval" Width="80" Height="26"
-                          Background="{StaticResource BgCard}" Foreground="{StaticResource TextPrimary}"
-                          BorderBrush="{StaticResource Border}"
                           FontFamily="Segoe UI" FontSize="12"
                           ToolTip="How often the counters are read while live. Resume (▶) in the top bar starts reading, Pause stops it."
                           ItemsSource="{Binding IntervalNames}" SelectedIndex="{Binding IntervalIndex}"
-                          IsEnabled="{Binding IsLive}">
-                    <ComboBox.ItemContainerStyle>
-                        <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DarkComboItem}"/>
-                    </ComboBox.ItemContainerStyle>
-                </ComboBox>
+                          IsEnabled="{Binding IsLive}"/>
                 <Border Margin="8,0,0,0" Background="{StaticResource BgCard}"
                         BorderBrush="{StaticResource Border}" BorderThickness="1"
                         CornerRadius="3" Padding="6,0" Height="26" VerticalAlignment="Center"
@@ -94,14 +82,8 @@
                     <!-- Group preset dropdown -->
                     <ComboBox x:Name="CmbGroup" DockPanel.Dock="Top"
                               Height="28" Margin="0,0,0,8"
-                              Background="{StaticResource BgCard}" Foreground="{StaticResource TextPrimary}"
-                              BorderBrush="{StaticResource Border}"
                               FontFamily="Segoe UI" FontSize="12"
-                              ItemsSource="{Binding GroupChoices}" SelectedItem="{Binding Group}">
-                        <ComboBox.ItemContainerStyle>
-                            <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DarkComboItem}"/>
-                        </ComboBox.ItemContainerStyle>
-                    </ComboBox>
+                              ItemsSource="{Binding GroupChoices}" SelectedItem="{Binding Group}"/>
 
                     <!-- Select All / Clear All -->
                     <Grid DockPanel.Dock="Top" Margin="0,0,0,8">

@@ -26,9 +26,7 @@
          lists on tabs the Navigator keeps. A missing index's CREATE statement is in the drawer. Bound to
          IndexHealthViewModel (#187). -->
     <controls:PageShell x:Name="Shell" Margin="20" Title="Index Health" PageKey="IndexHealth">
-        <TabControl x:Name="Tabs" Background="{StaticResource BgDeep}" SelectedIndex="{Binding TabIndex}"
-                    BorderBrush="{StaticResource Border}"
-                    Foreground="{StaticResource TextPrimary}">
+        <TabControl x:Name="Tabs" SelectedIndex="{Binding TabIndex}">
 
             <!-- Missing Indexes tab -->
             <TabItem x:Name="TabMissing" Header="Missing Indexes">
@@ -233,8 +231,6 @@
                         </DockPanel>
                         <DataGrid x:Name="UsageGrid" ItemsSource="{Binding Usage}" SelectedItem="{Binding SelectedUsage}" CanUserAddRows="False"
                                   IsReadOnly="True" AutoGenerateColumns="False"
-                                  RowBackground="{StaticResource BgDeep}"
-                                  AlternatingRowBackground="{StaticResource BgSidebar}"
                                   Foreground="{StaticResource TextPrimary}"
                                   BorderBrush="{StaticResource Border}" GridLinesVisibility="Horizontal"
                                   HorizontalGridLinesBrush="{StaticResource Border}">
@@ -331,8 +327,6 @@
                         <DataGrid x:Name="FragGrid" ItemsSource="{Binding Fragmentation}" SelectedItem="{Binding SelectedFragmentation}" CanUserAddRows="False" MouseDoubleClick="Grid_MouseDoubleClick"
                                   IsReadOnly="True" AutoGenerateColumns="False"
                                   SelectionMode="Extended" SelectionUnit="FullRow"
-                                  RowBackground="{StaticResource BgDeep}"
-                                  AlternatingRowBackground="{StaticResource BgSidebar}"
                                   Foreground="{StaticResource TextPrimary}"
                                   BorderBrush="{StaticResource Border}" GridLinesVisibility="Horizontal"
                                   HorizontalGridLinesBrush="{StaticResource Border}">

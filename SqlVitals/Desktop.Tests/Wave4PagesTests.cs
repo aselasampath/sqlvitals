@@ -293,7 +293,7 @@ public sealed class Wave4PagesTests : IDisposable
         {
             await page.ViewModel.OnNavigatedToAsync();
             Assert.Equal("● Start", page.BtnTrace.Content);
-            Assert.Equal(Colour(page, "Success"), ((SolidColorBrush)page.BtnTrace.Foreground).Color);
+            Assert.Equal(Colour(page, "SuccessText"), ((SolidColorBrush)page.BtnTrace.Foreground).Color);
             TemplateRolloutTests.Click(page.BtnTrace);   // Start
             page.ViewModel.PrepareForShutdown();   // no timed poll during the test: one read, below
             await page.ViewModel.RefreshAsync();
@@ -301,7 +301,7 @@ public sealed class Wave4PagesTests : IDisposable
         {
             TemplateRolloutTests.AssertLaidOut(page.Shell, page.CallsGrid, minDetail: 300);
             Assert.Equal(("■ Stop", true), (page.BtnTrace.Content, page.BtnTrace.IsChecked));
-            Assert.Equal(Colour(page, "Warning"), ((SolidColorBrush)page.BtnTrace.Foreground).Color);
+            Assert.Equal(Colour(page, "WarningText"), ((SolidColorBrush)page.BtnTrace.Foreground).Color);
             Assert.Equal(4, page.CallsGrid.Items.Count);
             Assert.Equal("dbo.usp_ShipOrder", ((SpTraceCall)page.CallsGrid.Items[0]).Event.ObjectName);   // newest first
             Assert.Equal(Visibility.Collapsed, page.TxtNoCalls.Visibility);
@@ -343,7 +343,7 @@ public sealed class Wave4PagesTests : IDisposable
             TemplateRolloutTests.Click(page.BtnTrace);
             Assert.Equal(1, stops);
             Assert.Equal(("● Start", false), (page.BtnTrace.Content, page.BtnTrace.IsChecked));
-            Assert.Equal(Colour(page, "Success"), ((SolidColorBrush)page.BtnTrace.Foreground).Color);
+            Assert.Equal(Colour(page, "SuccessText"), ((SolidColorBrush)page.BtnTrace.Foreground).Color);
             TemplateRolloutTests.Click(page.BtnClear);
             Assert.Equal(Visibility.Visible, page.TxtNoCalls.Visibility);
             Assert.Equal("No calls captured yet.", page.TxtNoCalls.Text);

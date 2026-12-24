@@ -31,7 +31,7 @@ public sealed class ThemeContrastTests
         ["TextPrimary"]        = [.. Anywhere, "BgSidebar + HoverWash", "SecondaryButtonHoverFill", "BgCard + HealthGoodTint", "BgCard + HealthWarningTint",
                                   "BgCard + HealthCriticalTint", "BgCard + HealthNoneTint", "BgDeep + HealthWarningTint",
                                   "BgCard + ConnectionActiveTint", "BgCard + ConnectionBackgroundTint"],
-        ["TextMuted"]          = [.. Anywhere, "BgSidebar + HoverWash", "BgCard + HealthNoneTint", $"BgDeep + {PurpleHint}", $"BgCard + {PurpleHint}"],
+        ["TextMuted"]          = [.. Anywhere, "BgSidebar + HoverWash", "BgCard + HealthNoneTint", $"BgDeep + {PurpleHint}", $"BgCard + {PurpleHint}", "GridHeaderFill"],
         ["SuccessText"]        = [.. Anywhere, "BgCard + HealthGoodTint"],
         ["WarningText"]        = [.. Anywhere, "BgCard + HealthWarningTint", $"BgCard + {AmberHint}"],
         ["DangerText"]         = [.. Anywhere, "BgCard + HealthCriticalTint", $"BgDeep + {RedHint}"],
@@ -47,18 +47,10 @@ public sealed class ThemeContrastTests
         ["StaleText"]          = [.. Anywhere],
         // The sidebar's page on screen, and Settings' menu.
         ["NavActiveText"]      = ["BgSidebar + NavActiveFill", "BgDeep + NavActiveFill", "BgCard + NavActiveFill"],
-        ["PrimaryButtonText"]  = ["PrimaryButtonFill"],
+        ["PrimaryButtonText"]  = ["PrimaryButtonFill", "PrimaryButtonHoverFill"],
+        ["ComboItemSelectedText"] = ["BgCard + ComboItemSelectedFill"],
         ["CountBadgeText"]     = ["CountBadgeFill"],
         ["OnAccentText"]       = ["Accent"],
-    };
-
-    // ── PR 3 of #320 (control templates) ─────────────────────────────────
-    // Not checked: only its values fix these. MOVE THEM UP into the table once it is merged, and empty this.
-    private static readonly Dictionary<string, string[]> UntilPr3 = new()
-    {
-        ["TextMuted"]             = ["GridHeaderFill"],
-        ["PrimaryButtonText"]     = ["PrimaryButtonHoverFill"],
-        ["ComboItemSelectedText"] = ["ComboItemSelectedFill"],
     };
 
     [Theory]
@@ -79,7 +71,7 @@ public sealed class ThemeContrastTests
     [Fact]
     public void EveryTextKeyOfTheThemes_IsInTheTable()
     {
-        var missing = TextKeys().Except(WrittenOn.Keys).Except(UntilPr3.Keys).ToList();
+        var missing = TextKeys().Except(WrittenOn.Keys).ToList();
 
         Assert.True(missing.Count == 0, $"Say in {nameof(WrittenOn)} what these are written on: " + string.Join(", ", missing));
         Assert.Empty(WrittenOn.Keys.Except([.. TextKeys(), "TextPrimary", "TextMuted"]));

@@ -1,7 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <!-- Colours, and the few values that differ between the themes. The controls' styles are in Controls.xaml (#320). -->
+    <!-- The theme's colours. The controls' styles are in Controls.xaml (#320). -->
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="/SqlVitals.Desktop;component/Styles/Controls.xaml" />
     </ResourceDictionary.MergedDictionaries>
@@ -148,19 +148,20 @@
     <!-- The page on screen, in the sidebar -->
     <SolidColorBrush x:Key="NavActiveFill" Color="#337C3AED" />
     <SolidColorBrush x:Key="NavActiveText" Color="#FFA78BFA" />
-    <!-- RefreshButton, a page's main button: filled, so it needs no border -->
+    <!-- RefreshButton, a page's main button. Its text is white, so it is darker under the mouse, not lighter. -->
     <SolidColorBrush x:Key="PrimaryButtonFill"       Color="{StaticResource AccentColor}" />
     <SolidColorBrush x:Key="PrimaryButtonText"       Color="#FFFFFFFF" />
     <SolidColorBrush x:Key="PrimaryButtonBorder"     Color="{StaticResource AccentColor}" />
-    <SolidColorBrush x:Key="PrimaryButtonHoverFill"  Color="{StaticResource AccentLightColor}" />
-    <Thickness x:Key="PrimaryButtonBorderThickness">0</Thickness>
-    <FontWeight x:Key="PrimaryButtonWeight">Normal</FontWeight>
+    <SolidColorBrush x:Key="PrimaryButtonHoverFill"  Color="#FF6D28D9" />
     <SolidColorBrush x:Key="SecondaryButtonHoverFill" Color="#FF24243A" />
     <SolidColorBrush x:Key="ButtonHoverBorder"        Color="{StaticResource AccentLightColor}" />
-    <!-- Grids -->
-    <SolidColorBrush x:Key="GridHeaderFill" Color="#22FFFFFF" />
+    <!-- Grids. The header is opaque: the one past the last column is painted over the row's own. -->
+    <SolidColorBrush x:Key="GridHeaderFill" Color="#FF2D2D44" />
     <SolidColorBrush x:Key="GridRowStripe"  Color="#0DFFFFFF" />
     <SolidColorBrush x:Key="GridRowHover"   Color="#15FFFFFF" />
+    <!-- A scrollbar's thumb: 3:1 or more on a card and on the page -->
+    <SolidColorBrush x:Key="ScrollThumb"      Color="{StaticResource TextDisabledColor}" />
+    <SolidColorBrush x:Key="ScrollThumbHover" Color="{StaticResource TextMutedColor}" />
     <!-- An item in a combo box's list -->
     <SolidColorBrush x:Key="ComboItemFill"         Color="#FF1E1E2E" />
     <SolidColorBrush x:Key="ComboItemSelectedFill" Color="#447C3AED" />

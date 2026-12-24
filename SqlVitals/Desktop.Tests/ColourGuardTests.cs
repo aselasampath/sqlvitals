@@ -24,18 +24,16 @@ public sealed class ColourGuardTests
         ["Controls/ProcessMapControl.xaml"]          = 15,
         ["Controls/QuickSwitcherOverlay.xaml"]       = 1,
         ["Controls/SidebarStyles.xaml"]              = 2,
-        ["Pages/ConfigChecksPage.xaml"]              = 2,
+        ["Pages/ConfigChecksPage.xaml"]              = 1,
         ["Pages/ExportPage.xaml"]                    = 10,
-        ["Pages/FileIoPage.xaml"]                    = 3,
+        ["Pages/FileIoPage.xaml"]                    = 2,
         ["Pages/LiveMetricsDashboardPage.xaml"]      = 19,
         ["Pages/PlanCacheHealthPage.xaml"]           = 15,
-        ["Pages/ProcessesPage.xaml"]                 = 1,
-        ["Pages/QueryStorePage.xaml"]                = 2,
-        ["Pages/SecurityAuditPage.xaml"]             = 2,
-        ["Pages/Settings/ConnectionEditor.xaml"]     = 2,
+        ["Pages/QueryStorePage.xaml"]                = 1,
+        ["Pages/SecurityAuditPage.xaml"]             = 1,
+        ["Pages/Settings/ConnectionEditor.xaml"]     = 1,
         ["Pages/Settings/SettingsStyles.xaml"]       = 1,
         ["Pages/SettingsPage.xaml"]                  = 2,
-        ["Pages/SpTracePage.xaml"]                   = 1,
         ["Pages/StaleStatisticsPage.xaml"]           = 2,
         ["Windows/QueryExecutionPlanWindow.xaml"]    = 1,
         ["Windows/SqlScriptWindow.xaml"]             = 1,
@@ -93,15 +91,6 @@ public sealed class ColourGuardTests
         Assert.Empty(light.Except(dark));
     }
 
-    // ── PR 3 of #320 (control templates) ─────────────────────────────────
-    // The coloured text its styles take over. EMPTY THIS SECTION once it is merged.
-    private static readonly string[] TextColoursUntilPr3 =
-    [
-        "Pages/ProcessesPage.xaml: Success on BtnAutoRefresh",
-        "Pages/SpTracePage.xaml: Success on BtnTrace",
-        "Pages/Settings/ConnectionEditor.xaml: Accent on Setter",   // the selected tab
-    ];
-
     /// <summary>
     /// Text takes a text key (#320): Success, Warning, Danger, Accent and the health, state and chart
     /// colours are for dots, borders and lines, and too faint for words in one theme or the other.
@@ -116,12 +105,11 @@ public sealed class ColourGuardTests
             .ToList();
         var code = AppTrees.SelectMany(tree => ColourRules.TextColoursInCode(tree, DesktopSource.Relative(tree.FilePath)))
             .Select(o => (Where: $"{o.File}: {o.Name}", o.Line));
-        var found = xaml.Concat(code).Where(o => !TextColoursUntilPr3.Contains(o.Where)).Select(o => $"{o.Where} (line {o.Line})").ToList();
+        var found = xaml.Concat(code).Select(o => $"{o.Where} (line {o.Line})").ToList();
 
         Assert.True(found.Count == 0,
             "Write text in a text key: SuccessText, WarningText, DangerText, AccentText, InfoText, TextMuted; with the HealthBrush converter, " +
             "ConverterParameter=Text (docs/Architecture.md, UI conventions).\n" + string.Join('\n', found));
-        Assert.Empty(TextColoursUntilPr3.Except(xaml.Select(o => o.Where)));
     }
 
     /// <summary>
