@@ -38,7 +38,8 @@ public static class TraceCalls
 {
     /// <summary>
     /// XE timestamps are in whole milliseconds, so a call that began as its caller did can read as
-    /// beginning up to a millisecond before it.
+    /// beginning up to a millisecond before it. So can one that began just after another ended, which
+    /// then reads as that one's caller: <see cref="Separate"/> tells those apart, where the text can.
     /// </summary>
     internal static readonly TimeSpan Slack = TimeSpan.FromMilliseconds(1);
 
@@ -126,6 +127,9 @@ public static class TraceCalls
             unparented.Add(call);
         }
 
+        for (int i = 0; i < calls.Count; i++)
+            if (calls[i] is { IsQuery: true, Event.Text: { RunsEveryCall: true, Calls.Count: > 1 } text })
+                Separate(calls, i, text);
         foreach (var client in calls.Where(c => c.IsClient))
             TakeOwn(client);
         if (request.Errors.Count > 0)
@@ -138,6 +142,97 @@ public static class TraceCalls
         foreach (var call in calls.Where(c => c.SameCallAs is null && !IsLeftOut(c, capture)))
             found.Add((Math.Min(call.Index, Math.Min(call.Own?.Index ?? call.Index, call.Cost?.Index ?? call.Index)), Row(call, new(CalledBy(call), Level(call)))));
     }
+
+    // Calls under a millisecond, one after the other, read as each inside the next (Slack, #316). A
+    // batch's text, where every EXEC in it runs, says which calls it made: they are the ones that match
+    // that list, in order, where only one choice does. Only a call that may have ended before each of
+    // those it reads as inside began is taken out of them; the rest are left as the times have them.
+    private static void Separate(List<Call> calls, int clientAt, CallText text)
+    {
+        var written = text.Calls;
+        var client = calls[clientAt];
+        if (client.Children.Count == 0 || client.Children.Count >= written.Count)
+            return;   // as many as it wrote, or more: nothing is hidden inside another
+
+        // The calls in it, in the order they ended: each one's own are right before it.
+        var inside = new List<Call>();
+        var open   = new Stack<Call>(client.Children);
+        while (open.TryPop(out var call))
+        {
+            inside.Add(call);
+            foreach (var child in call.Children)
+                open.Push(child);
+        }
+        inside.Reverse();
+
+        // Each choice left open costs a look: past this many, it would hold up a poll.
+        long spare = inside.Count - written.Count;
+        if (spare < 0 || written.Count * (spare + 1) * (spare + 1) > MaxLooks)
+            return;
+
+        var at    = new Dictionary<Call, int>(inside.Count);
+        var first = new int[inside.Count];        // where the calls inside it begin: itself when it made none
+        var began = new DateTime[inside.Count];   // when the first of those it reads as inside began
+        for (int i = 0; i < inside.Count; i++)
+        {
+            at[inside[i]] = i;
+            first[i] = inside[i].Children is [var earliest, ..] ? first[at[earliest]] : i;
+        }
+        for (int i = inside.Count - 1; i >= 0; i--)
+        {
+            var parent = inside[i].Parent!;
+            began[i] = parent == client ? DateTime.MaxValue
+                     : began[at[parent]] < parent.Event.StartTime ? began[at[parent]] : parent.Event.StartTime;
+        }
+        bool CanBe(int call, int place) =>
+            (began[call] == DateTime.MaxValue || inside[call].Event.EventTime < began[call] + Slack) && IsCallAsWritten(inside[call], written[place], text.Query);
+
+        // From the last call written back to the first: which calls can be that one, each with the one
+        // after it, or -1 where there is more than one way to get there.
+        if (!CanBe(inside.Count - 1, written.Count - 1))
+            return;
+        var ways = new Dictionary<int, int>[written.Count];
+        ways[^1] = new() { [inside.Count - 1] = inside.Count };
+        for (int place = written.Count - 1; place > 0; place--)
+        {
+            var before = ways[place - 1] = [];
+            foreach (var (call, next) in ways[place])
+                for (int i = Math.Max(first[call] - 1, place - 1); i < call; i++)
+                    if (CanBe(i, place - 1))
+                        before[i] = next < 0 || before.ContainsKey(i) ? -1 : call;
+        }
+
+        var starts = ways[0].Where(w => first[w.Key] == 0).ToList();
+        if (starts is not [var only] || only.Value < 0)
+            return;   // it doesn't line up, or does in more ways than one
+
+        client.Children.Clear();
+        for (int place = 0, i = only.Key; place < written.Count; i = ways[place++][i])
+        {
+            var call = inside[i];
+            if (call.Parent != client)
+                call.Parent!.Children.Remove(call);
+            call.Parent = client;
+            client.Children.Add(call);
+        }
+    }
+
+    private const long MaxLooks = 200_000;
+
+    // By its name, its EXEC, which is in the batch's text as it was written, and the values both
+    // texts have. A call another procedure made is mostly written otherwise.
+    private static bool IsCallAsWritten(Call call, ProcedureCall written, string? batch)
+    {
+        if (!SameProcedure(call.Event.ObjectName, written.Procedure))
+            return false;
+        if (batch is not null && call.Event.Statement?.Trim(ExecEnds) is { Length: > 0 } exec && !batch.Contains(exec, StringComparison.Ordinal))
+            return false;
+        return call.Event.Text is not { IsOneCall: true, Calls: [var own] }
+               || own.Parameters.Any(p => !p.IsValue) || written.Parameters.Any(p => !p.IsValue)
+               || own.Parameters.SequenceEqual(written.Parameters);
+    }
+
+    private static readonly char[] ExecEnds = [' ', '\t', '\r', '\n', ';'];
 
     // Which of the calls a client's event holds is the procedure it called, and so the same call read
     // twice: the longest module_end of that name (a recursive call inside is the shorter one). A name
@@ -176,7 +271,7 @@ public static class TraceCalls
         raisedIn.Errors.Add(error);
         raisedIn.Error ??= error;
 
-        // Two calls within a millisecond, one after the other, read as one in the other (Inside). That
+        // Two calls within a millisecond, one after the other, can read as one in the other (Inside). That
         // the second failed would be a guess, so only a caller that surely began before this one ended
         // is told of it, and the client's event, which is never a guess.
         for (var call = raisedIn.Parent; call is not null; call = call.Parent)
@@ -278,13 +373,20 @@ public static class TraceCalls
     // Began after the caller began, give or take the timestamps' millisecond, and ended after it
     // began. The timestamps are whole milliseconds, so a call under a millisecond that ended just
     // before the next began can still read as inside it: reading it as nested keeps it out of
-    // Top-level only, where reading a real child as its caller's sibling would count it twice.
+    // Top-level only, where reading a real child as its caller's sibling would count it twice. Those a
+    // batch made are taken back out by its text, where that is certain (Separate).
+    // A client's event gets that millisecond on the end too (#316): its first call can be stamped as
+    // ending before it began, and would read as nobody's. What ran before it isn't taken in, unless its
+    // own client's event was lost: that one comes between them, and is never inside. So does a statement's
+    // own procedure, which its event names: that procedure's call before it ended between them too.
     // A client's event is never inside another call. sp_reset_connection comes in the same request,
     // just before the call it resets for, and would otherwise read as called by it (seen on SQL
     // Server 2019-2025).
     private static bool Inside(Call call, Call caller) =>
         !call.IsClient
-        && call.Event.StartTime >= caller.Event.StartTime - Slack && call.Event.EventTime >= caller.Event.StartTime;
+        && call.Event.StartTime >= caller.Event.StartTime - Slack
+        && (call.Event.EventTime >= caller.Event.StartTime || (caller.IsClient || call.IsStatement && SameProcedure(call.Event.ObjectName, caller.Event.ObjectName))
+               && call.Event.EventTime + Slack > caller.Event.StartTime);
 
     // The procedure a client's event names, ended just before it in its request: the same call,
     // though the client's event can be stamped some milliseconds late, and so read as starting after
