@@ -16,10 +16,12 @@ public class BackupRepository(SqlTarget target, ServerCapabilitiesCache? capabil
     // One row per database except tempdb and snapshots, which can't be backed up. backupset is
     // matched by name, so only backups finished since the database was created (or restored,
     // which sets create_date) count: older ones are of an earlier database with the same name.
-    // It is read once: ranked per database and type, the newest of each kept, then pivoted.
+    // Ranked per database and type, the newest of each kept, then pivoted. One written to NUL or
+    // marked damaged doesn't count, nor a differential of such a full (#316): the newest passed
+    // over is returned with the reason, and where a lost log backup breaks the chain.
     // last_log_backup_lsn is NULL while a log backup can't be taken (SIMPLE, or no full backup
     // since the log chain was broken). @windowMinutes, for the health check (#174), reads only
-    // the backups that finished within it; the page passes NULL for all of them.
+    // the backups that finished within it (a differential's full is looked up at any age); the page passes NULL for all of them.
     internal static readonly string DatabasesSql = SqlScripts.Get("Backup/Databases");
 
     internal static readonly string HistorySql = SqlScripts.Get("Backup/History");
@@ -97,7 +99,24 @@ public class BackupRepository(SqlTarget target, ServerCapabilitiesCache? capabil
         Backup((DateTime?)r.FullStart, (DateTime?)r.FullFinish, (long?)r.FullBytes, (int?)r.FullCopyOnly, (string?)r.FullDevice),
         Backup((DateTime?)r.DiffStart, (DateTime?)r.DiffFinish, (long?)r.DiffBytes, (int?)r.DiffCopyOnly, (string?)r.DiffDevice),
         Backup((DateTime?)r.LogStart,  (DateTime?)r.LogFinish,  (long?)r.LogBytes,  (int?)r.LogCopyOnly,  (string?)r.LogDevice),
-        (int?)r.PreferredBackupReplica != 0);
+        (int?)r.PreferredBackupReplica != 0)
+    {
+        SkippedFull         = Skipped((DateTime?)r.SkippedFullFinish, (string?)r.SkippedFullReason),
+        SkippedDifferential = Skipped((DateTime?)r.SkippedDiffFinish, (string?)r.SkippedDiffReason),
+        SkippedLog          = Skipped((DateTime?)r.SkippedLogFinish,  (string?)r.SkippedLogReason),
+        LogGap              = Skipped((DateTime?)r.LogGapFinish,      (string?)r.LogGapReason),
+        LogBeforeGap        = (DateTime?)r.LogBeforeGap,
+    };
+
+    private static SkippedBackup? Skipped(DateTime? finish, string? reason) =>
+        finish is not { } end ? null : new SkippedBackup(end, reason switch
+        {
+            "NUL"          => SkippedReason.Discarded,
+            "DAMAGED"      => SkippedReason.Damaged,
+            "BASE_NUL"     => SkippedReason.BaseDiscarded,
+            "BASE_DAMAGED" => SkippedReason.BaseDamaged,
+            _              => throw new InvalidOperationException($"Unknown reason for passing over a backup: {reason}"),
+        });
 
     private static BackupInfo? Backup(DateTime? start, DateTime? finish, long? bytes, int? copyOnly, string? device) =>
         finish is { } end ? new BackupInfo(start ?? end, end, bytes, copyOnly == 1, device) : null;

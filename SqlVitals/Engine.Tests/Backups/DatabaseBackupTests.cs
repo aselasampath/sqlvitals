@@ -228,6 +228,104 @@ public class DatabaseBackupTests
     public void FormatAge_shows_the_units_that_matter(int seconds, string expected) =>
         Assert.Equal(expected, DatabaseBackup.FormatAge(TimeSpan.FromSeconds(seconds)));
 
+    // ── Backups that don't count (#316) ──────────────────────────────────────
+
+    private static SkippedBackup Skipped(TimeSpan age, SkippedReason reason = SkippedReason.Discarded) => new(Now - age, reason);
+
+    [Fact]
+    public void A_database_backed_up_only_to_nul_has_no_usable_full_backup()
+    {
+        var db = Check(Row() with { SkippedFull = Skipped(TimeSpan.FromHours(2)) });
+
+        Assert.Equal(BackupStatus.NoFullBackup, db.Status);
+        Assert.True(db.IsCritical);
+        Assert.Null(db.RecoveryPoint);
+        Assert.Equal("everything", db.DataAtRiskText);
+        Assert.Contains("No usable full backup since", db.WarningsText);
+        Assert.Contains("The full backup of 2026-09-26 10:00 doesn't count: it went to NUL, which keeps nothing.", db.WarningsText);
+    }
+
+    [Theory]
+    [InlineData(SkippedReason.Discarded,     "it went to NUL")]
+    [InlineData(SkippedReason.Damaged,       "it is marked damaged")]
+    [InlineData(SkippedReason.BaseDiscarded, "it needs a full backup that went to NUL")]
+    [InlineData(SkippedReason.BaseDamaged,   "it needs a full backup that is marked damaged")]
+    public void A_newer_backup_passed_over_is_named_and_leaves_the_status_alone(SkippedReason reason, string text)
+    {
+        var db = Check(Row(recovery: "SIMPLE", full: Ago(2 * Day)) with { SkippedDifferential = Skipped(Day, reason) });
+
+        Assert.Equal(BackupStatus.Ok, db.Status);
+        Assert.False(db.NeedsAttention);
+        Assert.Contains(text, db.WarningsText);
+        Assert.Equal(Now - 2 * Day, db.RecoveryPoint);
+    }
+
+    [Fact]
+    public void A_backup_passed_over_that_is_older_than_one_that_counts_is_not_mentioned()
+    {
+        var db = Check(Row(full: Ago(Day), log: Ago(TimeSpan.FromMinutes(5))) with
+        {
+            SkippedFull = Skipped(2 * Day),
+            SkippedLog  = Skipped(TimeSpan.FromMinutes(20)),
+        });
+
+        Assert.Equal(BackupStatus.Ok, db.Status);
+        Assert.Empty(db.WarningsText);
+    }
+
+    [Fact]
+    public void A_full_backup_to_nul_does_not_hide_that_the_last_real_one_is_overdue()
+    {
+        var db = Check(Row(recovery: "SIMPLE", full: Ago(9 * Day)) with { SkippedFull = Skipped(TimeSpan.FromHours(1)) });
+
+        Assert.Equal(BackupStatus.FullOverdue, db.Status);
+        Assert.Contains("Last full backup 9 d ago", db.WarningsText);
+        Assert.Contains("doesn't count", db.WarningsText);
+    }
+
+    [Fact]
+    public void A_lost_log_backup_breaks_the_chain_though_a_newer_one_is_in_time()
+    {
+        var row = Row(full: Ago(Day), log: Ago(TimeSpan.FromMinutes(5))) with
+        {
+            SkippedLog   = Skipped(TimeSpan.FromHours(2)),
+            LogGap       = Skipped(TimeSpan.FromHours(2)),
+            LogBeforeGap = Now - TimeSpan.FromHours(3),
+        };
+        var db = Check(row);
+
+        Assert.Equal(BackupStatus.LogChainBroken, db.Status);
+        Assert.True(db.LogIsOverdue);
+        Assert.Contains("The log backup of 2026-09-26 10:00 went to NUL", db.WarningsText);
+        Assert.Contains("until there is a new full or differential backup", db.WarningsText);
+        // The point it can be restored to is before the gap, not the newest log backup.
+        Assert.Equal(Now - TimeSpan.FromHours(3), db.RecoveryPoint);
+        Assert.Equal("3 h", db.DataAtRiskText);
+        Assert.Equal(Now - Day, Check(row with { LogBeforeGap = null }).RecoveryPoint);
+        // One marked damaged may still restore, so no more than that is said of it.
+        Assert.Contains("may not restore", Check(row with { LogGap = Skipped(TimeSpan.FromHours(2), SkippedReason.Damaged) }).WarningsText);
+    }
+
+    [Fact]
+    public void A_lost_log_backup_does_not_matter_in_simple_recovery()
+    {
+        var db = Check(Row(recovery: "SIMPLE", full: Ago(Day)) with { SkippedLog = Skipped(TimeSpan.FromHours(2)), LogGap = Skipped(TimeSpan.FromHours(2)) });
+
+        Assert.Equal(BackupStatus.Ok, db.Status);
+        Assert.Empty(db.WarningsText);
+    }
+
+    [Fact]
+    public void Only_lost_log_backups_is_no_usable_log_backup_rather_than_never_one()
+    {
+        // The full backup came after it, so the chain isn't broken.
+        var db = Check(Row(full: Ago(TimeSpan.FromHours(1))) with { SkippedLog = Skipped(TimeSpan.FromHours(2)) });
+
+        Assert.Equal(BackupStatus.NoLogBackup, db.Status);
+        Assert.Contains("no usable log backup", db.WarningsText);
+        Assert.DoesNotContain("never", db.WarningsText);
+    }
+
     // ── The list ─────────────────────────────────────────────────────────────
 
     [Fact]
@@ -314,8 +412,8 @@ public class DatabaseBackupTests
         Assert.Contains("b.type IN ('D', 'I', 'L')", sql);
         Assert.Contains("COLLATE DATABASE_DEFAULT", sql);
         Assert.Contains("last_log_backup_lsn", sql);
-        // backupset is read once, not once per backup type.
-        Assert.Equal(1, Count(sql, "msdb.dbo.backupset"));
+        // backupset is read once, not once per backup type, and once more for a differential's full.
+        Assert.Equal(2, Count(sql, "msdb.dbo.backupset"));
     }
 
     [Fact]
