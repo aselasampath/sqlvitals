@@ -212,7 +212,7 @@
                               Visibility="{Binding IsAzureSqlDatabase, Converter={StaticResource Visible}}"
                               ToolTip="Azure SQL Database's CPU, data IO, log IO and DTU, each as a share of its service tier's limit"
                               Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource Info}"
-                              Foreground="{DynamicResource Info}"
+                              Foreground="{DynamicResource InfoText}"
                               Style="{StaticResource ChipButton}"/>
         <ToggleButton x:Name="ChipThroughput" Content="SQL Throughput"
                               Tag="Throughput"

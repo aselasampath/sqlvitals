@@ -124,6 +124,64 @@ public sealed class ColourGuardTests
         Assert.Empty(TextColoursUntilPr3.Except(xaml.Select(o => o.Where)));
     }
 
+    /// <summary>
+    /// A chart left to itself takes its background, legend and axis names from Windows' theme (#320):
+    /// black words on the app's dark card, or a white box on it.
+    /// </summary>
+    [Fact]
+    public void Charts_TakeTheirBackgroundAndWordsFromTheAppsTheme()
+    {
+        var trees = AppTrees.ToDictionary(tree => DesktopSource.Relative(tree.FilePath));
+        var found = DesktopSource.Files("*.xaml").Select(DesktopSource.Relative)
+            .SelectMany(file => ColourRules.ChartsInXaml(File.ReadAllText(Path.Combine(DesktopSource.Dir, file)), trees.GetValueOrDefault(file + ".cs")).Select(what => $"{file}: {what}"))
+            .Concat(trees.SelectMany(tree => ColourRules.ChartsInCode(tree.Value).Select(what => $"{tree.Key}: {what}")))
+            .ToList();
+
+        Assert.True(found.Count == 0, "Give a chart a transparent background, and its legend and axes new SolidColorPaint(ChartTheme.AxisColor):\n" + string.Join('\n', found));
+    }
+
+    [Fact]
+    public void ChartRules_FindBothKindsOfChart()
+    {
+        const string ns = "xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:lvc=\"charts\"";
+        var xaml = $"""
+            <StackPanel {ns}>
+                <lvc:CartesianChart x:Name="Good" Background="Transparent" LegendPosition="Bottom"/>
+                <lvc:CartesianChart x:Name="Plain" Background="Transparent"/>
+                <lvc:CartesianChart x:Name="White" LegendPosition="Hidden"/>
+                <lvc:CartesianChart x:Name="Black" Background="Transparent" LegendPosition="Right"/>
+                <lvc:PieChart x:Name="Later" Background="Transparent"/>
+            </StackPanel>
+            """;
+        var code = DesktopSource.Parse("""
+            class Page
+            {
+                void Draw()
+                {
+                    Good.LegendTextPaint = new SolidColorPaint(ChartTheme.AxisColor);
+                    Black.LegendTextPaint = new SolidColorPaint(SKColors.Black);
+                    Later.LegendPosition = LegendPosition.Bottom;
+                    var none = new LiveChartsCore.SkiaSharpView.WPF.CartesianChart { LegendPosition = LegendPosition.Hidden, Background = Brushes.Transparent };
+                    var bare = new CartesianChart();
+                    var axes = new[]
+                    {
+                        new Axis { Name = "GB", NamePaint = new SolidColorPaint(axisColor), LabelsPaint = new SolidColorPaint(ChartTheme.OfBrush("AccentText")) },
+                        new Axis { Name = "Value", LabelsPaint = new SolidColorPaint(ChartTheme.AxisColor) { IsAntialias = true } },
+                        new DateTimeAxis(second, Label) { LabelsPaint = new SolidColorPaint(ColPle) },
+                    };
+                }
+
+                CartesianChart Make() => _all[0] = new() { Background = Brushes.Transparent, LegendPosition = LegendPosition.Bottom };
+            }
+            """);
+
+        Assert.Equal(["White: no Background=\"Transparent\"", "Black: a legend, and no LegendTextPaint from ChartTheme", "Later: a legend, and no LegendTextPaint from ChartTheme"],
+                     ColourRules.ChartsInXaml(xaml, code));
+        Assert.Equal(["line 9: no Background = Brushes.Transparent", "line 18: a legend, and no LegendTextPaint from ChartTheme",
+                      "line 13: an axis whose NamePaint isn't a text colour from ChartTheme", "line 14: an axis whose LabelsPaint isn't a text colour from ChartTheme"],
+                     ColourRules.ChartsInCode(code));
+    }
+
     [Fact]
     public void Code_NamesKeysTheXamlHas()
     {
@@ -257,6 +315,13 @@ public sealed class ColourGuardTests
                     box.SetResourceReference(Border.BorderBrushProperty, "Danger");
                     text.Foreground = HealthBrushes.For(level);                                             // ✗
                     var head = new TextBlock { Foreground = ProcessStates.BrushOf("Blocked") };             // ✗
+                    text.SetResourceReference(TextBlock.ForegroundProperty, "Info");                        // ✗
+                    title.WithForeground("ChartSeries3");                                                   // ✗
+                    title.WithForeground("TextMuted");
+                    text.Foreground = ok ? ThemeResources.BrushOf("InfoText") : ThemeResources.BrushOf("HistogramEq");   // ✗
+                    text.Foreground = (Brush)FindResource("Danger");                                        // ✗
+                    text.Foreground = Application.Current.Resources["Accent"] as Brush;                     // ✗
+                    text.Foreground = (Brush)FindResource("DangerText");
                     var dot  = new Run("● ") { Foreground = HealthBrushes.For(level) };
                     text.Foreground = Brushes.White;
                 }
@@ -327,7 +392,7 @@ internal static partial class ColourRules
     }
 
     // Colours to be seen, not read (#320): a dot, a border, a line.
-    [GeneratedRegex("^(Success|Warning|Danger|Accent|AccentLight|Health(Good|Warning|Critical|None)|Process[A-Z][a-zA-Z]+|Wait[A-Z][a-zA-Z]+|Metric[A-Z][a-zA-Z]+)$")]
+    [GeneratedRegex("^(Success|Warning|Danger|Accent|AccentLight|Info|ChartSeries[0-9]+|Histogram[A-Z][a-zA-Z]+|Health(Good|Warning|Critical|None)|Process[A-Z][a-zA-Z]+|Wait[A-Z][a-zA-Z]+|Metric[A-Z][a-zA-Z]+)$")]
     private static partial Regex DotColour();
 
     [GeneratedRegex(@"^\{(?:Static|Dynamic)Resource (\w+)\}$")]
@@ -361,10 +426,15 @@ internal static partial class ColourRules
                 InvocationExpressionSyntax { ArgumentList.Arguments: { Count: 2 } args } call
                     when Name(call.Expression) == "SetResourceReference" && Name(args[0].Expression) == "ForegroundProperty"
                     => Results(args[1].Expression).Select(l => l.Token.ValueText).FirstOrDefault(key => DotColour().IsMatch(key)),
+                InvocationExpressionSyntax { ArgumentList.Arguments: { Count: > 0 } args } call when Name(call.Expression) == "WithForeground"
+                    => Results(args[^1].Expression).Select(l => l.Token.ValueText).FirstOrDefault(key => DotColour().IsMatch(key)),
+                AssignmentExpressionSyntax set
+                    when Name(set.Left) == "Foreground" && !IsDotRun(set) && LookedUp(set.Right).FirstOrDefault(key => DotColour().IsMatch(key)) is { } key
+                    => key,
                 AssignmentExpressionSyntax set
                     when Name(set.Left) == "Foreground" && set.Right.ToString() is var right
                          && (right.Contains("HealthBrushes.", StringComparison.Ordinal) || right.Contains("ProcessStates.", StringComparison.Ordinal))
-                         && !(set.Parent?.Parent is BaseObjectCreationExpressionSyntax { ArgumentList: { } made } && made.ToString().Contains('●'))
+                         && !IsDotRun(set)
                     => right,
                 _ => null,
             };
@@ -372,6 +442,90 @@ internal static partial class ColourRules
                 yield return new Offence(file, node.GetLocation().GetLineSpan().StartLinePosition.Line + 1, what, "text colour");
         }
     }
+
+    // A new Run("● ") { Foreground = … }: the dot beside a word.
+    private static bool IsDotRun(AssignmentExpressionSyntax set) =>
+        set.Parent?.Parent is BaseObjectCreationExpressionSyntax { ArgumentList: { } made } && made.ToString().Contains('●');
+
+    // The keys a brush is looked up by: ThemeResources.BrushOf("…"), FindResource("…") and Resources["…"], in either arm of ?: or a switch's.
+    private static IEnumerable<string> LookedUp(ExpressionSyntax e) => e switch
+    {
+        CastExpressionSyntax c          => LookedUp(c.Expression),
+        ParenthesizedExpressionSyntax p => LookedUp(p.Expression),
+        BinaryExpressionSyntax b        => LookedUp(b.Left).Concat(LookedUp(b.Right)),   // as Brush, ?? another
+        PostfixUnaryExpressionSyntax u  => LookedUp(u.Operand),
+        ConditionalExpressionSyntax c   => LookedUp(c.WhenTrue).Concat(LookedUp(c.WhenFalse)),
+        SwitchExpressionSyntax s        => s.Arms.SelectMany(arm => LookedUp(arm.Expression)),
+        InvocationExpressionSyntax { ArgumentList.Arguments: { Count: > 0 } args } call when Name(call.Expression) is "BrushOf" or "FindResource" or "TryFindResource"
+                                        => Results(args[0].Expression).Select(l => l.Token.ValueText),
+        ElementAccessExpressionSyntax { ArgumentList.Arguments: { Count: 1 } args }
+                                        => Results(args[0].Expression).Select(l => l.Token.ValueText),
+        _                               => [],
+    };
+
+    /// <summary>
+    /// Charts that LiveCharts would colour by Windows' theme rather than the app's (#320): no transparent
+    /// Background, or a legend without a LegendTextPaint. A XAML chart's paint is set in its code-behind,
+    /// which may show the legend too; a legend is hidden until something shows it.
+    /// </summary>
+    public static IEnumerable<string> ChartsInXaml(string xaml, SyntaxTree? codeBehind)
+    {
+        XName named = XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml");
+        var set = codeBehind?.GetRoot().DescendantNodes().OfType<AssignmentExpressionSyntax>().ToList() ?? [];
+        foreach (var chart in XDocument.Parse(xaml).Descendants().Where(e => IsChart(e.Name.LocalName)))
+        {
+            var name = (string?)chart.Attribute(named) ?? chart.Name.LocalName;
+            var mine = set.Where(a => a.Left is MemberAccessExpressionSyntax m && m.Expression.ToString() == name).ToList();
+            if ((string?)chart.Attribute("Background") != "Transparent")
+                yield return $"{name}: no Background=\"Transparent\"";
+            if (((string?)chart.Attribute("LegendPosition") is { } at && at != "Hidden"
+                 || mine.Any(a => Name(a.Left) == "LegendPosition" && Name(a.Right) != "Hidden"))
+                && !mine.Any(a => Name(a.Left) == "LegendTextPaint" && a.Right.ToString().Contains("ChartTheme.", StringComparison.Ordinal)))
+                yield return $"{name}: a legend, and no LegendTextPaint from ChartTheme";
+        }
+    }
+
+    /// <summary>The same for charts built in code, which say it all in their initializer, and the words of every axis: its labels and its name.</summary>
+    public static IEnumerable<string> ChartsInCode(SyntaxTree tree)
+    {
+        foreach (var made in tree.GetRoot().DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>().Where(m => IsChart(TypeOf(m))))
+        {
+            var line = made.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+            var set  = made.Initializer?.Expressions.OfType<AssignmentExpressionSyntax>().ToDictionary(a => a.Left.ToString(), a => a.Right) ?? [];
+            if (!set.TryGetValue("Background", out var background) || Name(background) != "Transparent")
+                yield return $"line {line}: no Background = Brushes.Transparent";
+            if (set.TryGetValue("LegendPosition", out var legend) && Name(legend) != "Hidden"
+                && !(set.TryGetValue("LegendTextPaint", out var paint) && paint.ToString().Contains("ChartTheme.", StringComparison.Ordinal)))
+                yield return $"line {line}: a legend, and no LegendTextPaint from ChartTheme";
+        }
+
+        foreach (var made in tree.GetRoot().DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>().Where(m => TypeOf(m) is "Axis" or "DateTimeAxis"))
+        {
+            var line = made.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+            var set  = made.Initializer?.Expressions.OfType<AssignmentExpressionSyntax>().ToDictionary(a => a.Left.ToString(), a => a.Right.ToString()) ?? [];
+            if (!AxisText().IsMatch(set.GetValueOrDefault("LabelsPaint", "")))
+                yield return $"line {line}: an axis whose LabelsPaint isn't a text colour from ChartTheme";
+            if (set.ContainsKey("Name") && !AxisText().IsMatch(set.GetValueOrDefault("NamePaint", "")))
+                yield return $"line {line}: an axis whose NamePaint isn't a text colour from ChartTheme";
+        }
+    }
+
+    // The two axis colours, by a local of that name too, or a text key; not a line's colour.
+    [GeneratedRegex("""^new SolidColorPaint\((ChartTheme\.(Muted)?AxisColor|axisColor|ChartTheme\.OfBrush\("\w+Text"\))\)""")]
+    private static partial Regex AxisText();
+
+    // The type's name, a target-typed new()'s from what it is returned as or assigned to the declaration of.
+    private static string TypeOf(BaseObjectCreationExpressionSyntax made) => made is ObjectCreationExpressionSyntax named
+        ? named.Type.ToString().Split('.')[^1]
+        : (made.Ancestors().Select(a => a switch
+          {
+              MethodDeclarationSyntax m   => m.ReturnType,
+              PropertyDeclarationSyntax p => p.Type,
+              VariableDeclarationSyntax v => v.Type,
+              _                           => null,
+          }).FirstOrDefault(type => type is not null)?.ToString() ?? "").Split('.')[^1];
+
+    private static bool IsChart(string type) => type is "CartesianChart" or "PieChart" or "PolarChart";
 
     // The string literals an expression can evaluate to: itself, either arm of ?:, a switch's arms.
     // Not a condition's strings, and not a key built with + (that one is only known at run time).

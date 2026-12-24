@@ -106,6 +106,7 @@ public partial class PerfmonPage : Page, IPageContext
             new Axis
             {
                 Name            = chart.ValueName,
+                NamePaint       = new SolidColorPaint(ChartTheme.AxisColor) { IsAntialias = true },
                 LabelsPaint     = new SolidColorPaint(ChartTheme.AxisColor) { IsAntialias = true },
                 SeparatorsPaint = new SolidColorPaint(ChartTheme.GridColor) { StrokeThickness = 1 },
                 TextSize        = 11,
@@ -113,6 +114,7 @@ public partial class PerfmonPage : Page, IPageContext
             },
         ];
         PerfmonChart.LegendPosition = LiveChartsCore.Measure.LegendPosition.Bottom;
+        PerfmonChart.LegendTextPaint = new SolidColorPaint(ChartTheme.AxisColor) { IsAntialias = true };
         Repaint();
     }
 

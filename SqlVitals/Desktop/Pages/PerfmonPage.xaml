@@ -159,6 +159,7 @@
                     <Grid>
                         <lvc:CartesianChart x:Name="PerfmonChart"
                                             Margin="4"
+                                            Background="Transparent"
                                             TooltipPosition="Top"
                                             LegendPosition="Bottom"/>
                         <TextBlock x:Name="TxtNoData"

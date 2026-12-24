@@ -25,29 +25,48 @@ internal static class ContrastProbe
         public override string ToString() => $"{Ratio:0.00}:1 of {Minimum:0.0}  {Colour} on {Behind}  \"{Text}\"  in {In}";
     }
 
-    // CONTRAST_REPORT=<file> writes every reading to the file instead, and fails nothing: to compare two builds.
+    /// <summary>
+    /// What a picture's check rests on: the readings, and how many texts the layout puts on show. The
+    /// two differ by what is under something else, or isn't in a plain colour, so can't be measured.
+    /// </summary>
+    internal sealed record Measured(List<Reading> Readings, int OnShow)
+    {
+        public double Share => OnShow == 0 ? 1 : (double)Readings.Count / OnShow;
+    }
+
+    // Measured on 311 pictures (#320): nearly all have every text; those with something over the page
+    // (the quick switcher, the slid-over sidebar) 92 to 97 %. One with more behind says so itself.
+    internal const double LeastShare = 0.9;
+
+    // CONTRAST_REPORT=<file> also writes every reading to the file, and each picture's share: to compare two builds.
     private static readonly string? Report = Environment.GetEnvironmentVariable("CONTRAST_REPORT");
 
-    /// <summary>Fails when a text in the element can't be read, or when fewer than <paramref name="atLeast"/> were found to check.</summary>
-    public static void Check(FrameworkElement root, string picture, int atLeast = 3)
+    /// <summary>Fails when a text in the element can't be read, or when fewer than <paramref name="atLeast"/>, or too small a share of those on show, could be checked.</summary>
+    public static void Check(FrameworkElement root, string picture, int atLeast = 3, double leastShare = LeastShare)
     {
-        var readings = Read(root, picture);
+        var measured = Measure(root, picture);
         if (Report is not null)
         {
+            var readings = measured.Readings;
             lock (typeof(ContrastProbe))
+            {
+                File.AppendAllText(Report + ".shares", FormattableString.Invariant($"{measured.Share:0.000}\t{readings.Count}\t{measured.OnShow}\t{picture}\n"));
                 File.AppendAllLines(Report, readings.Select(r => string.Join('\t', r.Theme, r.Picture, FormattableString.Invariant($"{r.Ratio:0.00}"), r.Minimum, r.Colour, r.Behind,
                                                                              ContrastAllowed.Entry(r)?.Section ?? "", r.In, r.Text)));
-            return;
+            }
         }
-        var problem = Problem(picture, readings, atLeast);
+        var problem = Problem(picture, measured, atLeast, leastShare);
         Assert.True(problem is null, problem);
     }
 
     /// <summary>What is wrong with a picture's readings; null when every text can be read.</summary>
-    internal static string? Problem(string picture, IReadOnlyList<Reading> readings, int atLeast)
+    internal static string? Problem(string picture, Measured measured, int atLeast, double leastShare = LeastShare)
     {
+        var readings = measured.Readings;
         if (readings.Count < atLeast)
             return $"{picture}: only {readings.Count} texts found to check, expected {atLeast} or more.";
+        if (measured.Share < leastShare)
+            return FormattableString.Invariant($"{picture}: only {readings.Count} of the {measured.OnShow} texts on show could be measured, expected {leastShare:P0} or more.");
         var stale = ContrastAllowed.Stale(picture, readings).ToList();
         if (stale.Count > 0)
             return $"No text needs these exceptions any more. Take them out of {nameof(ContrastAllowed)}:\n  " + string.Join("\n  ", stale);
@@ -83,13 +102,16 @@ internal static class ContrastProbe
     }
 
     /// <summary>Every text on show in the element, with its contrast.</summary>
-    internal static List<Reading> Read(FrameworkElement root, string picture)
+    internal static List<Reading> Read(FrameworkElement root, string picture) => Measure(root, picture).Readings;
+
+    /// <summary>The same, with how many there were to measure.</summary>
+    internal static Measured Measure(FrameworkElement root, string picture)
     {
         root.UpdateLayout();
         int width = (int)root.ActualWidth, height = (int)root.ActualHeight;
         var texts = Texts(root).ToList();
         if (width < 1 || height < 1 || texts.Count == 0)
-            return [];
+            return new([], texts.Count);
 
         var page  = ((SolidColorBrush)root.FindResource("BgDeep")).Color;
         var theme = Luminance(page) < 0.2 ? "dark" : "light";
@@ -97,6 +119,8 @@ internal static class ContrastProbe
         // What is said of each text while it is still as the page has it.
         var parts = texts.Select(t => t is TextBlock block ? Parts(block).ToList() : [Whole((TextBox)t)]).ToList();
         var dims  = texts.Select(t => Dimmed(t, root)).ToList();
+        var words = parts.Select(of => of.Where(p => !string.IsNullOrWhiteSpace(p.Text) && !IsDot(p.Text)).ToList()).ToList();
+        var onShow = Enumerable.Range(0, texts.Count).Where(i => IsOnShow(texts[i], root, width, height)).Sum(i => words[i].Count);
         try
         {
             foreach (var text in texts)
@@ -121,15 +145,15 @@ internal static class ContrastProbe
             var behind = Over(pixel, page);
             if (texts[i] is TextBlock { Background: SolidColorBrush own })
                 behind = Over(Faded(own, dims[i]), behind);
-            foreach (var part in parts[i])
-                if (part.Brush is SolidColorBrush brush && !string.IsNullOrWhiteSpace(part.Text) && !IsDot(part.Text))
+            foreach (var part in words[i])
+                if (part.Brush is SolidColorBrush brush)
                 {
                     var colour = Over(Faded(brush, dims[i]), behind);
                     readings.Add(new Reading(theme, picture, Short(part.Text), In(texts[i], root), brush.Color, behind, Ratio(colour, behind),
                                              part.IsIcon || part.Size >= 24 || part is { Size: >= 18.66, IsBold: true } ? 3 : 4.5));
                 }
         }
-        return readings;
+        return new(readings, onShow);
     }
 
     // ── Colours ──────────────────────────────────────────────────────────
@@ -215,6 +239,21 @@ internal static class ContrastProbe
             if (at is UIElement element)
                 opacity *= element.Opacity;
         return opacity;
+    }
+
+    // Whether the layout leaves enough of the text's box to see: inside the picture, and inside every
+    // scrolling or clipping element it is in.
+    private static bool IsOnShow(FrameworkElement text, Visual root, int width, int height)
+    {
+        var box = text.TransformToAncestor(root).TransformBounds(new Rect(text.RenderSize));
+        for (DependencyObject? at = text; at is Visual visual && at != root; at = VisualTreeHelper.GetParent(at))
+            if (VisualTreeHelper.GetClip(visual) is { } clip)
+                box.Intersect(visual.TransformToAncestor(root).TransformBounds(clip.Bounds));
+        if (box.IsEmpty)
+            return false;
+        box.Offset(VisualTreeHelper.GetOffset(root));
+        box.Intersect(new Rect(0, 0, width, height));
+        return box is { IsEmpty: false, Width: >= 4, Height: >= 4 };
     }
 
     private static string Short(string text) => text.ReplaceLineEndings(" ").Trim() is var line && line.Length > 60 ? line[..60] + "…" : line;

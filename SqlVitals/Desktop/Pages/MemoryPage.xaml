@@ -139,7 +139,7 @@
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Top" Text="Top Memory Clerks (MB)" Style="{StaticResource SectionHeader}" />
                             <lvc:CartesianChart x:Name="ClerksChart" MinHeight="120"
-                                                TooltipPosition="Top" LegendPosition="Hidden" />
+                                                Background="Transparent" TooltipPosition="Top" LegendPosition="Hidden" />
                         </DockPanel>
                     </Border>
 

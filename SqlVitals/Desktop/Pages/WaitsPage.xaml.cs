@@ -92,6 +92,7 @@ public partial class WaitsPage : Page, IPageContext
 
         var axisColor = ChartTheme.MutedAxisColor;
         var gridColor = ChartTheme.GridColor;
+        TrendChart.LegendTextPaint = new SolidColorPaint(ChartTheme.AxisColor) { IsAntialias = true };
         TrendChart.XAxes =
         [
             new DateTimeAxis(TimeSpan.FromSeconds(1), dt => dt.ToString(chart.AxisFormat, CultureInfo.CurrentCulture))

@@ -105,6 +105,7 @@ public partial class MemoryPage : System.Windows.Controls.Page, IPageContext, IF
             MakeLine("Memory Grants",       _winGrants, ColGrants),
         };
 
+        MemChart.LegendTextPaint = new SolidColorPaint(ChartTheme.AxisColor) { IsAntialias = true };
         MemChart.XAxes = new[]
         {
             new DateTimeAxis(TimeSpan.FromSeconds(1), dt => dt.ToString("HH:mm:ss", CultureInfo.CurrentCulture))

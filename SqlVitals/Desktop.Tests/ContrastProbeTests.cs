@@ -104,11 +104,40 @@ public sealed class ContrastProbeTests
         var root = new Border { Background = Brushes.White, Child = Text("faint", Faint) };
         UiThread.Layout(root, 200, 40);
 
-        Assert.Contains("\"faint\"", ContrastProbe.Problem("test", ContrastProbe.Read(root, "test"), atLeast: 1));
+        Assert.Contains("\"faint\"", ContrastProbe.Problem("test", ContrastProbe.Measure(root, "test"), atLeast: 1));
         ((TextBlock)root.Child).Foreground = Brushes.Black;
-        Assert.Null(ContrastProbe.Problem("test", ContrastProbe.Read(root, "test"), atLeast: 1));
-        Assert.Contains("only 1 texts", ContrastProbe.Problem("test", ContrastProbe.Read(root, "test"), atLeast: 3));
+        Assert.Null(ContrastProbe.Problem("test", ContrastProbe.Measure(root, "test"), atLeast: 1));
+        Assert.Contains("only 1 texts", ContrastProbe.Problem("test", ContrastProbe.Measure(root, "test"), atLeast: 3));
         // An exception that nothing needs any more has to go.
-        Assert.Contains("Take them out", ContrastProbe.Problem("quick-switcher/3-unavailable", ContrastProbe.Read(root, "quick-switcher/3-unavailable"), atLeast: 1));
+        // The one for all of the switcher's pictures as well as one picture's own (#320's review).
+        Assert.Contains("the page under the switcher", ContrastProbe.Problem("quick-switcher/2-temp", ContrastProbe.Measure(root, "quick-switcher/2-temp"), atLeast: 1));
+        Assert.Contains("Take them out", ContrastProbe.Problem("quick-switcher/3-unavailable", ContrastProbe.Measure(root, "quick-switcher/3-unavailable"), atLeast: 1));
+    });
+
+    [Fact]
+    public void ItFails_WhenTooFewOfTheTextsOnShowCanBeMeasured() => UiThread.Run(() =>
+    {
+        // Five to read, and a list of forty, of which the 60 px show a few: none of the rest counts.
+        var rows = new StackPanel();
+        for (var i = 0; i < 40; i++)
+            rows.Children.Add(Text($"row {i}"));
+        var panel = new StackPanel { Background = Brushes.White };
+        for (var i = 0; i < 5; i++)
+            panel.Children.Add(Text($"text {i}"));
+        panel.Children.Add(new ScrollViewer { Height = 60, Content = rows });
+        var root = new Grid();
+        root.Children.Add(panel);
+        UiThread.Layout(root, 400, 300);
+        var all = ContrastProbe.Measure(root, "test");
+        Assert.InRange(all.OnShow, 8, 11);
+        Assert.Equal(all.OnShow, all.Readings.Count);
+        Assert.Null(ContrastProbe.Problem("test", all, atLeast: 3));
+
+        // Something over all but the first four, as a panel that no longer goes away would be.
+        root.Children.Add(new Border { Background = Brushes.White, Margin = new Thickness(0, ((FrameworkElement)panel.Children[4]).TranslatePoint(new Point(), root).Y, 0, 0) });
+        UiThread.Layout(root, 400, 300);
+        var some = ContrastProbe.Measure(root, "test");
+        Assert.Equal(4, some.Readings.Count);
+        Assert.Contains($"only 4 of the {all.OnShow} texts", ContrastProbe.Problem("test", some, atLeast: 3));
     });
 }

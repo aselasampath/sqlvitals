@@ -469,7 +469,8 @@ public sealed class FirstRunTests : IDisposable
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(Path.Combine(dir, $"{name}-{theme}.png"));
         encoder.Save(file);
-        ContrastProbe.Check(element, $"first-run/{name}");
+        // The flow covers the settings behind it, whose texts are 20 of the 33 on the last step.
+        ContrastProbe.Check(element, $"first-run/{name}", leastShare: element is SettingsPage { FirstRun: not null } ? 0.35 : ContrastProbe.LeastShare);
     }
 
     /// <summary>Start, recorded: the app's may ask about the collector service.</summary>
