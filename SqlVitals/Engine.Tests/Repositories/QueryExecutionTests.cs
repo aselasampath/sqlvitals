@@ -79,7 +79,7 @@ public sealed class QueryExecutionTests
         var conn = new RecordingConnection();
         await new WaitsRepository(Page) { Connect = () => conn }.GetTopWaitTypesAsync();
 
-        Assert.StartsWith("SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;\nSET LOCK_TIMEOUT -1;\n" + SqlScripts.Get("Waits/TopWaitTypes"),
+        Assert.StartsWith(BaseRepository.OwnQueryMarker + "\nSET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;\nSET LOCK_TIMEOUT -1;\n" + SqlScripts.Get("Waits/TopWaitTypes"),
                           conn.Commands[0].Sql, StringComparison.Ordinal);
         Assert.Equal(SqlTarget.DefaultCommandTimeoutSeconds, conn.Commands[0].Timeout);
     }
@@ -90,7 +90,7 @@ public sealed class QueryExecutionTests
         var conn = new RecordingConnection();
         await new WaitsRepository(Monitoring) { Connect = () => conn }.GetTopWaitTypesAsync();
 
-        Assert.StartsWith("SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;\nSET LOCK_TIMEOUT 2000;\n", conn.Commands[0].Sql, StringComparison.Ordinal);
+        Assert.StartsWith(BaseRepository.OwnQueryMarker + "\nSET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;\nSET LOCK_TIMEOUT 2000;\n", conn.Commands[0].Sql, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public sealed class QueryExecutionTests
         var conn = new RecordingConnection();
         await new WaitsRepository(Page with { UseNoLock = false }) { Connect = () => conn }.GetTopWaitTypesAsync();
 
-        Assert.StartsWith("SET LOCK_TIMEOUT -1;\n", conn.Commands[0].Sql, StringComparison.Ordinal);
+        Assert.StartsWith(BaseRepository.OwnQueryMarker + "\nSET LOCK_TIMEOUT -1;\n", conn.Commands[0].Sql, StringComparison.Ordinal);
     }
 
     // ── The server's capabilities ────────────────────────────────────────

@@ -293,7 +293,7 @@ public sealed class TemplateEverywhereTests : IDisposable
                 [new("Orders", "PK_Orders", "CLUSTERED", 4_000_000, 120, 0, 900_000, Now, Now, null, Now, "Healthy", "SalesDb", Now)]),
             SupportsOnlineIndexRebuildAsync = () => Task.FromResult(true),
             GetIndexFragmentationAsync = (_, _) => Task.FromResult<IEnumerable<IndexFragmentation>>(
-                [new("dbo", "Orders", "IX_Orders_Date", "NONCLUSTERED INDEX", 41.5, 120_000, 71.2, 48_000_000, "SalesDb", "Rebuild", Now)]),
+                [new("dbo", "Orders", "IX_Orders_Date", "NONCLUSTERED INDEX", 41.5, 120_000, 48_000_000, "SalesDb", "Rebuild", Now)]),
         }, Settings());
         Hosted(page, page.ViewModel.RefreshAsync, "index-health.png", () => AssertLaidOut(page.Shell, page.Tabs));
 
@@ -313,7 +313,7 @@ public sealed class TemplateEverywhereTests : IDisposable
         Press(page.Shell.VerdictView, 1);
         Assert.Same(page.TabUnused, page.Tabs.SelectedItem);
 
-        Assert.Equal([11, 9, 17, 11, 10], new[] { page.MissingGrid, page.UnusedGrid, page.DuplicatesGrid, page.UsageGrid, page.FragGrid }.Select(g => g.Columns.Count));
+        Assert.Equal([11, 9, 17, 11, 9], new[] { page.MissingGrid, page.UnusedGrid, page.DuplicatesGrid, page.UsageGrid, page.FragGrid }.Select(g => g.Columns.Count));
         Assert.True(page.ChkOnlineRebuild.IsEnabled);
     });
 

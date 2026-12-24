@@ -152,6 +152,22 @@ public sealed class CachingIndexRepositoryTests : IDisposable
         Assert.Equal((2, 2), (_indexes.FragmentationScans, _indexes.StaleReads));
     }
 
+    [Theory]
+    [InlineData(1, 1)]   // its Records were always 0 (#316): scanned again, not shown
+    [InlineData(2, 0)]   // the same entry in this version's shape is what's shown
+    public async Task AFragmentationScanOfVersion1_IsReadAgain(int version, int scans)
+    {
+        var old = CacheKind.IndexFragmentation with { SchemaVersion = version };
+        _cache.Store.Put(new CacheKey(Sales, old, CachingIndexRepository.FragmentationScope(10, 1000)), new List<IndexFragmentation> { Frag("IX_Old", 50) with { RecordCount = 0 } },
+                         (await _server.GetDatabaseIdentityAsync()).Validator, Noon.UtcDateTime, _settings.SizeLimitBytes);
+
+        var rows = (await Session().GetIndexFragmentationAsync()).ToList();
+
+        Assert.Equal(scans, _indexes.FragmentationScans);
+        Assert.Equal(scans == 0, rows.Exists(r => r.IndexName == "IX_Old"));
+        Assert.Equal(scans == 0, rows.Exists(r => r.RecordCount == 0));
+    }
+
     [Fact]
     public async Task ARestoreOfTheDatabase_ScansItAgain()
     {
@@ -365,7 +381,7 @@ public sealed class CachingIndexRepositoryTests : IDisposable
         new("ServerRepository", "GetDatabaseIdentityAsync", new InvalidOperationException(message), SqlFailure.Classify(number, message));
 
     private static IndexFragmentation Frag(string index, double pct) =>
-        new("dbo", "Orders", index, "NONCLUSTERED INDEX", pct, 120_000, 71.2, 48_000_000, "Sales", pct >= 30 ? "Rebuild" : "Reorganize", Captured);
+        new("dbo", "Orders", index, "NONCLUSTERED INDEX", pct, 120_000, 48_000_000, "Sales", pct >= 30 ? "Rebuild" : "Reorganize", Captured);
 
     /// <summary>The index DMVs: what each read returns, and how often each was read.</summary>
     private sealed class FakeIndexes : IIndexRepository

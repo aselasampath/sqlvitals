@@ -53,7 +53,7 @@ public sealed class IndexCacheViewModelTests : IDisposable
             if (_scanFails)
                 return Task.FromException<IEnumerable<IndexFragmentation>>(new InvalidOperationException("Execution Timeout Expired."));
             return Task.FromResult<IEnumerable<IndexFragmentation>>(
-                [new("dbo", "Orders", "IX_Orders_Date", "NONCLUSTERED INDEX", 41.5, 120_000, 71.2, 48_000_000, "Sales", "Rebuild", Captured)]);
+                [new("dbo", "Orders", "IX_Orders_Date", "NONCLUSTERED INDEX", 41.5, 120_000, 48_000_000, "Sales", "Rebuild", Captured)]);
         };
         _server.GetStaleStatisticsAsync = () =>
         {

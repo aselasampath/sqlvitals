@@ -418,7 +418,7 @@ public sealed class TableStatisticsLinkTests
         var model = IndexHealth();
         Assert.False(model.OpenFragmentedTableCommand.CanExecute(null));
 
-        var row = new IndexFragmentation("sales", "Lines", "IX_Date", "NONCLUSTERED", 40, 2000, 70, 100, "SalesDb", "Rebuild", Now);
+        var row = new IndexFragmentation("sales", "Lines", "IX_Date", "NONCLUSTERED", 40, 2000, 100, "SalesDb", "Rebuild", Now);
         model.SelectedFragmentation = row;
         await model.OpenFragmentedTableCommand.ExecuteAsync(null);
 

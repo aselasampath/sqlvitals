@@ -75,7 +75,7 @@ public class ScriptTextTests
     [Fact]
     public void A_skipped_heaps_rebuild_stays_commented_out()
     {
-        var heap = new IndexFragmentation("dbo", Hostile, null, "HEAP", 80, 5000, 70, 1000, "Sales", "Rebuild", Now);
+        var heap = new IndexFragmentation("dbo", Hostile, null, "HEAP", 80, 5000, 1000, "Sales", "Rebuild", Now);
 
         AssertPayloadOnlyInComments(IndexMaintenanceScript.Build([heap], new IndexMaintenanceOptions(), Now));
     }

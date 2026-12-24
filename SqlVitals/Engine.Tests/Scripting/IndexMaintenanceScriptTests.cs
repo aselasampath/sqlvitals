@@ -11,8 +11,18 @@ public class IndexMaintenanceScriptTests
                                             string? indexName = "IX_Orders_CustomerId",
                                             string indexType = "NONCLUSTERED INDEX",
                                             string db = "Sales", string schema = "dbo", string table = "Orders") =>
-        new(schema, table, indexName, indexType, fragPct, pages, 72.5, 250_000, db,
+        new(schema, table, indexName, indexType, fragPct, pages, 250_000, db,
             fragPct < 10 ? "No Action Needed" : fragPct < 30 ? "Reorganize" : "Rebuild", Now);
+
+    [Fact]
+    public void Rows_AreTheStoredCount_AndLeftOutWhenThereIsNone()
+    {
+        Assert.Contains("-- Fragmentation: 45.0%  Pages: 5,000  Rows: 250,000", IndexMaintenanceScript.Build([Index()], Options(), Now));
+
+        var unread = IndexMaintenanceScript.Build([Index() with { RecordCount = null }], Options(), Now);
+        Assert.DoesNotContain("Rows:", unread);
+        Assert.DoesNotContain("density", unread, StringComparison.OrdinalIgnoreCase);
+    }
 
     private static IndexMaintenanceOptions Options(double reorg = 5, double rebuild = 30,
                                                    long minPages = 1000, bool online = false) =>
