@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using SqlVitals.Desktop.Helpers;
 using SqlVitals.Desktop.ViewModels;
 using SqlVitals.Desktop.ViewModels.Settings;
 
@@ -74,7 +75,7 @@ internal partial class ConnectionsCategory : UserControl
 
     private void UpdateCardWidth()
     {
-        var width = Math.Max(0, ActualWidth - 32 - 18 - SystemParameters.VerticalScrollBarWidth);
+        var width = Math.Max(0, ActualWidth - 32 - 18 - SharedSizes.ScrollBar);
         if (!double.IsFinite(width) || width == 0)
             return;
         var columns = width >= 2 * (MinCardWidth + 14) ? 2 : 1;

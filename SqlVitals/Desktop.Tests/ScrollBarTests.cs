@@ -4,6 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Media;
 using SqlVitals.Desktop.Controls;
+using SqlVitals.Desktop.Helpers;
 using SqlVitals.Engine.ExecutionPlans;
 
 namespace SqlVitals.Desktop.Tests;
@@ -19,7 +20,7 @@ public sealed class ScrollBarTests
     public static TheoryData<string> Themes => new() { "DarkTheme", "LightTheme" };
 
     // Both directions, whatever Windows' own size is.
-    private const double Thickness = 12;
+    private const double Thickness = SharedSizes.ScrollBar;
 
     // Of the thumb, in a list however long.
     private const double Shortest = 24;

@@ -76,6 +76,7 @@ public sealed class ThemeSwitchTests
 
             themes.Set(AppTheme.Dark);
             Settle();
+            UiThread.Wait(Task.Delay(1500));   // the chart fades its new colours in
 
             for (var i = 0; i < windows.Length; i++)
                 TemplateRolloutTests.Render(windows[i], $"switched-{i}.png");

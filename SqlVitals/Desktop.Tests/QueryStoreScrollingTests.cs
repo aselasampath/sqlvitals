@@ -29,7 +29,7 @@ public sealed class QueryStoreScrollingTests : IDisposable
     // with the drawer pinned, wrap the Health cards to a third row above the settings checks.
     public static TheoryData<int, int> Sizes => new() { { 1060, 700 }, { 1060, 480 }, { 640, 700 }, { 640, 480 } };
 
-    private static QueryStorePage Page(ConnectionSettingsService settings, int categories, int rows, bool settingsChecks = true, string waitCapture = "ON")
+    internal static QueryStorePage Page(ConnectionSettingsService settings, int categories, int rows, bool settingsChecks = true, string waitCapture = "ON")
     {
         // Size-based cleanup OFF and capture mode ALL: two lines of settings checks.
         var health = new QueryStoreHealth("SalesDb", "READ_WRITE", "READ_WRITE", 0, 410, 1000, 41, 900, 60, 30, settingsChecks ? "OFF" : "AUTO", settingsChecks ? "ALL" : "AUTO", waitCapture,

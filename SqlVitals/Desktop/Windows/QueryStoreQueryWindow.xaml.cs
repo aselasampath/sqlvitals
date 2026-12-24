@@ -47,7 +47,8 @@ public partial class QueryStoreQueryWindow : Window
                 var color = ChartTheme.Series(line.Colour);
                 return (ISeries)new LineSeries<DateTimePoint>
                 {
-                    Values         = line.Points,
+                    // Copies: LiveCharts keeps a point's dot with the point, and drops it with the line drawn before.
+                    Values         = line.Points.Select(p => new DateTimePoint(p.DateTime, p.Value)).ToList(),
                     Name           = line.Name,
                     Stroke         = new SolidColorPaint(color) { StrokeThickness = line.Emphasised ? 3.5f : 1.8f },
                     Fill           = null,

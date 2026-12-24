@@ -313,13 +313,10 @@ namespace SqlVitals.Desktop.Controls
                     Margin          = new Thickness(0, 0, 6, 0),
                     Background      = ThemeResources.Wash(ProcessStates.ColorOf(BlockingChains.HeadBlocker), 0x26),
                     BorderBrush     = ProcessStates.BrushOf(BlockingChains.HeadBlocker),
-                    BorderThickness = new Thickness(1),
-                    FontFamily      = new FontFamily("Segoe UI"),
                     FontSize        = 11,
-                    Cursor          = Cursors.Hand,
                     ToolTip         = "Show the head blocker and its session details",
                 };
-                chip.SetResourceReference(ForegroundProperty, "TextPrimary");
+                chip.SetResourceReference(StyleProperty, "SecondaryButton");
                 chip.Click += (_, _) => GoToSession(chain.HeadSessionId);
                 HeadBlockerChips.Children.Add(chip);
             }

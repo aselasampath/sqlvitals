@@ -163,15 +163,37 @@
     </Style>
 
     <!-- ── Keyboard focus ──────────────────────────────────────────── -->
-    <!-- The ring round the control the keyboard is on, in its template: outside its edge, so it shows on a
-         filled button too. The control's FocusVisualStyle is null: WPF's own is black dashes. -->
+    <!-- The ring round the control the keyboard is on: outside its edge, so it shows on a filled button too. -->
     <Style x:Key="FocusRingEdge" TargetType="Border">
         <Setter Property="BorderBrush"      Value="{DynamicResource FocusRing}" />
         <Setter Property="BorderThickness"  Value="2" />
         <Setter Property="CornerRadius"     Value="9" />
         <Setter Property="Margin"           Value="-3" />
         <Setter Property="IsHitTestVisible" Value="False" />
-        <Setter Property="Visibility"       Value="Collapsed" />
+    </Style>
+
+    <!-- A button's, as its FocusVisualStyle: WPF draws it over the page when the keyboard moved there, and not
+         after a click, which leaves the focus on the button too. A combo box has the ring in its template
+         instead: it says where the typing goes, however it got there. -->
+    <Style x:Key="FocusRingVisual" TargetType="Control">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Control">
+                    <Border Style="{StaticResource FocusRingEdge}" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A tab's: round its header, less the gap to the next one (TabItem's own margins) -->
+    <Style x:Key="FocusRingVisualOfATab" TargetType="Control">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Control">
+                    <Border Style="{StaticResource FocusRingEdge}" CornerRadius="5" Margin="-3,-3,13,-4" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <!-- ── Refresh button ─────────────────────────────────────────── -->
@@ -185,26 +207,20 @@
         <Setter Property="FontWeight"       Value="SemiBold" />
         <Setter Property="Padding"          Value="16,7" />
         <Setter Property="Cursor"           Value="Hand" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingVisual}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Grid>
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <Border x:Name="Ring" Style="{StaticResource FocusRingEdge}" />
-                    </Grid>
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PrimaryButtonHoverFill}" />
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ButtonHoverBorder}" />
-                        </Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Ring" Property="Visibility" Value="Visible" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.5" />
@@ -225,26 +241,20 @@
         <Setter Property="FontSize"         Value="12" />
         <Setter Property="Padding"          Value="16,7" />
         <Setter Property="Cursor"           Value="Hand" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingVisual}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Grid>
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <Border x:Name="Ring" Style="{StaticResource FocusRingEdge}" />
-                    </Grid>
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SecondaryButtonHoverFill}" />
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ButtonHoverBorder}" />
-                        </Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Ring" Property="Visibility" Value="Visible" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.5" />
@@ -266,6 +276,7 @@
         <Setter Property="FontFamily"       Value="Segoe MDL2 Assets" />
         <Setter Property="FontSize"         Value="12" />
         <Setter Property="Cursor"           Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingVisual}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -278,9 +289,6 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgCard}" />
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentLight}" />
-                        </Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource FocusRing}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.35" />
@@ -305,27 +313,24 @@
         <Setter Property="Height"           Value="26" />
         <Setter Property="Padding"          Value="8,0" />
         <Setter Property="Cursor"           Value="Hand" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingVisual}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ToggleButton">
-                    <Grid>
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}">
-                            <!-- The mouse's wash lies over the state's colour, which stays -->
-                            <Border x:Name="Wash" CornerRadius="5" Padding="{TemplateBinding Padding}">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                        </Border>
-                        <Border x:Name="Ring" Style="{StaticResource FocusRingEdge}" />
-                    </Grid>
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}">
+                        <Grid>
+                            <!-- The mouse's wash lies over the state's colour, which stays. Towards the page's own
+                                 colour, away from the text's: a lighter one on dark left green on green at 3.5:1. -->
+                            <Border x:Name="Wash" CornerRadius="5" Opacity="0.5" />
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}" />
+                        </Grid>
+                    </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Wash" Property="Background" Value="{DynamicResource HoverWash}" />
-                        </Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Ring" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="Wash" Property="Background" Value="{DynamicResource BgDeep}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ButtonHoverBorder}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.5" />
@@ -388,7 +393,7 @@
          is looked for over the header: over the content it is over the tab too. -->
     <Style TargetType="TabItem">
         <Setter Property="Foreground"       Value="{DynamicResource TextPrimary}" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingVisualOfATab}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TabItem">
@@ -397,7 +402,6 @@
                                 Padding="2,3,2,5" TextElement.Foreground="{DynamicResource TextMuted}" TextElement.FontSize="12">
                             <ContentPresenter ContentSource="Header" />
                         </Border>
-                        <Border x:Name="Ring" Style="{StaticResource FocusRingEdge}" CornerRadius="5" />
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger SourceName="Bd" Property="IsMouseOver" Value="True">
@@ -407,9 +411,6 @@
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}" />
                             <Setter TargetName="Bd" Property="TextElement.Foreground" Value="{DynamicResource AccentText}" />
                             <Setter TargetName="Bd" Property="TextElement.FontWeight" Value="SemiBold" />
-                        </Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Ring" Property="Visibility" Value="Visible" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Bd" Property="TextElement.Foreground" Value="{DynamicResource TextDisabled}" />
@@ -743,7 +744,7 @@
                                      HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
                                      VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Border>
-                        <Border x:Name="Ring" Grid.ColumnSpan="2" Style="{StaticResource FocusRingEdge}" CornerRadius="3" />
+                        <Border x:Name="Ring" Grid.ColumnSpan="2" Style="{StaticResource FocusRingEdge}" CornerRadius="3" Visibility="Collapsed" />
                         <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" Focusable="False" AllowsTransparency="True">
                             <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
                                     MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}">

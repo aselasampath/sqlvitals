@@ -10,16 +10,10 @@
         <BooleanToVisibilityConverter x:Key="Visible"/>
 
         <!-- Flat button for Select All / Clear All -->
-        <Style x:Key="FlatBtn" TargetType="Button">
+        <Style x:Key="FlatBtn" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
             <Setter Property="Height"           Value="24"/>
             <Setter Property="Padding"          Value="10,0"/>
-            <Setter Property="Background"       Value="{StaticResource BgCard}"/>
-            <Setter Property="Foreground"       Value="{StaticResource TextPrimary}"/>
-            <Setter Property="BorderBrush"      Value="{StaticResource Border}"/>
-            <Setter Property="BorderThickness"  Value="1"/>
-            <Setter Property="FontFamily"       Value="Segoe UI"/>
             <Setter Property="FontSize"         Value="11"/>
-            <Setter Property="Cursor"           Value="Hand"/>
         </Style>
 
         <!-- Checkbox style to match dark theme -->

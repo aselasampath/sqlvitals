@@ -203,30 +203,21 @@
                           ToolTip="One group per login, problems first; untick for one flat list"
                           Checked="ChkGroupByLogin_Changed" Unchecked="ChkGroupByLogin_Changed"/>
                 <Button x:Name="BtnExpandAll" Content="Expand all" Click="BtnExpandAll_Click" Height="26" Padding="8,0"
-                        Background="Transparent" BorderBrush="{DynamicResource Border}" BorderThickness="1"
-                        Foreground="{DynamicResource TextPrimary}" FontFamily="Segoe UI" FontSize="11" Cursor="Hand"/>
+                        Style="{StaticResource SecondaryButton}" Background="Transparent" FontSize="11"/>
                 <Button x:Name="BtnCollapseAll" Content="Collapse all" Click="BtnCollapseAll_Click" Height="26" Padding="8,0"
-                        Margin="4,0,0,0"
-                        Background="Transparent" BorderBrush="{DynamicResource Border}" BorderThickness="1"
-                        Foreground="{DynamicResource TextPrimary}" FontFamily="Segoe UI" FontSize="11" Cursor="Hand"/>
+                        Margin="4,0,0,0" Style="{StaticResource SecondaryButton}" Background="Transparent" FontSize="11"/>
             </StackPanel>
             <!-- Zoom controls -->
             <StackPanel x:Name="ZoomControls" Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left" Margin="0,0,12,0">
-                <Button Content="−" Click="BtnZoomOut_Click" Width="26" Height="26"
-                        Background="Transparent" BorderBrush="{DynamicResource Border}" BorderThickness="1"
-                        Foreground="{DynamicResource TextPrimary}" FontFamily="Segoe UI" FontSize="14"
-                        Cursor="Hand" Padding="0" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"/>
+                <Button Content="−" Click="BtnZoomOut_Click" Width="26" Height="26" Padding="0"
+                        Style="{StaticResource SecondaryButton}" Background="Transparent" FontSize="14"/>
                 <TextBlock x:Name="TxtZoomLevel" Text="100%" Width="42" TextAlignment="Center"
                            Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"
                            FontFamily="Segoe UI" FontSize="11" Margin="4,0"/>
-                <Button Content="+" Click="BtnZoomIn_Click" Width="26" Height="26"
-                        Background="Transparent" BorderBrush="{DynamicResource Border}" BorderThickness="1"
-                        Foreground="{DynamicResource TextPrimary}" FontFamily="Segoe UI" FontSize="14"
-                        Cursor="Hand" Padding="0" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"/>
-                <Button Content="Reset" Click="BtnZoomReset_Click" Height="26"
-                        Background="Transparent" BorderBrush="{DynamicResource Border}" BorderThickness="1"
-                        Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="11"
-                        Cursor="Hand" Padding="6,0" Margin="4,0,0,0"/>
+                <Button Content="+" Click="BtnZoomIn_Click" Width="26" Height="26" Padding="0"
+                        Style="{StaticResource SecondaryButton}" Background="Transparent" FontSize="14"/>
+                <Button Content="Reset" Click="BtnZoomReset_Click" Height="26" Padding="6,0" Margin="4,0,0,0"
+                        Style="{StaticResource SecondaryButton}" Background="Transparent" Foreground="{DynamicResource TextMuted}" FontSize="11"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" DockPanel.Dock="Right">
                 <CheckBox x:Name="ChkChainsOnly" Content="Blocking chains only" Foreground="{DynamicResource TextPrimary}" Cursor="Hand"

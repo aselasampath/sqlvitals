@@ -23,16 +23,10 @@
 
         <BooleanToVisibilityConverter x:Key="Visible"/>
 
-        <Style x:Key="TraceFlatBtn" TargetType="Button">
+        <Style x:Key="TraceFlatBtn" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
             <Setter Property="Height"          Value="26"/>
             <Setter Property="Padding"         Value="10,0"/>
-            <Setter Property="Background"      Value="{StaticResource BgCard}"/>
-            <Setter Property="Foreground"      Value="{StaticResource TextPrimary}"/>
-            <Setter Property="BorderBrush"     Value="{StaticResource Border}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="FontFamily"      Value="Segoe UI"/>
             <Setter Property="FontSize"        Value="11"/>
-            <Setter Property="Cursor"          Value="Hand"/>
         </Style>
 
         <Style x:Key="TraceLabel" TargetType="TextBlock">

@@ -24,7 +24,7 @@ public sealed class ControlGalleryTests
     private const double ToSee  = 3;
 
     // The light theme's TextMuted is 4.2:1 on the page and 4.0:1 on a grid's header.
-    private const double Muted = 3.9;
+    internal const double Muted = 3.9;
 
     public static TheoryData<string> Themes => new() { "DarkTheme", "LightTheme" };
 
@@ -237,9 +237,11 @@ public sealed class ControlGalleryTests
 
     // ── The keyboard ─────────────────────────────────────────────────────
 
-    // The one difference between the two pictures is the ring: its colour, against what was there before.
+    // The one difference between the pictures is the ring: its colour, against what was there before.
+    // A button and a tab have it when the keyboard moved to them; a click leaves the focus there and no ring.
+    // A combo box has it whichever way the focus came: it says where the typing goes.
     [Theory, MemberData(nameof(Grounds))]
-    public void WhereTheKeyboardIs_HasARing(string theme, string ground)
+    public void WhereTheKeyboardIs_HasARing_AndAClickedButtonHasNone(string theme, string ground)
     {
         static IEnumerable<FrameworkElement> Focusable() =>
         [
@@ -250,10 +252,13 @@ public sealed class ControlGalleryTests
         ];
         Shown(theme, ground, Focusable, null, page =>
         {
+            using var usual = LastInput.OnlyAfterTheKeyboard();
             Window.GetWindow(page)!.Activate();
+            // The window's own: a button's ring is over the page, not in it.
+            var root      = (FrameworkElement)VisualTreeHelper.GetChild(Window.GetWindow(page)!, 0);
             var controls  = ((StackPanel)page.Content).Children.Cast<Control>().ToList();
             var elsewhere = controls[0];
-            foreach (var control in controls.Skip(1))
+            foreach (var (control, previous) in controls.Skip(1).Zip(controls))
             {
                 Control target = control switch
                 {
@@ -261,16 +266,47 @@ public sealed class ControlGalleryTests
                     ComboBox { IsEditable: true } => UiThread.Find<TextBox>(control).Single(),
                     _                             => control,
                 };
-                Assert.True(elsewhere.Focus());
-                page.UpdateLayout();
-                var before = new ControlPicture(page);
-                Assert.True(target.Focus(), $"{target.GetType().Name} can't be focused.");
-                page.UpdateLayout();
-                var (ring, under, pixels) = new ControlPicture(page).NewAround(target is TabItem ? target : control, before);
+                var ringed = target is TabItem ? target : control;
+                var name   = control is ButtonBase b ? $"{b.Content}" : target.GetType().Name;
+                Assert.True(LastInput.Focus(elsewhere, after: Mouse.PrimaryDevice));
+                var before = new ControlPicture(root);
 
-                Assert.True(pixels >= target.ActualWidth, $"{target.GetType().Name} looks the same with the keyboard on it: {pixels} pixels differ.");
-                var ratio = ControlPicture.Contrast(ring, under);
-                Assert.True(ratio >= ToSee, $"The ring of {target.GetType().Name} is {ratio:N2}:1, {ring} on {under}.");
+                // In code after the mouse, as a page does it.
+                Assert.True(LastInput.Focus(target, after: Mouse.PrimaryDevice), $"{name} can't be focused.");
+                Assert.True(target.IsKeyboardFocused);
+                AssertRing(shown: control is ComboBox, "focused after the mouse");
+
+                if (control is not ComboBox)
+                {
+                    LastInput.Focus(elsewhere, after: Mouse.PrimaryDevice);
+                    LastInput.Click(target);
+                    Assert.True(target.IsKeyboardFocused, $"{name} doesn't take the focus when clicked.");
+                    AssertRing(shown: false, "clicked");
+                }
+
+                // Tab, from the control before it.
+                LastInput.Focus(previous switch
+                {
+                    TabControl                    => UiThread.Find<TabItem>(previous).First(),
+                    ComboBox { IsEditable: true } => UiThread.Find<TextBox>(previous).Single(),
+                    _                             => previous,
+                }, after: Mouse.PrimaryDevice);
+                LastInput.Key(Key.Tab, page);
+                Assert.True(target.IsKeyboardFocused, $"Tab went to {Keyboard.FocusedElement}, not to {name}.");
+                AssertRing(shown: true, "reached with Tab");
+
+                void AssertRing(bool shown, string how)
+                {
+                    var (ring, under, pixels) = new ControlPicture(root).NewAround(ringed, before);
+                    if (!shown)
+                    {
+                        Assert.True(pixels == 0, $"{name}, {how}, has a ring: {pixels} pixels differ.");
+                        return;
+                    }
+                    Assert.True(pixels >= target.ActualWidth, $"{name}, {how}, looks the same: {pixels} pixels differ.");
+                    var ratio = ControlPicture.Contrast(ring, under);
+                    Assert.True(ratio >= ToSee, $"The ring of {name} is {ratio:N2}:1, {ring} on {under}.");
+                }
             }
         });
     }
@@ -399,6 +435,20 @@ internal sealed class ControlPicture
         var now  = Commonest(differ.Select(i => _pixels[i]));
         var same = differ.Where(i => _pixels[i] == now).ToList();
         return (Of(now), Of(Commonest(same.Select(i => before._pixels[i]))), same.Count);
+    }
+
+    /// <summary>The sides of an element with nothing new just outside them along most of their length: where a ring is cut off.</summary>
+    public List<string> SidesWithout(FrameworkElement element, ControlPicture before)
+    {
+        var box = element.TransformToAncestor(_root).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+        bool New(double x, double y) => x >= 0 && y >= 0 && x < _width && y < _height && (int)y * _width + (int)x is var i && _pixels[i] != before._pixels[i];
+        double Along(double length, Func<double, double, bool> at) =>   // of the middle, as the corners are round
+            Enumerable.Range(8, Math.Max(1, (int)length - 16)).Average(d => Enumerable.Range(1, 4).Any(outside => at(d, outside)) ? 1.0 : 0);
+        return new (string Side, double Drawn)[]
+        {
+            ("left",   Along(box.Height, (d, o) => New(box.Left - o, box.Top + d))), ("right",  Along(box.Height, (d, o) => New(box.Right - 1 + o, box.Top + d))),
+            ("top",    Along(box.Width,  (d, o) => New(box.Left + d, box.Top - o))), ("bottom", Along(box.Width,  (d, o) => New(box.Left + d, box.Bottom - 1 + o))),
+        }.Where(s => s.Drawn < 0.9).Select(s => s.Side).ToList();
     }
 
     private IEnumerable<int> Box(FrameworkElement element, double around)

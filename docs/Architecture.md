@@ -83,8 +83,8 @@ Pages with nothing to show there are listed in `ShellViewModel.PagesAzureSqlLack
 
 ## UI conventions
 
-- **Colours** are in `Styles/LightTheme.xaml` and `DarkTheme.xaml`. Use **brush keys**, never hex colours (`BgCard`, `Accent`, `TextPrimary`, `Success`, `Warning`, `Danger`, …). A new colour goes in **both** themes, as does any other value that differs between them (`PrimaryButtonWeight`).
-- **Control styles** are in one file, `Styles/Controls.xaml`, which both themes merge: buttons, grids, the toolbar above a grid (`ToolbarLabel`, `ToolbarCombo`, …) and grid cells (`TextCell`, `TextCellWithTip`, `NumberCell`, …). Use them instead of a copy in the page; a style that differs gets its own name and is `BasedOn` the shared one.
+- **Colours** are in `Styles/LightTheme.xaml` and `DarkTheme.xaml`. Use **brush keys**, never hex colours (`BgCard`, `Accent`, `TextPrimary`, `Success`, `Warning`, `Danger`, …). A new colour goes in **both** themes.
+- **Control styles** are in one file, `Styles/Controls.xaml`, which both themes merge: buttons (`RefreshButton`, `SecondaryButton`), toggles (`ToolbarToggle`, `StartStopToggle`), the ring round what has the keyboard (`FocusRingVisual`), combo boxes, tabs, scrollbars, grids, the toolbar above a grid (`ToolbarLabel`, `ToolbarCombo`, …) and grid cells (`TextCell`, `TextCellWithTip`, `NumberCell`, …). Use them instead of a copy in the page; a style that differs gets its own name and is `BasedOn` the shared one.
 - **Take a colour with `DynamicResource`**, or `SetResourceReference` in code, so that it follows a theme switch. `StaticResource` is for styles. WPF doesn't accept `DynamicResource` in `BasedOn`, in the `Value` of a trigger or condition, or in a binding's `Converter`.
 - `ColourGuardTests` fails on a hex colour in code or a key missing from a theme, and `ControlStylesTests` on a style in a theme, a copy of a shared key, or a key that doesn't exist.
 - Charts take their colours from `Helpers/ChartTheme`.

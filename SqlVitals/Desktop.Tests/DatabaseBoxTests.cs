@@ -87,6 +87,8 @@ public sealed class DatabaseBoxTests : IDisposable
         Assert.Equal("Reports", text.Text);
         Assert.Equal("Reports", model.Database);
         Assert.False(box.IsDropDownOpen);
+        Assert.Equal(7, text.CaretIndex);
+        TemplateRolloutTests.Render((FrameworkElement)Window.GetWindow(box)!.Content, $"database-box-typed-{theme}.png");
 
         // What the connection has shows in the box, as after Discard.
         model.Database = "Sales";

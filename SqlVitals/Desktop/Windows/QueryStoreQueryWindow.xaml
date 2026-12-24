@@ -104,7 +104,7 @@
                 <DataGridTextColumn Header="Forced" Binding="{Binding ForcedText}" Width="60"/>
                 <DataGridTextColumn Header="Force failures" Binding="{Binding ForceFailures, StringFormat=N0}" Width="90" ElementStyle="{StaticResource NumberCell}"/>
                 <DataGridTextColumn Header="Last force failure" Binding="{Binding LastForceFailureReason}" Width="*" MinWidth="120"/>
-                <DataGridTemplateColumn Header="" Width="85" CanUserSort="False">
+                <DataGridTemplateColumn Header="" Width="90" MinWidth="90" CanUserSort="False">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <!-- Each plan's own command: only this button is greyed, with "…", while its plan is read. -->

@@ -4,6 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Threading;
+using SqlVitals.Desktop.Helpers;
 using SqlVitals.Desktop.Services;
 using SqlVitals.Desktop.ViewModels;
 using SqlVitals.Desktop.ViewModels.Pages;
@@ -77,7 +78,7 @@ public partial class HomePage : Page, IPageContext
     private void UpdateTileWidth()
     {
         // The tiles sit inside the page's margins and scrollbar.
-        var width   = Math.Max(0, ActualWidth - 20 - 6 - SystemParameters.VerticalScrollBarWidth);
+        var width   = Math.Max(0, ActualWidth - 20 - 6 - SharedSizes.ScrollBar);
         var columns = Math.Max(1, (int)((width + 0.5) / (MinTileWidth + 14)));
         TileWidth   = Math.Floor(width / columns);
     }
