@@ -376,8 +376,8 @@ public static class TraceCalls
     // Top-level only, where reading a real child as its caller's sibling would count it twice. Those a
     // batch made are taken back out by its text, where that is certain (Separate).
     // A client's event gets that millisecond on the end too (#316): its first call can be stamped as
-    // ending before it began, and would read as nobody's. What ran before it can't be taken in: the
-    // client's event of an earlier batch comes between them, and is never inside. So does a statement's
+    // ending before it began, and would read as nobody's. What ran before it isn't taken in, unless its
+    // own client's event was lost: that one comes between them, and is never inside. So does a statement's
     // own procedure, which its event names: that procedure's call before it ended between them too.
     // A client's event is never inside another call. sp_reset_connection comes in the same request,
     // just before the call it resets for, and would otherwise read as called by it (seen on SQL
