@@ -21,7 +21,7 @@ public class PlanCacheQuerySqlTests
 
         Assert.Contains("sys.dm_exec_plan_attributes(qs.plan_handle)", sql);
         Assert.Contains("ISNULL(qt.dbid, pa.dbid) = DB_ID()", sql);
-        Assert.Contains($"CHARINDEX(N'{BaseRepository.OwnQueryMarker}', ", sql);
+        Assert.Contains($"ISNULL(CHARINDEX(N'{BaseRepository.OwnQueryMarker}', LEFT(qt.text, 4000)), 0) = 0", sql);   // an encrypted module's text is NULL
         // The plans of the top rows only.
         Assert.True(sql.IndexOf("TOP (@TopN)", StringComparison.Ordinal) < sql.IndexOf("sys.dm_exec_query_plan(q.plan_handle)", StringComparison.Ordinal));
     }
@@ -44,7 +44,7 @@ public class PlanCacheQuerySqlTests
         Assert.DoesNotContain("%Key Lookup%", sql);
         // One statement's plan, not its whole batch's, and none of SqlVitals' own.
         Assert.Contains("sys.dm_exec_text_query_plan(qs.plan_handle, qs.statement_start_offset, qs.statement_end_offset)", sql);
-        Assert.Contains($"CHARINDEX(N'{BaseRepository.OwnQueryMarker}', ", sql);
+        Assert.Contains($"ISNULL(CHARINDEX(N'{BaseRepository.OwnQueryMarker}', LEFT(st.text, 4000)), 0) = 0", sql);
     }
 
     [Fact]

@@ -25,7 +25,7 @@ FROM (
                s.total_logical_reads, st.dbid, st.objectid, st.text
         FROM sys.dm_exec_query_stats s
         CROSS APPLY sys.dm_exec_sql_text(s.sql_handle) st
-        WHERE CHARINDEX(N'/* SqlVitals */', LEFT(st.text, 4000)) = 0
+        WHERE ISNULL(CHARINDEX(N'/* SqlVitals */', LEFT(st.text, 4000)), 0) = 0
         ORDER BY s.total_logical_reads DESC
     ) qs
     CROSS APPLY sys.dm_exec_text_query_plan(qs.plan_handle, qs.statement_start_offset, qs.statement_end_offset) tqp

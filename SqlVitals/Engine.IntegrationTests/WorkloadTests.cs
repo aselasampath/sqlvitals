@@ -258,6 +258,31 @@ public class WorkloadTests(SqlServerFixture server)
     }
 
     [SqlServerFact]
+    public async Task ResourceIntensiveQueries_ListAnEncryptedProcedure_ByItsName()
+    {
+        // Its text is NULL on the server, and must not leave it out with SqlVitals' own (#316).
+        await server.RunAsync("CREATE PROCEDURE dbo.Hidden316 WITH ENCRYPTION AS SELECT c.Region, COUNT(*) AS N FROM dbo.Orders o JOIN dbo.Customers c ON c.CustomerId = o.CustomerId GROUP BY c.Region;");
+        try
+        {
+            await server.RunAsync("EXEC dbo.Hidden316");
+            var (byReads, byCpu, byHighestReads) = await _repo.GetResourceIntensiveQueriesAsync(topN: 1000);
+
+            foreach (var rows in new[] { byReads.ToList(), byCpu.ToList(), byHighestReads.ToList() })
+                Assert.True(rows.Where(r => r.ObjectName == "Hidden316").ToList()
+                                is [{ QueryText: null, QueryTextLine: "", ObjectType: "Stored Proc", DatabaseName: SqlServerFixture.Database }],
+                            await server.DescribeAsync("""
+                                SELECT t.dbid, t.objectid, t.encrypted, LEFT(t.text, 100) AS text, qs.execution_count
+                                FROM sys.dm_exec_query_stats qs CROSS APPLY sys.dm_exec_sql_text(qs.sql_handle) t
+                                WHERE t.encrypted = 1 OR t.objectid = OBJECT_ID(N'dbo.Hidden316')
+                                """));
+        }
+        finally
+        {
+            await server.RunAsync("DROP PROCEDURE IF EXISTS dbo.Hidden316;");
+        }
+    }
+
+    [SqlServerFact]
     [Covers(nameof(IResourceQueryRepository.GetObjectQueryPlanAsync))]
     public async Task ObjectQueryPlan_IsTheProceduresCachedPlan()
     {
@@ -271,11 +296,16 @@ public class WorkloadTests(SqlServerFixture server)
     [Covers(nameof(IResourceQueryRepository.GetImplicitConversionsAsync))]
     public async Task ImplicitConversions_FindTheNVarcharComparison()
     {
+        // The ad hoc query is run often enough to be among the 50 most used. Its database is its plan's (#316);
+        // SQL Server's own modules in the cache can have no name and no database, so it alone is checked.
+        for (int i = 0; i < 60; i++)
+            await server.RunAsync("SELECT c.Region, COUNT(*) AS ConvertsOf316 FROM dbo.Orders o JOIN dbo.Customers c ON c.CustomerId = o.CustomerId WHERE o.CustomerCode = N'C00017' GROUP BY c.Region");
         var conversions = (await _repo.GetImplicitConversionsAsync()).ToList();
 
-        Assert.NotEmpty(conversions);
-        // An ad hoc query's database is its plan's (#316).
-        Assert.All(conversions.Where(c => c.ObjectName is null or ""), c => Assert.False(string.IsNullOrEmpty(c.DatabaseName), c.ToString()));
+        var listed = string.Join(Environment.NewLine, conversions);
+        Assert.True(conversions.Exists(c => c.ObjectName == "FindOrdersByCode" && c.DatabaseName == SqlServerFixture.Database), listed);
+        Assert.True(conversions.Where(c => c.QueryText?.Contains("AS ConvertsOf316", StringComparison.Ordinal) == true).ToList()
+                        is [{ DatabaseName: SqlServerFixture.Database, ObjectName: "" }], listed);
     }
 
     [SqlServerFact]
@@ -302,6 +332,43 @@ public class WorkloadTests(SqlServerFixture server)
         _ = misestimates.ToList();
         _ = skewed.ToList();
         Assert.Contains(guides.ToList(), g => g.GuideName == "PG_Orders_MaxDop1");
+    }
+
+    [SqlServerFact]
+    public async Task KeyLookups_HaveARidLookup_OnAHeap()
+    {
+        await server.RunAsync("""
+            CREATE TABLE dbo.Heap316 (K int NOT NULL, Filler char(500) NOT NULL);
+            INSERT dbo.Heap316 SELECT TOP (10000) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) % 500, 'x' FROM sys.all_columns a CROSS JOIN sys.all_columns b;
+            CREATE INDEX IX_Heap316_K ON dbo.Heap316 (K);
+            """);
+        try
+        {
+            await server.RunAsync("CREATE PROCEDURE dbo.RidLookup316 @K int AS SELECT h.Filler FROM dbo.Heap316 h WHERE h.K = @K;");
+            await server.RunAsync("""
+                SET NOCOUNT ON;
+                DECLARE @i int = 0;
+                WHILE @i < 500
+                BEGIN
+                    EXEC dbo.RidLookup316 17;
+                    SET @i += 1;
+                END
+                """);
+            var rows = (await _repo.GetPlanCacheHealthAsync()).KeyLookupQueries.ToList();
+
+            Assert.True(rows.Where(r => r.ObjectName == "RidLookup316").ToList() is [{ LookupType: "RID Lookup", DatabaseName: SqlServerFixture.Database }],
+                        string.Join(Environment.NewLine, rows) + Environment.NewLine + await server.DescribeAsync("""
+                            SELECT qs.total_logical_reads, p.query_plan
+                            FROM sys.dm_exec_procedure_stats s
+                            JOIN sys.dm_exec_query_stats qs ON qs.plan_handle = s.plan_handle
+                            CROSS APPLY sys.dm_exec_text_query_plan(qs.plan_handle, qs.statement_start_offset, qs.statement_end_offset) p
+                            WHERE s.database_id = DB_ID() AND s.object_id = OBJECT_ID(N'dbo.RidLookup316')
+                            """));
+        }
+        finally
+        {
+            await server.RunAsync("DROP PROCEDURE IF EXISTS dbo.RidLookup316; DROP TABLE IF EXISTS dbo.Heap316;");
+        }
     }
 
     [SqlServerFact]
