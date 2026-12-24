@@ -122,8 +122,7 @@ internal sealed class NavRail
         ServerDot.Fill   = server.HealthFill;
         ServerDot.Stroke = server.HealthStroke;
         ServerScore.Text       = server.ScoreText;
-        ServerScore.Foreground = server.ScoreBrush;
-        ServerScore.Opacity    = server.ScoreOpacity;
+        ServerScore.SetResourceReference(TextBlock.ForegroundProperty, server.ScoreTextKey);
         ServerScore.Visibility = server.ScoreVisibility;
         _hasScore = server.Score is not null;
 
@@ -195,7 +194,8 @@ internal sealed class NavRail
         var content = new Grid { Width = 38, Height = 38 };
         content.Children.Add(new TextBlock { Text = page.Icon, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
 
-        var countText = new TextBlock { FontFamily = new FontFamily("Segoe UI"), FontSize = 9.5, FontWeight = FontWeights.Bold, Foreground = Brushes.White };
+        var countText = new TextBlock { FontFamily = new FontFamily("Segoe UI"), FontSize = 9.5, FontWeight = FontWeights.Bold };
+        countText.SetResourceReference(TextBlock.ForegroundProperty, "CountBadgeText");
         var badge = new Border
         {
             Child = countText, CornerRadius = new CornerRadius(7), MinWidth = 15, Height = 15, Padding = new Thickness(3, 0, 3, 0),
@@ -204,7 +204,7 @@ internal sealed class NavRail
         };
         countText.HorizontalAlignment = HorizontalAlignment.Center;
         countText.VerticalAlignment   = VerticalAlignment.Center;
-        badge.SetResourceReference(Border.BackgroundProperty, "Danger");
+        badge.SetResourceReference(Border.BackgroundProperty, "CountBadgeFill");
         content.Children.Add(badge);
         _counts[page.Tag] = (badge, countText);
 

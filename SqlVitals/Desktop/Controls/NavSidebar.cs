@@ -267,14 +267,12 @@ internal sealed class NavSidebar
 
         // "Critical: blocking for 4 min" under the server, so the score beside the dot is never unexplained.
         ServerVerdict.Text       = server.Verdict;
-        ServerVerdict.Foreground = server.ScoreBrush;
-        ServerVerdict.Opacity    = server.ScoreOpacity;
+        ServerVerdict.SetResourceReference(TextBlock.ForegroundProperty, server.ScoreTextKey);
         ServerVerdict.ToolTip    = server.Verdict;
         ServerVerdict.Visibility = server.Verdict.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
 
         ScoreText.Text       = server.ScoreText;
-        ScoreText.Foreground = server.ScoreBrush;
-        ScoreButton.Opacity  = server.ScoreOpacity;
+        ScoreText.SetResourceReference(TextBlock.ForegroundProperty, server.ScoreTextKey);
         ScoreButton.Visibility = server.ScoreVisibility;
         AutomationProperties.SetName(ScoreButton, server.Verdict.Length == 0
             ? $"Health score {server.ScoreText}: show what lowered it"
@@ -371,7 +369,7 @@ internal sealed class NavSidebar
     private TextBlock BuildNoServer()
     {
         var link = new Hyperlink(new Run(Breadcrumb.AllServers));
-        link.SetResourceReference(TextElement.ForegroundProperty, "AccentLight");
+        link.SetResourceReference(TextElement.ForegroundProperty, "AccentText");
         link.Click += (_, _) => PageRequested?.Invoke("Home");
 
         var text = new TextBlock { Margin = new Thickness(18, 14, 12, 6), FontSize = 12, TextWrapping = TextWrapping.Wrap };
@@ -489,9 +487,10 @@ internal sealed class NavSidebar
         var content = new DockPanel { LastChildFill = true };
 
         // A count, hidden until there is one (Alerts).
-        var countText = new TextBlock { FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Brushes.White };
+        var countText = new TextBlock { FontSize = 11, FontWeight = FontWeights.Bold };
+        countText.SetResourceReference(TextBlock.ForegroundProperty, "CountBadgeText");
         var badge = new Border { Child = countText, CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 0, 6, 1), Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
-        badge.SetResourceReference(Border.BackgroundProperty, "Danger");
+        badge.SetResourceReference(Border.BackgroundProperty, "CountBadgeFill");
         DockPanel.SetDock(badge, Dock.Right);
         content.Children.Add(badge);
         _counts[page.Tag] = (badge, countText);

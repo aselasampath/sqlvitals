@@ -541,7 +541,7 @@ public sealed class WorkspaceShell : Grid
     {
         // The name and version on one line (#254), so every screen fits a 1000 px window.
         var name = new TextBlock { Text = "SqlVitals", FontFamily = new FontFamily("Segoe UI"), FontSize = 17, FontWeight = FontWeights.Bold };
-        name.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
+        name.SetResourceReference(TextBlock.ForegroundProperty, "AccentText");
         VersionText = new TextBlock { FontFamily = new FontFamily("Segoe UI"), FontSize = 10, Margin = new Thickness(8, 0, 0, 0) };
         VersionText.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
         var logo = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
@@ -598,7 +598,7 @@ public sealed class WorkspaceShell : Grid
     {
         // The app's initials where its name is when pinned.
         var mark = new TextBlock { Text = "SV", FontFamily = new FontFamily("Segoe UI"), FontSize = 15, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 20, 0, 12) };
-        mark.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
+        mark.SetResourceReference(TextBlock.ForegroundProperty, "AccentText");
         DockPanel.SetDock(mark, Dock.Top);
 
         var footer = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 10) };

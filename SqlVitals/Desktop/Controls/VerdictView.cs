@@ -106,7 +106,7 @@ public sealed class VerdictView : Border
 
         var brush = Brush(verdict.Level);
         _iconDisc.Fill = Tint(brush);
-        _iconGlyph.Foreground = brush;
+        _iconGlyph.SetResourceReference(TextBlock.ForegroundProperty, TextKey(verdict.Level));
         _iconGlyph.Text = verdict.Level switch
         {
             VerdictLevel.Ok      => "✓",
@@ -184,6 +184,15 @@ public sealed class VerdictView : Border
         VerdictLevel.Warning  => HealthBrushes.Amber,
         VerdictLevel.Critical => HealthBrushes.Red,
         _                     => HealthBrushes.Grey,
+    };
+
+    // The same as text (#320): the sign in the disc, which the pale colours can't be read as.
+    private static string TextKey(VerdictLevel level) => level switch
+    {
+        VerdictLevel.Ok       => "SuccessText",
+        VerdictLevel.Warning  => "WarningText",
+        VerdictLevel.Critical => "DangerText",
+        _                     => "TextMuted",
     };
 
     private static Brush Tint(Brush brush)

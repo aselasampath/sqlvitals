@@ -12,7 +12,7 @@
                                   FoldedSummary="The optimizer plans with the row counts in statistics: out of date, it can pick the wrong plan">
                 <Border Background="#1A7C3AED" BorderBrush="#7C3AED" BorderThickness="1"
                         CornerRadius="6" Padding="12,8">
-                    <TextBlock TextWrapping="Wrap" Foreground="#A78BFA" FontFamily="Segoe UI" FontSize="11">
+                    <TextBlock TextWrapping="Wrap" Foreground="{StaticResource AccentText}" FontFamily="Segoe UI" FontSize="11">
                         ℹ  SQL Server relies on statistics to estimate row counts and choose efficient execution plans.
                         Stale statistics cause the optimizer to make poor decisions. A high modification_counter relative
                         to row count indicates statistics are out of date. Run UPDATE STATISTICS or enable

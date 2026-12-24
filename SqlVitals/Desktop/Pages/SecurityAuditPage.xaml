@@ -8,14 +8,14 @@
         <!-- Risk in red, Review in amber, Pass in green, Not checked muted. -->
         <Style x:Key="StatusText" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Foreground" Value="{StaticResource Success}"/>
+            <Setter Property="Foreground" Value="{StaticResource SuccessText}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Status}" Value="Risk">
-                    <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+                    <Setter Property="Foreground" Value="{StaticResource DangerText}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Status}" Value="Review">
-                    <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                    <Setter Property="Foreground" Value="{StaticResource WarningText}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Status}" Value="NotChecked">
                     <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
@@ -28,7 +28,7 @@
         <Style x:Key="FindingText" TargetType="TextBlock" BasedOn="{StaticResource TextCellWithTip}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Status}" Value="Risk">
-                    <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+                    <Setter Property="Foreground" Value="{StaticResource DangerText}"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -72,7 +72,7 @@
                 </DockPanel>
                 <!-- When it was read, and anything that left items out -->
                 <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                    <TextBlock x:Name="TxtProblem" Foreground="{StaticResource Warning}" FontSize="12"
+                    <TextBlock x:Name="TxtProblem" Foreground="{StaticResource WarningText}" FontSize="12"
                                TextWrapping="Wrap" Text="{Binding Problem}" Visibility="{Binding ShowsProblem, Converter={StaticResource Visible}}"/>
                     <TextBlock x:Name="TxtStatus" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="0,4,0,0"
                                TextWrapping="Wrap" Text="{Binding ReadNote}"/>

@@ -252,6 +252,20 @@ public sealed class QuickSwitcherOverlayTests
         return args.Handled;
     }
 
+    [Fact]
+    public void ASwitchOfThemes_RecoloursTheServersScores() => OnSta("LightTheme", (switcher, host, page, _) =>
+    {
+        Open(switcher);
+        switcher.SearchBox.Text = "prod";
+        Layout(host);
+        var score = UiThread.Find<TextBlock>(switcher).First(t => t.Text == "96");
+        Assert.Equal(((SolidColorBrush)host.FindResource("SuccessText")).Color, ((SolidColorBrush)score.Foreground).Color);
+
+        host.Resources = (ResourceDictionary)Application.LoadComponent(new Uri("/SqlVitals.Desktop;component/Styles/DarkTheme.xaml", UriKind.Relative));
+
+        Assert.Equal(((SolidColorBrush)host.FindResource("SuccessText")).Color, ((SolidColorBrush)score.Foreground).Color);
+    });
+
     private static void Layout(FrameworkElement host)
     {
         host.Measure(new Size(WindowWidth, WindowHeight));
@@ -270,6 +284,7 @@ public sealed class QuickSwitcherOverlayTests
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(Path.Combine(dir, $"{state}-{theme}.png"));
         encoder.Save(file);
+        ContrastProbe.Check(host, $"quick-switcher/{state}");
     }
 
     // The switcher over a page holding a text box, beside a button outside the page (the top bar's).

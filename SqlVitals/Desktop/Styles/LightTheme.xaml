@@ -13,7 +13,7 @@
     <Color x:Key="AccentColor">#FF7C3AED</Color>
     <Color x:Key="AccentLightColor">#FF9F67F5</Color>
     <Color x:Key="TextPrimaryColor">#FF1E293B</Color>
-    <Color x:Key="TextMutedColor">#FF64748B</Color>
+    <Color x:Key="TextMutedColor">#FF556376</Color>
     <!-- Lighter than TextMuted (the enabled nav text), still 3.1:1 on the sidebar -->
     <Color x:Key="TextDisabledColor">#FF7A8594</Color>
     <Color x:Key="BorderColor">#FFD1D9E0</Color>
@@ -48,7 +48,7 @@
     <SolidColorBrush x:Key="HealthWarning"  Color="{StaticResource HealthWarningColor}" />
     <SolidColorBrush x:Key="HealthCritical" Color="{StaticResource HealthCriticalColor}" />
     <!-- A check's colour as small text, e.g. a finding's short name in the sidebar (#254): readable on the sidebar's background -->
-    <SolidColorBrush x:Key="HealthWarningText"  Color="#FFB45309" />
+    <SolidColorBrush x:Key="HealthWarningText"  Color="#FF92400E" />
     <SolidColorBrush x:Key="HealthCriticalText" Color="#FFB91C1C" />
     <SolidColorBrush x:Key="HealthNone"     Color="{StaticResource HealthNoneColor}" />
     <!-- A pale wash of a health colour, behind its label. -->
@@ -115,16 +115,16 @@
     <Color x:Key="HistogramRangeColor">#FFEA580C</Color>
 
     <!-- The top bar's Live / Snapshot / History badge, and a snapshot's age once it is old (#140). -->
-    <SolidColorBrush x:Key="LiveBadgeText" Color="#FF15803D" />
+    <SolidColorBrush x:Key="LiveBadgeText" Color="#FF166534" />
     <SolidColorBrush x:Key="LiveBadgeFill" Color="#1A22C55E" />
     <SolidColorBrush x:Key="LiveBadgeBorder" Color="#8022C55E" />
     <SolidColorBrush x:Key="SnapshotBadgeText" Color="#FF1D4ED8" />
     <SolidColorBrush x:Key="SnapshotBadgeFill" Color="#1A3B82F6" />
     <SolidColorBrush x:Key="SnapshotBadgeBorder" Color="#803B82F6" />
-    <SolidColorBrush x:Key="HistoryBadgeText" Color="#FFB45309" />
+    <SolidColorBrush x:Key="HistoryBadgeText" Color="#FF92400E" />
     <SolidColorBrush x:Key="HistoryBadgeFill" Color="#1AF59E0B" />
     <SolidColorBrush x:Key="HistoryBadgeBorder" Color="#80F59E0B" />
-    <SolidColorBrush x:Key="StaleText" Color="#FFB45309" />
+    <SolidColorBrush x:Key="StaleText" Color="#FF92400E" />
     <SolidColorBrush x:Key="Transparent"   Color="Transparent" />
     <SolidColorBrush x:Key="NavSeparator"  Color="#33000000" />
 
@@ -135,16 +135,20 @@
     <SolidColorBrush x:Key="DangerText"  Color="#FFB91C1C" />
     <SolidColorBrush x:Key="AccentText"  Color="#FF6D28D9" />
     <SolidColorBrush x:Key="InfoText"    Color="#FF1D4ED8" />
+    <!-- White text on a colour: a count, on a red dark enough for it, and a word on a filled Accent -->
+    <SolidColorBrush x:Key="CountBadgeFill" Color="#FFDC2626" />
+    <SolidColorBrush x:Key="CountBadgeText" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="OnAccentText"   Color="#FFFFFFFF" />
 
     <!-- ── What Styles/Controls.xaml takes from the theme (#320) ────── -->
     <!-- The edge of the control the keyboard is on -->
     <SolidColorBrush x:Key="FocusRing" Color="{StaticResource AccentColor}" />
     <!-- Behind what the mouse is on, and behind the row or item selected -->
-    <SolidColorBrush x:Key="HoverWash"     Color="#18000000" />
+    <SolidColorBrush x:Key="HoverWash"     Color="#0F000000" />
     <SolidColorBrush x:Key="SelectionWash" Color="#337C3AED" />
     <!-- The page on screen, in the sidebar -->
-    <SolidColorBrush x:Key="NavActiveFill" Color="#337C3AED" />
-    <SolidColorBrush x:Key="NavActiveText" Color="{StaticResource AccentColor}" />
+    <SolidColorBrush x:Key="NavActiveFill" Color="#227C3AED" />
+    <SolidColorBrush x:Key="NavActiveText" Color="#FF6D28D9" />
     <!-- RefreshButton, a page's main button -->
     <SolidColorBrush x:Key="PrimaryButtonFill"       Color="#FFEDE9FE" />
     <SolidColorBrush x:Key="PrimaryButtonText"       Color="#FF6D28D9" />

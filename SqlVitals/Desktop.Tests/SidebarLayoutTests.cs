@@ -299,6 +299,7 @@ public sealed class SidebarLayoutTests : IDisposable
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(Path.Combine(dir, $"pinned-{height}-{theme}.png"));
         encoder.Save(file);
+        ContrastProbe.Check(host, $"sidebar/pinned-{height}");
     }
 
     public void Dispose()

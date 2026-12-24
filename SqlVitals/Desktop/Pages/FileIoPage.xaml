@@ -15,11 +15,11 @@
             <Setter Property="ToolTip" Value="{Binding Explanation}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Status}" Value="Slow">
-                    <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                    <Setter Property="Foreground" Value="{StaticResource WarningText}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Status}" Value="Critical">
-                    <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+                    <Setter Property="Foreground" Value="{StaticResource DangerText}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Status}" Value="Idle">
@@ -39,11 +39,11 @@
         <Style x:Key="ReadMs" TargetType="TextBlock" BasedOn="{StaticResource NumberCell}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding ReadIsSlow}" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                    <Setter Property="Foreground" Value="{StaticResource WarningText}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding ReadIsCritical}" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+                    <Setter Property="Foreground" Value="{StaticResource DangerText}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
             </Style.Triggers>
@@ -51,11 +51,11 @@
         <Style x:Key="WriteMs" TargetType="TextBlock" BasedOn="{StaticResource NumberCell}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding WriteIsSlow}" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                    <Setter Property="Foreground" Value="{StaticResource WarningText}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding WriteIsCritical}" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+                    <Setter Property="Foreground" Value="{StaticResource DangerText}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
             </Style.Triggers>
@@ -134,9 +134,9 @@
                                     ToolTip="Highlight against these thresholds (or press Enter in either box). They are saved for every server."
                                     Command="{Binding ApplyThresholdsCommand}"/>
                         </WrapPanel>
-                        <TextBlock x:Name="TxtError" Foreground="{StaticResource Danger}" FontSize="12" Margin="0,8,0,0"
+                        <TextBlock x:Name="TxtError" Foreground="{StaticResource DangerText}" FontSize="12" Margin="0,8,0,0"
                                    TextWrapping="Wrap" Text="{Binding ThresholdError}" Visibility="{Binding ShowsThresholdError, Converter={StaticResource Visible}}"/>
-                        <TextBlock x:Name="TxtNote" Foreground="{StaticResource Warning}" FontSize="12" Margin="0,8,0,0"
+                        <TextBlock x:Name="TxtNote" Foreground="{StaticResource WarningText}" FontSize="12" Margin="0,8,0,0"
                                    TextWrapping="Wrap" Text="{Binding Note}" Visibility="{Binding ShowsNote, Converter={StaticResource Visible}}"/>
                         <TextBlock x:Name="TxtStatus" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="0,8,0,0"
                                    TextWrapping="Wrap" Text="{Binding ReadNote}"/>

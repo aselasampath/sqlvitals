@@ -8,16 +8,16 @@
         <BooleanToVisibilityConverter x:Key="Visible"/>
         <!-- The system memory state: green while memory is available, red when low, amber otherwise. -->
         <Style x:Key="MemoryState" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#34D399"/>
+            <Setter Property="Foreground" Value="{StaticResource SuccessText}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Figures.StateTone}" Value="Success">
-                    <Setter Property="Foreground" Value="{StaticResource Success}"/>
+                    <Setter Property="Foreground" Value="{StaticResource SuccessText}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Figures.StateTone}" Value="Danger">
-                    <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+                    <Setter Property="Foreground" Value="{StaticResource DangerText}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Figures.StateTone}" Value="Warning">
-                    <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                    <Setter Property="Foreground" Value="{StaticResource WarningText}"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -43,7 +43,7 @@
                 <Border Background="{StaticResource BgCard}" BorderBrush="{StaticResource Border}" BorderThickness="1"
                         CornerRadius="4" Padding="10,3" Height="26" ToolTip="Seconds to the next read; -- while paused">
                     <TextBlock x:Name="TxtCountdown" Text="{Binding Countdown}"
-                               Foreground="{StaticResource Accent}" FontSize="12"
+                               Foreground="{StaticResource AccentText}" FontSize="12"
                                VerticalAlignment="Center" />
                 </Border>
             </StackPanel>
@@ -61,22 +61,22 @@
                     </StackPanel>
                     <StackPanel Margin="0,0,28,0">
                         <TextBlock Text="SQL Server Memory" Foreground="{StaticResource TextMuted}" FontSize="10" />
-                        <TextBlock x:Name="KpiTotal" Text="{Binding Figures.Total}" Foreground="#38BDF8"
+                        <TextBlock x:Name="KpiTotal" Text="{Binding Figures.Total}" Foreground="{StaticResource InfoText}"
                                    FontSize="20" FontWeight="Bold" />
                     </StackPanel>
                     <StackPanel Margin="0,0,28,0">
                         <TextBlock Text="Target Memory" Foreground="{StaticResource TextMuted}" FontSize="10" />
-                        <TextBlock x:Name="KpiTarget" Text="{Binding Figures.Target}" Foreground="#60A5FA"
+                        <TextBlock x:Name="KpiTarget" Text="{Binding Figures.Target}" Foreground="{StaticResource InfoText}"
                                    FontSize="20" FontWeight="Bold" />
                     </StackPanel>
                     <StackPanel Margin="0,0,28,0">
                         <TextBlock Text="Buffer Pool" Foreground="{StaticResource TextMuted}" FontSize="10" />
-                        <TextBlock x:Name="KpiBuffer" Text="{Binding Figures.Buffer}" Foreground="#34D399"
+                        <TextBlock x:Name="KpiBuffer" Text="{Binding Figures.Buffer}" Foreground="{StaticResource SuccessText}"
                                    FontSize="20" FontWeight="Bold" />
                     </StackPanel>
                     <StackPanel Margin="0,0,28,0">
                         <TextBlock Text="Plan Cache" Foreground="{StaticResource TextMuted}" FontSize="10" />
-                        <TextBlock x:Name="KpiPlanCache" Text="{Binding Figures.PlanCache}" Foreground="#A78BFA"
+                        <TextBlock x:Name="KpiPlanCache" Text="{Binding Figures.PlanCache}" Foreground="{StaticResource AccentText}"
                                    FontSize="20" FontWeight="Bold" />
                     </StackPanel>
                     <StackPanel Margin="0,0,28,0">

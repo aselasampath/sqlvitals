@@ -105,7 +105,7 @@
                                             Padding="0,10,0,0" Margin="0,4,0,0">
                                         <DockPanel>
                                             <TextBlock DockPanel.Dock="Top" Text="{Binding StateText}" FontSize="12"
-                                                       Foreground="{Binding StateStatus, Converter={StaticResource HealthBrush}}"
+                                                       Foreground="{Binding StateStatus, Converter={StaticResource HealthBrush}, ConverterParameter=Text}"
                                                        FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,8"
                                                        ToolTip="{Binding StateToolTip}" />
                                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

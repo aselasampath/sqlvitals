@@ -8,10 +8,10 @@
         <!-- Warn in amber, Pass in green, Not checked muted. -->
         <Style x:Key="StatusText" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Foreground" Value="{StaticResource Success}"/>
+            <Setter Property="Foreground" Value="{StaticResource SuccessText}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Status}" Value="Warn">
-                    <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                    <Setter Property="Foreground" Value="{StaticResource WarningText}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Status}" Value="NotChecked">
@@ -25,7 +25,7 @@
         <Style x:Key="CurrentValue" TargetType="TextBlock" BasedOn="{StaticResource TextCellWithTip}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Status}" Value="Warn">
-                    <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                    <Setter Property="Foreground" Value="{StaticResource WarningText}"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -111,7 +111,7 @@
                                     Command="{Binding ApplyCommand}"/>
                         </WrapPanel>
                         <TextBlock x:Name="TxtLimitsError" Text="{Binding LimitsError, TargetNullValue=''}" Style="{StaticResource WhenSet}"
-                                   Foreground="{StaticResource Danger}" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                                   Foreground="{StaticResource DangerText}" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
             </controls:FoldSection>
@@ -129,7 +129,7 @@
                 </DockPanel>
                 <!-- When it was read, and anything that left items out -->
                 <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                    <TextBlock x:Name="TxtProblem" Foreground="{StaticResource Warning}" FontSize="12"
+                    <TextBlock x:Name="TxtProblem" Foreground="{StaticResource WarningText}" FontSize="12"
                                TextWrapping="Wrap" Text="{Binding Problem}" Visibility="{Binding ShowsProblem, Converter={StaticResource Visible}}"/>
                     <TextBlock x:Name="TxtStatus" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="0,4,0,0"
                                TextWrapping="Wrap" Text="{Binding ReadNote}"/>

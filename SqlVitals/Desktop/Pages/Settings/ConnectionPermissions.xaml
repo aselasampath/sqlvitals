@@ -16,7 +16,7 @@
         <StackPanel Margin="32,20,32,24" MaxWidth="900" HorizontalAlignment="Stretch">
             <!-- ← Connections / name / Permissions -->
             <TextBlock FontSize="12" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,10">
-                <Hyperlink x:Name="LnkBack" Command="{Binding BackCommand}" Foreground="{DynamicResource Accent}"
+                <Hyperlink x:Name="LnkBack" Command="{Binding BackCommand}" Foreground="{DynamicResource AccentText}"
                            TextDecorations="None">← Connections</Hyperlink>
                 <Run Text="  /  " /><Run x:Name="RunName" Text="{Binding Name, Mode=OneWay}" /><Run Text="  /  Permissions" />
             </TextBlock>

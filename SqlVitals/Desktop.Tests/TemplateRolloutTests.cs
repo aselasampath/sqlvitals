@@ -59,6 +59,8 @@ public sealed class TemplateRolloutTests : IDisposable
             if (png is not null)
                 Render(page, png);
             whileShown?.Invoke();
+            if (png is not null)
+                ContrastProbe.RenderOtherTabs(page, png, Render);
         }
         finally
         {
@@ -75,6 +77,7 @@ public sealed class TemplateRolloutTests : IDisposable
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(Path.Combine(RenderDir, name));
         encoder.Save(file);
+        ContrastProbe.Check(page, name);
     }
 
     /// <summary>

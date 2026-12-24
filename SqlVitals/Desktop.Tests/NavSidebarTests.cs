@@ -419,6 +419,7 @@ public sealed class NavSidebarTests
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(Path.Combine(dir, $"{state}-{theme}.png"));
         encoder.Save(file);
+        ContrastProbe.Check(Host(panel), $"sidebar/{state}");
     }
 
     // The sidebar in a 232 px wide column, the filter box on top, with the theme's resources and the

@@ -61,7 +61,7 @@
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate DataType="{x:Type vm:MutedConnection}">
                                             <TextBlock Style="{StaticResource RowHelp}" Margin="0">
-                                                <Hyperlink Command="{Binding Open}" Foreground="{DynamicResource Accent}" ToolTip="Open its Monitoring &amp; alerts tab"
+                                                <Hyperlink Command="{Binding Open}" Foreground="{DynamicResource AccentText}" ToolTip="Open its Monitoring &amp; alerts tab"
                                                            AutomationProperties.Name="{Binding AutomationName}"><Run Text="{Binding Name, Mode=OneWay}" /></Hyperlink><Run
                                                     Text="{Binding Separator, Mode=OneWay}" />
                                             </TextBlock>
@@ -101,7 +101,7 @@
                     </Border>
 
                     <TextBlock x:Name="TxtChatChannelsDropped" Visibility="{Binding ChannelsDropped, Converter={StaticResource Shown}}"
-                               Foreground="{DynamicResource Warning}" FontSize="11" FontWeight="SemiBold"
+                               Foreground="{DynamicResource WarningText}" FontSize="11" FontWeight="SemiBold"
                                TextWrapping="Wrap" Margin="0,0,0,8"
                                Text="⚠  SqlVitals couldn't read the chat channels saved in its settings on this PC or Windows account, so they were removed. Add them again." />
                     <TextBlock x:Name="TxtNoChatChannels" Style="{StaticResource RowHelp}"
@@ -160,10 +160,10 @@
                                             <TextBlock Text="{Binding StatusText}" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
-                                                        <Setter Property="Foreground" Value="{DynamicResource HealthNone}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding IsFailing}" Value="True">
-                                                                <Setter Property="Foreground" Value="{DynamicResource HealthCritical}" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource DangerText}" />
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
@@ -371,7 +371,7 @@
                                 <Button x:Name="BtnRemoveChatChannel" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}"
                                         Padding="14,6" Command="{Binding DataContext.RemoveChannelCommand, ElementName=Root}"
                                         Visibility="{Binding CanRemove, Converter={StaticResource Shown}}"
-                                        Foreground="{DynamicResource Danger}" Content="Remove channel…" />
+                                        Foreground="{DynamicResource DangerText}" Content="Remove channel…" />
                                 <StackPanel Orientation="Horizontal">
                                     <Button x:Name="BtnSaveChatChannel" Style="{StaticResource RefreshButton}" Padding="14,6" Margin="0,0,8,0"
                                             Command="{Binding DataContext.SaveChannelCommand, ElementName=Root}" Content="Save channel" />

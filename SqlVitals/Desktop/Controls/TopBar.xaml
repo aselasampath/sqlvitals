@@ -124,11 +124,11 @@
                             ToolTip="Collapse the menu to icons (Ctrl+B)" AutomationProperties.Name="Collapse the menu">
                         <Grid Width="30" Height="30">
                             <TextBlock Text="&#xE700;" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            <Border x:Name="SidebarBadge" Visibility="Collapsed" Background="{DynamicResource Danger}"
+                            <Border x:Name="SidebarBadge" Visibility="Collapsed" Background="{DynamicResource CountBadgeFill}"
                                     CornerRadius="7" MinWidth="14" Height="14" Padding="3,0"
                                     HorizontalAlignment="Right" VerticalAlignment="Top">
                                 <TextBlock x:Name="TxtSidebarBadge" FontFamily="Segoe UI" FontSize="9" FontWeight="Bold"
-                                           Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                           Foreground="{DynamicResource CountBadgeText}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                         </Grid>
                     </Button>

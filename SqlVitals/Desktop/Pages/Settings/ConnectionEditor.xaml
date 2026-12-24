@@ -99,7 +99,7 @@
                 <!-- ← Connections / name -->
                 <TextBlock x:Name="Crumb" FontSize="12" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,10"
                            Visibility="{Binding IsFirstRun, Converter={StaticResource Shown}, ConverterParameter=Not}">
-                    <Hyperlink x:Name="LnkBack" Command="{Binding BackCommand}" Foreground="{DynamicResource Accent}" TextDecorations="None">← Connections</Hyperlink>
+                    <Hyperlink x:Name="LnkBack" Command="{Binding BackCommand}" Foreground="{DynamicResource AccentText}" TextDecorations="None">← Connections</Hyperlink>
                     <Run Text="  /  " /><Run x:Name="RunCrumb" Text="{Binding Title, Mode=OneWay}" />
                 </TextBlock>
 
@@ -131,16 +131,16 @@
                                     AutomationProperties.Name="{Binding StatusName}">
                                 <TextBlock x:Name="TxtStatusChip" Text="{Binding StatusText}" Style="{StaticResource ChipText}" />
                             </Border>
-                            <Border x:Name="ActiveChip" Style="{StaticResource Chip}" Background="{DynamicResource AccentLight}"
+                            <Border x:Name="ActiveChip" Style="{StaticResource Chip}" Background="{DynamicResource Accent}"
                                     Visibility="{Binding IsActive, Converter={StaticResource Shown}}">
-                                <TextBlock Text="ACTIVE" Style="{StaticResource ChipText}" />
+                                <TextBlock Text="ACTIVE" Style="{StaticResource ChipText}" Foreground="{DynamicResource OnAccentText}" />
                             </Border>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
                             <TextBlock x:Name="TxtLine" Text="{Binding Line}" Foreground="{DynamicResource TextMuted}" FontSize="12" TextTrimming="CharacterEllipsis" />
                             <TextBlock x:Name="TxtViewOnHome" FontSize="12" Visibility="{Binding HasStatus, Converter={StaticResource Shown}}">
                                 <Run Text=" · " Foreground="{DynamicResource TextMuted}" /><Hyperlink Command="{Binding ViewOnHomeCommand}"
-                                    Foreground="{DynamicResource Accent}" ToolTip="Its score over time, its checks and its alerts">View on Home</Hyperlink>
+                                    Foreground="{DynamicResource AccentText}" ToolTip="Its score over time, its checks and its alerts">View on Home</Hyperlink>
                             </TextBlock>
                         </StackPanel>
                     </StackPanel>
@@ -163,7 +163,7 @@
                                     </StackPanel>
                                     <StackPanel Grid.Column="1">
                                         <TextBlock Style="{StaticResource FieldLabel}">
-                                            <Run Text="Server name" /><Run Text=" *" Foreground="{DynamicResource Danger}" />
+                                            <Run Text="Server name" /><Run Text=" *" Foreground="{DynamicResource DangerText}" />
                                         </TextBlock>
                                         <TextBox x:Name="TxtServer" Style="{StaticResource FieldTextBox}" AutomationProperties.Name="Server name"
                                                  Text="{Binding Server, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=False}"
@@ -180,7 +180,7 @@
                                             </Grid.ColumnDefinitions>
                                             <StackPanel>
                                                 <TextBlock Style="{StaticResource FieldLabel}">
-                                                    <Run Text="Authentication" /><Run Text=" *" Foreground="{DynamicResource Danger}" />
+                                                    <Run Text="Authentication" /><Run Text=" *" Foreground="{DynamicResource DangerText}" />
                                                 </TextBlock>
                                                 <ComboBox x:Name="CmbAuthentication" AutomationProperties.Name="Authentication"
                                                           ItemsSource="{Binding AuthenticationChoices}" DisplayMemberPath="Text"
@@ -190,7 +190,7 @@
                                                         Visibility="{Binding ShowsUserName, Converter={StaticResource Shown}}">
                                                 <TextBlock x:Name="LblUserName" Style="{StaticResource FieldLabel}">
                                                     <Run x:Name="RunUserNameText" Text="{Binding UserNameLabel, Mode=OneWay}" /><Run
-                                                        x:Name="RunUserNameRequired" Text="{Binding UserNameRequiredMark, Mode=OneWay}" Foreground="{DynamicResource Danger}" />
+                                                        x:Name="RunUserNameRequired" Text="{Binding UserNameRequiredMark, Mode=OneWay}" Foreground="{DynamicResource DangerText}" />
                                                 </TextBlock>
                                                 <TextBox x:Name="TxtUserName" Style="{StaticResource FieldTextBox}" AutomationProperties.Name="Login"
                                                          Text="{Binding UserName, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=False}"
@@ -205,7 +205,7 @@
                                         <StackPanel x:Name="PanelPassword" Margin="0,14,0,0"
                                                     Visibility="{Binding ShowsPassword, Converter={StaticResource Shown}}">
                                             <TextBlock x:Name="LblPassword" Style="{StaticResource FieldLabel}">
-                                                <Run Text="Password" /><Run Text=" *" Foreground="{DynamicResource Danger}" />
+                                                <Run Text="Password" /><Run Text=" *" Foreground="{DynamicResource DangerText}" />
                                             </TextBlock>
                                             <!-- Not bound: the code-behind copies it to the view model as it's typed. -->
                                             <PasswordBox x:Name="TxtPassword" AutomationProperties.Name="Password" />
@@ -310,7 +310,7 @@
                                     <StackPanel>
                                         <DockPanel>
                                             <TextBlock DockPanel.Dock="Right" FontSize="12" VerticalAlignment="Top">
-                                                <Hyperlink Command="{Binding AlertsAndChatCommand}" Foreground="{DynamicResource Accent}">Alerts &amp; chat →</Hyperlink>
+                                                <Hyperlink Command="{Binding AlertsAndChatCommand}" Foreground="{DynamicResource AccentText}">Alerts &amp; chat →</Hyperlink>
                                             </TextBlock>
                                             <TextBlock Text="Chat channels" Style="{StaticResource RowLabel}" />
                                         </DockPanel>
@@ -358,7 +358,7 @@
                                         <TextBlock Text="Use its own health thresholds" Style="{StaticResource RowLabel}" />
                                         <TextBlock Style="{StaticResource RowHelp}">
                                             <Run x:Name="RunOwnHelp" Text="{Binding OwnHelp, Mode=OneWay}" /><Hyperlink
-                                                Command="{Binding DefaultThresholdsCommand}" Foreground="{DynamicResource Accent}">default thresholds</Hyperlink><Run Text="." />
+                                                Command="{Binding DefaultThresholdsCommand}" Foreground="{DynamicResource AccentText}">default thresholds</Hyperlink><Run Text="." />
                                         </TextBlock>
                                     </StackPanel>
                                 </DockPanel>
@@ -376,7 +376,7 @@
                                     <DockPanel Margin="0,10,0,0">
                                         <TextBlock x:Name="TxtResetThresholds" DockPanel.Dock="Right" FontSize="12"
                                                    Visibility="{Binding OwnThresholds, Converter={StaticResource Shown}}">
-                                            <Hyperlink Command="{Binding ResetThresholdsCommand}" Foreground="{DynamicResource Accent}"
+                                            <Hyperlink Command="{Binding ResetThresholdsCommand}" Foreground="{DynamicResource AccentText}"
                                                        ToolTip="Put the default thresholds back in the boxes">Reset to defaults</Hyperlink>
                                         </TextBlock>
                                         <TextBlock x:Name="TxtThresholdsNote" Style="{StaticResource CardText}" Margin="0,0,16,0" Text="{Binding ThresholdsNote}" />

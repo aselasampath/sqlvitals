@@ -57,7 +57,7 @@ public partial class HealthScoreBreakdown : UserControl
         if (score is null)
         {
             RunScore.Text       = "—";
-            RunScore.Foreground = HealthBrushes.Grey;
+            RunScore.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "TextMuted");
             TxtSubtitle.Text    = connectionName;
             TxtVerdict.Visibility = Visibility.Collapsed;
             TxtLoweredBy.Text   = noScore;
@@ -66,11 +66,12 @@ public partial class HealthScoreBreakdown : UserControl
         }
 
         RunScore.Text       = score.Value.ToString(CultureInfo.CurrentCulture);
-        RunScore.Foreground = HealthBrushes.For(score.Level);
+        // By key: the shell's popup stays through a switch of themes (#320).
+        RunScore.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, HealthBrushes.TextKeyFor(score.Level));
         TxtSubtitle.Text    = $"{connectionName} · latest sample at {score.Time:HH:mm:ss}" +
                               (paused ? " · monitoring paused" : string.Empty);
         TxtVerdict.Text       = score.Verdict;
-        TxtVerdict.Foreground = HealthBrushes.For(score.Level);
+        TxtVerdict.SetResourceReference(TextBlock.ForegroundProperty, HealthBrushes.TextKeyFor(score.Level));
         TxtVerdict.Visibility = Visibility.Visible;
 
         if (score.Level == HealthLevel.Unavailable)
@@ -104,7 +105,7 @@ public partial class HealthScoreBreakdown : UserControl
                     cell.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
             }
             if (lost)
-                row[^1].Foreground = HealthBrushes.For(check.Level);
+                row[^1].SetResourceReference(TextBlock.ForegroundProperty, HealthBrushes.TextKeyFor(check.Level));
             if (lost && OpenCheck is { } open)
                 AddLink(row[0], check.Indicator, open);
         }
@@ -147,7 +148,7 @@ public partial class HealthScoreBreakdown : UserControl
             FontWeight = FontWeights.SemiBold,
             ToolTip    = $"Open {link.Text} for this connection",
         };
-        hyperlink.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Accent");
+        hyperlink.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "AccentText");
         System.Windows.Automation.AutomationProperties.SetName(hyperlink, link.Text);
         hyperlink.Click += (_, _) => open(indicator);
 

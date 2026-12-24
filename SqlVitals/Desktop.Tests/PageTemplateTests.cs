@@ -141,6 +141,7 @@ public sealed class PageTemplateTests : IDisposable
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(Path.Combine(RenderDir, name));
         encoder.Save(file);
+        ContrastProbe.Check(page, name);
     }
 
     private static ProcessNode Node(int spid, int blockedBy = 0, long waitMs = 0, string status = "running", int openTran = 0) =>

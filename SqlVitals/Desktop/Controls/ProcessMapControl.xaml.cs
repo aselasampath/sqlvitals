@@ -714,12 +714,12 @@ namespace SqlVitals.Desktop.Controls
                 var head = new TextBlock
                 {
                     Text       = blocked > 0 ? $"HEAD · {blocked}" : "HEAD",
-                    Foreground = ProcessStates.BrushOf(BlockingChains.HeadBlocker),
                     FontFamily = new FontFamily("Segoe UI"),
                     FontSize   = 10,
                     FontWeight = FontWeights.Bold,
                     IsHitTestVisible = false
                 };
+                head.SetResourceReference(TextBlock.ForegroundProperty, "WarningText");
                 head.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                 Canvas.SetLeft(head, x + (BallDiam - head.DesiredSize.Width) / 2);
                 Canvas.SetTop(head,  y + BallDiam + 2);
@@ -729,7 +729,7 @@ namespace SqlVitals.Desktop.Controls
             var lbl = new TextBlock
             {
                 Text       = node.SessionId.ToString(CultureInfo.CurrentCulture),
-                Foreground = Brushes.White,
+                Foreground = Brushes.Black,   // white is 2.6:1 on the lit half of a ball (#320)
                 FontFamily = new FontFamily("Segoe UI"),
                 FontSize   = 10,
                 FontWeight = FontWeights.Bold,

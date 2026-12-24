@@ -15,13 +15,13 @@
         <Style x:Key="PlansNumber" TargetType="TextBlock" BasedOn="{StaticResource NumberCell}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding HasSeveralPlans}" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                    <Setter Property="Foreground" Value="{StaticResource WarningText}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
         <Style x:Key="FailedNumber" TargetType="TextBlock" BasedOn="{StaticResource NumberCell}">
-            <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+            <Setter Property="Foreground" Value="{StaticResource DangerText}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding FailedExecutions}" Value="0">
                     <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
@@ -33,15 +33,15 @@
             <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Severity}" Value="Critical">
-                    <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+                    <Setter Property="Foreground" Value="{StaticResource DangerText}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Severity}" Value="Warning">
-                    <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                    <Setter Property="Foreground" Value="{StaticResource WarningText}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Severity}" Value="OK">
-                    <Setter Property="Foreground" Value="{StaticResource Success}"/>
+                    <Setter Property="Foreground" Value="{StaticResource SuccessText}"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -68,7 +68,7 @@
         </Style>
         <Style x:Key="LinkButton" TargetType="Button">
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+            <Setter Property="Foreground" Value="{StaticResource AccentText}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -167,10 +167,10 @@
                                    VerticalAlignment="Center">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
-                                    <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                                    <Setter Property="Foreground" Value="{StaticResource AccentText}"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding LevelText}" Value="Warning">
-                                            <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                                            <Setter Property="Foreground" Value="{StaticResource WarningText}"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -239,7 +239,7 @@
                     </StackPanel>
                     <TextBlock DockPanel.Dock="Left" x:Name="TxtDataFrom" Style="{StaticResource TabStatus}" Text="{Binding DataFromText}"/>
                 </DockPanel>
-                <TextBlock x:Name="TxtPeriodError" Foreground="{StaticResource Danger}" FontSize="12" Margin="0,6,0,0"
+                <TextBlock x:Name="TxtPeriodError" Foreground="{StaticResource DangerText}" FontSize="12" Margin="0,6,0,0"
                            TextWrapping="Wrap" Text="{Binding PeriodError}"
                            Visibility="{Binding ShowsPeriodError, Converter={StaticResource Visible}}"/>
             </StackPanel>

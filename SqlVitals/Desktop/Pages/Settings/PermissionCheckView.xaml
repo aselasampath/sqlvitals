@@ -47,13 +47,13 @@
                             <Setter Property="Visibility" Value="Collapsed" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding State}" Value="Failed">
-                            <Setter Property="Foreground" Value="{DynamicResource Danger}" />
+                            <Setter Property="Foreground" Value="{DynamicResource DangerText}" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding Report.AllGranted}" Value="True">
-                            <Setter Property="Foreground" Value="{DynamicResource Success}" />
+                            <Setter Property="Foreground" Value="{DynamicResource SuccessText}" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding Report.AllGranted}" Value="False">
-                            <Setter Property="Foreground" Value="{DynamicResource Warning}" />
+                            <Setter Property="Foreground" Value="{DynamicResource WarningText}" />
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>
@@ -77,10 +77,10 @@
                                         <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding State}" Value="{x:Static permissions:PermissionState.Granted}">
-                                                <Setter Property="Foreground" Value="{DynamicResource Success}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource SuccessText}" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding State}" Value="{x:Static permissions:PermissionState.Missing}">
-                                                <Setter Property="Foreground" Value="{DynamicResource Danger}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource DangerText}" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>

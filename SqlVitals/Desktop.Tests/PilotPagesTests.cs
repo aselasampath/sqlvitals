@@ -90,7 +90,7 @@ public sealed class PilotPagesTests : IDisposable
             // The version store's card in the danger colour, free space low in the warning one.
             var values = Values(page.CounterGrid);
             Assert.Equal(["12,288", "900,000", "42"], values.Select(v => v.Text));
-            Assert.Equal([Colour(page, "Danger"), Colour(page, "Warning"), Colour(page, "Accent")],
+            Assert.Equal([Colour(page, "DangerText"), Colour(page, "WarningText"), Colour(page, "AccentText")],
                          values.Select(v => ((SolidColorBrush)v.Foreground).Color));
             Assert.Equal(2, page.FileChart.Series.Count());
             Assert.Equal(model.FilesSummary, page.FilesSection.FoldedSummary);
@@ -254,7 +254,7 @@ public sealed class PilotPagesTests : IDisposable
 
             // "1 without a full backup" in the danger colour.
             var parts = Descendants<TextBlock>(page.SummaryParts).ToList();
-            Assert.Equal(Colour(page, "Danger"), ((SolidColorBrush)parts.Single(p => p.Text.EndsWith("without a full backup", StringComparison.Ordinal)).Foreground).Color);
+            Assert.Equal(Colour(page, "DangerText"), ((SolidColorBrush)parts.Single(p => p.Text.EndsWith("without a full backup", StringComparison.Ordinal)).Foreground).Color);
 
             // An age that can't be used says why, under the boxes.
             page.TxtLogAge.Text = "soon";

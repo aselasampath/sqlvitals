@@ -79,7 +79,7 @@ public sealed class Wave1PagesTests : IDisposable
             Assert.Equal(Visibility.Visible, page.BannerCacheErased.Visibility);
             var values = Values(page.KpiStrip);
             Assert.Equal(["ERASED", $"{18_420:N0}", "0", "1", "CRITICAL"], values.Select(v => v.Text));
-            Assert.Equal([Colour(page, "Danger"), Colour(page, "Accent"), Colour(page, "Success"), Colour(page, "Warning"), Colour(page, "Danger")],
+            Assert.Equal([Colour(page, "DangerText"), Colour(page, "AccentText"), Colour(page, "SuccessText"), Colour(page, "WarningText"), Colour(page, "DangerText")],
                          values.Select(v => ((SolidColorBrush)v.Foreground).Color));
             Assert.Equal(model.FoldedSummary, page.SummarySection.FoldedSummary);
 
@@ -167,7 +167,7 @@ public sealed class Wave1PagesTests : IDisposable
             Assert.Equal(model.Summary, page.TxtSummary.Text);
             var values = Values(page.KpiPanel);
             Assert.Equal(["3", "206", "9", $"{5_062_000:N0}"], values.Select(v => v.Text));
-            Assert.Equal([Colour(page, "Accent"), Colour(page, "Info"), Colour(page, "Success"), Colour(page, "Warning")],
+            Assert.Equal([Colour(page, "AccentText"), Colour(page, "InfoText"), Colour(page, "SuccessText"), Colour(page, "WarningText")],
                          values.Select(v => ((SolidColorBrush)v.Foreground).Color));
             Assert.Single(page.ConnectionsChart.Series);
             Assert.Equal(model.ChartSummary, page.ChartSection.FoldedSummary);

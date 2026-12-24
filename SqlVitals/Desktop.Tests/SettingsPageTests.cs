@@ -1047,6 +1047,7 @@ public sealed class SettingsPageTests : IDisposable
         encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
         using var file = File.Create(Path.Combine(dir, $"{name}-{theme}.png"));
         encoder.Save(file);
+        ContrastProbe.Check(element, $"settings/{name}");
     }
 
     private sealed class NoSender : IWebhookSender

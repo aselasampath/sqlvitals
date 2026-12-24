@@ -340,7 +340,7 @@ public sealed class HomePageTests : IDisposable
         var number   = UiThread.Find<TextBlock>(page).Single(t => t.DataContext == hot && t.Inlines.OfType<System.Windows.Documents.Run>()
                                                                      .Any(r => r.Text == hot.Tile.ScoreText));
         Assert.True(headline.TranslatePoint(new Point(), page).Y < number.TranslatePoint(new Point(), page).Y);
-        Assert.Equal(((SolidColorBrush)HealthBrushes.Red).Color, ((SolidColorBrush)headline.Foreground).Color);
+        Assert.Equal(((SolidColorBrush)page.FindResource("DangerText")).Color, ((SolidColorBrush)headline.Foreground).Color);
         Render(page, 1100, 900, theme, "home-tile");
 
         // Its score popup: the verdict first, the TempDB row greyed with no points, and how many were left out.
@@ -393,6 +393,7 @@ public sealed class HomePageTests : IDisposable
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(Path.Combine(dir, $"{name}-{theme}.png"));
         encoder.Save(file);
+        ContrastProbe.Check(element, $"health-score/{name}");
     }
 
     public void Dispose()

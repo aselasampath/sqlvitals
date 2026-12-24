@@ -1,5 +1,7 @@
 using System.IO;
 using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -19,24 +21,22 @@ public sealed class ColourGuardTests
     private static readonly Dictionary<string, int> XamlAllowed = new()
     {
         ["Controls/ExecutionPlanView.xaml"]          = 1,
-        ["Controls/ProcessMapControl.xaml"]          = 16,
+        ["Controls/ProcessMapControl.xaml"]          = 15,
         ["Controls/QuickSwitcherOverlay.xaml"]       = 1,
         ["Controls/SidebarStyles.xaml"]              = 2,
         ["Pages/ConfigChecksPage.xaml"]              = 2,
-        ["Pages/ExportPage.xaml"]                    = 11,
+        ["Pages/ExportPage.xaml"]                    = 10,
         ["Pages/FileIoPage.xaml"]                    = 3,
-        ["Pages/LiveMetricsDashboardPage.xaml"]      = 20,
-        ["Pages/MemoryPage.xaml"]                    = 5,
-        ["Pages/PlanCacheHealthPage.xaml"]           = 22,
+        ["Pages/LiveMetricsDashboardPage.xaml"]      = 19,
+        ["Pages/PlanCacheHealthPage.xaml"]           = 15,
         ["Pages/ProcessesPage.xaml"]                 = 1,
         ["Pages/QueryStorePage.xaml"]                = 2,
         ["Pages/SecurityAuditPage.xaml"]             = 2,
         ["Pages/Settings/ConnectionEditor.xaml"]     = 2,
-        ["Pages/Settings/SettingsStyles.xaml"]       = 2,
-        ["Pages/SettingsPage.xaml"]                  = 3,
+        ["Pages/Settings/SettingsStyles.xaml"]       = 1,
+        ["Pages/SettingsPage.xaml"]                  = 2,
         ["Pages/SpTracePage.xaml"]                   = 1,
-        ["Pages/StaleStatisticsPage.xaml"]           = 3,
-        ["Pages/WaitsPage.xaml"]                     = 6,
+        ["Pages/StaleStatisticsPage.xaml"]           = 2,
         ["Windows/QueryExecutionPlanWindow.xaml"]    = 1,
         ["Windows/SqlScriptWindow.xaml"]             = 1,
     };
@@ -91,6 +91,37 @@ public sealed class ColourGuardTests
 
         Assert.Empty(dark.Except(light));
         Assert.Empty(light.Except(dark));
+    }
+
+    // ── PR 3 of #320 (control templates) ─────────────────────────────────
+    // The coloured text its styles take over. EMPTY THIS SECTION once it is merged.
+    private static readonly string[] TextColoursUntilPr3 =
+    [
+        "Pages/ProcessesPage.xaml: Success on BtnAutoRefresh",
+        "Pages/SpTracePage.xaml: Success on BtnTrace",
+        "Pages/Settings/ConnectionEditor.xaml: Accent on Setter",   // the selected tab
+    ];
+
+    /// <summary>
+    /// Text takes a text key (#320): Success, Warning, Danger, Accent and the health, state and chart
+    /// colours are for dots, borders and lines, and too faint for words in one theme or the other.
+    /// </summary>
+    [Fact]
+    public void Text_NamesTextKeys_NotDotColours()
+    {
+        var xaml = DesktopSource.Files("*.xaml")
+            .Select(DesktopSource.Relative)
+            .SelectMany(file => ColourRules.TextColoursInXaml(File.ReadAllText(Path.Combine(DesktopSource.Dir, file)))
+                .Select(what => (Where: $"{file}: {what.Name} on {what.On}", what.Line)))
+            .ToList();
+        var code = AppTrees.SelectMany(tree => ColourRules.TextColoursInCode(tree, DesktopSource.Relative(tree.FilePath)))
+            .Select(o => (Where: $"{o.File}: {o.Name}", o.Line));
+        var found = xaml.Concat(code).Where(o => !TextColoursUntilPr3.Contains(o.Where)).Select(o => $"{o.Where} (line {o.Line})").ToList();
+
+        Assert.True(found.Count == 0,
+            "Write text in a text key: SuccessText, WarningText, DangerText, AccentText, InfoText, TextMuted; with the HealthBrush converter, " +
+            "ConverterParameter=Text (docs/Architecture.md, UI conventions).\n" + string.Join('\n', found));
+        Assert.Empty(TextColoursUntilPr3.Except(xaml.Select(o => o.Where)));
     }
 
     [Fact]
@@ -187,6 +218,54 @@ public sealed class ColourGuardTests
             </Border>
             """));
     }
+
+    [Fact]
+    public void TextColoursInXaml_FindsForegrounds_NotFillsOrText()
+    {
+        var found = ColourRules.TextColoursInXaml("""
+            <Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    BorderBrush="{DynamicResource Danger}" Background="{StaticResource Accent}">
+                <Border.Resources>
+                    <Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource Warning}"/></Style>
+                    <Style TargetType="Border"><Setter Property="TextElement.Foreground" Value="{DynamicResource Accent}"/></Style>
+                </Border.Resources>
+                <StackPanel>
+                    <TextBlock x:Name="Bad" Foreground="{DynamicResource HealthNone}"/>
+                    <TextBlock Foreground="{Binding Level, Converter={StaticResource Health}}"/>
+                    <TextBlock Foreground="{Binding Level, Converter={StaticResource HealthBrush}, ConverterParameter=Text}"/>
+                    <TextBlock Foreground="{DynamicResource DangerText}" Text="Danger"/>
+                    <ProgressBar Foreground="{StaticResource Accent}"/>
+                </StackPanel>
+            </Border>
+            """);
+
+        Assert.Equal([("Warning", "Setter"), ("Accent", "Setter"), ("HealthNone", "Bad"), ("Health, no ConverterParameter=Text,", "TextBlock")],
+                     found.Select(f => (f.Name, f.On)));
+    }
+
+    [Fact]
+    public void TextColoursInCode_FindsKeysAndBrushes_NotTheDotBesideAWord()
+    {
+        var code = """
+            class Page
+            {
+                void Show(TextBlock text, Border box, bool ok)
+                {
+                    text.SetResourceReference(TextBlock.ForegroundProperty, "Accent");                      // ✗
+                    text.SetResourceReference(TextBlock.ForegroundProperty, ok ? "TextMuted" : "Danger");   // ✗
+                    text.SetResourceReference(TextBlock.ForegroundProperty, "DangerText");
+                    box.SetResourceReference(Border.BorderBrushProperty, "Danger");
+                    text.Foreground = HealthBrushes.For(level);                                             // ✗
+                    var head = new TextBlock { Foreground = ProcessStates.BrushOf("Blocked") };             // ✗
+                    var dot  = new Run("● ") { Foreground = HealthBrushes.For(level) };
+                    text.Foreground = Brushes.White;
+                }
+            }
+            """;
+
+        var expected = code.Split('\n').Select((line, i) => (line, i + 1)).Where(l => l.line.Contains("// ✗")).Select(l => l.Item2);
+        Assert.Equal(expected, ColourRules.TextColoursInCode(DesktopSource.Parse(code), "Snippet.cs").Select(o => o.Line));
+    }
 }
 
 /// <summary>Where code writes a colour instead of naming a theme key.</summary>
@@ -244,6 +323,53 @@ internal static partial class ColourRules
 
             foreach (var literal in keyArgs.SelectMany(a => Results(a.Expression)))
                 yield return new Offence(file, literal.GetLocation().GetLineSpan().StartLinePosition.Line + 1, literal.Token.ValueText, "key");
+        }
+    }
+
+    // Colours to be seen, not read (#320): a dot, a border, a line.
+    [GeneratedRegex("^(Success|Warning|Danger|Accent|AccentLight|Health(Good|Warning|Critical|None)|Process[A-Z][a-zA-Z]+|Wait[A-Z][a-zA-Z]+|Metric[A-Z][a-zA-Z]+)$")]
+    private static partial Regex DotColour();
+
+    [GeneratedRegex(@"^\{(?:Static|Dynamic)Resource (\w+)\}$")]
+    private static partial Regex ResourceNamed();
+
+    /// <summary>A XAML file's foregrounds in such a colour, by its key or by the health converter without its Text parameter; a progress bar's is its fill.</summary>
+    public static IEnumerable<(string Name, string On, int Line)> TextColoursInXaml(string xaml)
+    {
+        XName named = XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml");
+        foreach (var element in XDocument.Parse(xaml, LoadOptions.SetLineInfo).Descendants().Where(e => e.Name.LocalName != "ProgressBar"))
+        {
+            var value = element.Name.LocalName == "Setter" && ((string?)element.Attribute("Property"))?.EndsWith("Foreground", StringComparison.Ordinal) == true
+                ? (string?)element.Attribute("Value")
+                : element.Attributes().FirstOrDefault(a => a.Name.LocalName is "Foreground" or "TextElement.Foreground" or "TextBlock.Foreground")?.Value;
+            var what = value is null ? null
+                : ResourceNamed().Match(value) is { Success: true } key && DotColour().IsMatch(key.Groups[1].Value) ? key.Groups[1].Value
+                : Regex.IsMatch(value, @"Converter=\{StaticResource Health(Brush)?\}") && !value.Contains("ConverterParameter=Text", StringComparison.Ordinal)
+                    ? "Health, no ConverterParameter=Text," : null;
+            if (what is not null)
+                yield return (what, (string?)element.Attribute(named) ?? element.Name.LocalName, ((IXmlLineInfo)element).LineNumber);
+        }
+    }
+
+    /// <summary>The same in code: such a key for a ForegroundProperty, or a Foreground set to a health or state brush. The dot beside a word keeps it.</summary>
+    public static IEnumerable<Offence> TextColoursInCode(SyntaxTree tree, string file)
+    {
+        foreach (var node in tree.GetRoot().DescendantNodes())
+        {
+            var what = node switch
+            {
+                InvocationExpressionSyntax { ArgumentList.Arguments: { Count: 2 } args } call
+                    when Name(call.Expression) == "SetResourceReference" && Name(args[0].Expression) == "ForegroundProperty"
+                    => Results(args[1].Expression).Select(l => l.Token.ValueText).FirstOrDefault(key => DotColour().IsMatch(key)),
+                AssignmentExpressionSyntax set
+                    when Name(set.Left) == "Foreground" && set.Right.ToString() is var right
+                         && (right.Contains("HealthBrushes.", StringComparison.Ordinal) || right.Contains("ProcessStates.", StringComparison.Ordinal))
+                         && !(set.Parent?.Parent is BaseObjectCreationExpressionSyntax { ArgumentList: { } made } && made.ToString().Contains('●'))
+                    => right,
+                _ => null,
+            };
+            if (what is not null)
+                yield return new Offence(file, node.GetLocation().GetLineSpan().StartLinePosition.Line + 1, what, "text colour");
         }
     }
 

@@ -20,7 +20,7 @@
         </Style>
         <!-- A Query Store query_id opens Query Store on that query (#145); a query_hash has nowhere to go. -->
         <Style x:Key="QueryLink" TargetType="TextBlock" BasedOn="{StaticResource FirstLineCell}">
-            <Setter Property="Foreground" Value="{StaticResource AccentLight}"/>
+            <Setter Property="Foreground" Value="{StaticResource AccentText}"/>
             <Setter Property="TextDecorations" Value="Underline"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="ToolTip" Value="Open Query Store on this query"/>
@@ -37,7 +37,7 @@
         <Style x:Key="DurationAfter" TargetType="TextBlock" BasedOn="{StaticResource NumberCell}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding DurationRegressed}" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+                    <Setter Property="Foreground" Value="{StaticResource DangerText}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
             </Style.Triggers>
@@ -45,13 +45,13 @@
         <Style x:Key="CpuAfter" TargetType="TextBlock" BasedOn="{StaticResource NumberCell}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding CpuRegressed}" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+                    <Setter Property="Foreground" Value="{StaticResource DangerText}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
         <Style x:Key="PlanChangeText" TargetType="TextBlock" BasedOn="{StaticResource FirstLineCell}">
-            <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+            <Setter Property="Foreground" Value="{StaticResource WarningText}"/>
         </Style>
     </Page.Resources>
 
@@ -117,7 +117,7 @@
                     <TextBlock Text="executions in each period" Style="{StaticResource ToolbarLabel}" Margin="6,0,16,0"/>
                 </WrapPanel>
 
-                <TextBlock x:Name="TxtError" Foreground="{StaticResource Danger}" FontSize="12" Margin="0,8,0,0"
+                <TextBlock x:Name="TxtError" Foreground="{StaticResource DangerText}" FontSize="12" Margin="0,8,0,0"
                            TextWrapping="Wrap" Text="{Binding CriteriaError}" Visibility="{Binding ShowsCriteriaError, Converter={StaticResource Visible}}"/>
                 <TextBlock x:Name="TxtStatus" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="0,8,0,0"
                            TextWrapping="Wrap" Text="{Binding ReadNote}"/>

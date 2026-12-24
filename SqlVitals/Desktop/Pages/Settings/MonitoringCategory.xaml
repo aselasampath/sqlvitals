@@ -121,7 +121,7 @@
                 <StackPanel>
                     <DockPanel>
                         <Button x:Name="BtnClearHistory" DockPanel.Dock="Right" VerticalAlignment="Center"
-                                Style="{StaticResource SecondaryButton}" BorderBrush="{DynamicResource Danger}" Foreground="{DynamicResource Danger}"
+                                Style="{StaticResource SecondaryButton}" BorderBrush="{DynamicResource Danger}" Foreground="{DynamicResource DangerText}"
                                 Command="{Binding ClearHistoryCommand}" Content="Clear history…" />
                         <StackPanel>
                             <TextBlock Text="Clear history" Style="{StaticResource RowLabel}" />
@@ -132,7 +132,7 @@
                     <controls:StatusText x:Name="TxtClearStatus" Style="{StaticResource Status}" Line="{Binding ClearStatus}" />
                     <DockPanel Margin="0,16,0,0">
                         <Button x:Name="BtnClearQueryText" DockPanel.Dock="Right" VerticalAlignment="Center"
-                                Style="{StaticResource SecondaryButton}" BorderBrush="{DynamicResource Danger}" Foreground="{DynamicResource Danger}"
+                                Style="{StaticResource SecondaryButton}" BorderBrush="{DynamicResource Danger}" Foreground="{DynamicResource DangerText}"
                                 Command="{Binding ClearQueryTextCommand}" Content="Clear stored query text…" />
                         <StackPanel>
                             <TextBlock Text="Clear stored query text" Style="{StaticResource RowLabel}" />

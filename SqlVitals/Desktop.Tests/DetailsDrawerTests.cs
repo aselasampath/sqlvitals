@@ -311,6 +311,7 @@ public sealed class DetailsDrawerTests : IDisposable
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using var file = File.Create(Path.Combine(RenderDir, "processes-pinned.png"));
             encoder.Save(file);
+            ContrastProbe.Check(host, "processes-pinned.png");
         }
         finally
         {

@@ -74,6 +74,7 @@ public sealed class QueryStoreScrollingTests : IDisposable
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(Path.Combine(RenderDir, name));
         encoder.Save(file);
+        ContrastProbe.Check(page, name);
     }
 
     private static ScrollViewer ScrollerOf(Control list) => UiThread.Find<ScrollViewer>(list).First();

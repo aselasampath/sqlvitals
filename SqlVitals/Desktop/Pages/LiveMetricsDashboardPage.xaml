@@ -45,7 +45,7 @@
       <Setter Property="Padding"         Value="0"/>
       <Setter Property="Background"      Value="Transparent"/>
       <Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="Foreground"      Value="#88AABB"/>
+      <Setter Property="Foreground"      Value="{StaticResource TextMuted}"/>
       <Setter Property="FontFamily"      Value="Segoe UI"/>
       <Setter Property="FontSize"        Value="11"/>
       <Setter Property="Cursor"          Value="Hand"/>
@@ -61,7 +61,7 @@
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="Bd" Property="Background" Value="#44FF4444"/>
-                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -97,16 +97,6 @@
               Cursor="Hand" Command="{Binding ShowBreakdownCommand}" AutomationProperties.Name="Health score"
               ToolTip="{Binding HealthToolTip}"
               BorderBrush="{Binding HealthLevel, Converter={StaticResource Health}, FallbackValue={StaticResource HealthNone}}">
-        <Button.Style>
-          <Style TargetType="{x:Type Button}">
-            <Style.Triggers>
-              <!-- Not monitored: no score now -->
-              <DataTrigger Binding="{Binding IsMonitoring}" Value="False">
-                <Setter Property="Opacity" Value="0.6"/>
-              </DataTrigger>
-            </Style.Triggers>
-          </Style>
-        </Button.Style>
         <Button.Template>
           <ControlTemplate TargetType="{x:Type Button}">
             <Border x:Name="Bd" Background="{DynamicResource BgCard}" BorderBrush="{TemplateBinding BorderBrush}"
@@ -123,10 +113,10 @@
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Button.Template>
-        <TextBlock FontFamily="Segoe UI" VerticalAlignment="Center">
+        <TextBlock FontFamily="Segoe UI" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}">
           <Run Text="Health" FontSize="11" Foreground="{DynamicResource TextMuted}"/><Run
                Text=" "/><Run x:Name="RunHealthScore" Text="{Binding HealthScoreText, Mode=OneWay}" FontSize="14" FontWeight="Bold"
-               Foreground="{Binding HealthLevel, Mode=OneWay, Converter={StaticResource Health}, FallbackValue={StaticResource HealthNone}}"/><Run
+               Foreground="{Binding HealthLevel, Mode=OneWay, Converter={StaticResource Health}, ConverterParameter=Text, FallbackValue={StaticResource TextMuted}}"/><Run
                Text=" / 100" FontSize="10" Foreground="{DynamicResource TextMuted}"/>
         </TextBlock>
       </Button>
@@ -190,7 +180,7 @@
                      Foreground="{DynamicResource TextMuted}">
             <Run x:Name="TxtMonitoringOffReason" Text="{Binding MonitoringOffReason, Mode=OneWay}"/>
             <Run Text=" Past ranges (1h, 24h, 7d, Custom…) still show the history saved earlier. "/>
-            <Hyperlink Command="{Binding OpenMonitoringSettingsCommand}" Foreground="{DynamicResource AccentLight}">Start monitoring automatically…</Hyperlink>
+            <Hyperlink Command="{Binding OpenMonitoringSettingsCommand}" Foreground="{DynamicResource AccentText}">Start monitoring automatically…</Hyperlink>
           </TextBlock>
         </StackPanel>
       </DockPanel>

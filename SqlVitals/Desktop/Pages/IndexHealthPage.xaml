@@ -9,7 +9,7 @@
             <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding FragmentationFailed}" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+                    <Setter Property="Foreground" Value="{StaticResource DangerText}"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -150,7 +150,7 @@
                         <TextBlock x:Name="TxtDuplicatesError" DockPanel.Dock="Top" Text="{Binding DuplicatesError}" TextWrapping="Wrap" Margin="0,0,0,8">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
-                                    <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+                                    <Setter Property="Foreground" Value="{StaticResource DangerText}"/>
                                     <Style.Triggers>
                                         <Trigger Property="Text" Value="">
                                             <Setter Property="Visibility" Value="Collapsed"/>

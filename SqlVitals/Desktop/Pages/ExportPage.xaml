@@ -16,7 +16,7 @@
                                   FoldedSummary="A plain text report of the open server, to save or to paste into an AI chat">
                 <Border Background="#1A7C3AED" BorderBrush="#7C3AED" BorderThickness="1"
                         CornerRadius="6" Padding="14,10">
-                    <TextBlock TextWrapping="Wrap" Foreground="#A78BFA" FontFamily="Segoe UI" FontSize="11">
+                    <TextBlock TextWrapping="Wrap" Foreground="{StaticResource AccentText}" FontFamily="Segoe UI" FontSize="11">
                         Select the counter groups you want to include, choose a save path, then click Export.
                         The output is a plain UTF-8 text file with labelled sections and tabular data — ready to
                         paste into ChatGPT, Copilot, or Claude for instant performance analysis.
@@ -53,13 +53,13 @@
                                            VerticalAlignment="Center" />
                                 <Button x:Name="BtnSelectAll" Content="Select All"
                                         Margin="20,0,0,0" Padding="10,4"
-                                        Background="#227C3AED" Foreground="{StaticResource AccentLight}"
+                                        Background="#227C3AED" Foreground="{StaticResource AccentText}" Style="{StaticResource SecondaryButton}"
                                         BorderThickness="1" BorderBrush="#447C3AED"
                                         FontFamily="Segoe UI" FontSize="11" Cursor="Hand"
                                         Command="{Binding SelectAllCommand}" />
                                 <Button x:Name="BtnSelectNone" Content="Select None"
                                         Margin="6,0,0,0" Padding="10,4"
-                                        Background="Transparent" Foreground="{StaticResource TextMuted}"
+                                        Background="Transparent" Foreground="{StaticResource TextMuted}" Style="{StaticResource SecondaryButton}"
                                         BorderThickness="1" BorderBrush="{StaticResource Border}"
                                         FontFamily="Segoe UI" FontSize="11" Cursor="Hand"
                                         Command="{Binding SelectNoneCommand}" />
@@ -123,7 +123,7 @@
                                          VerticalContentAlignment="Center" />
                                 <Button Grid.Column="1" Content="…" Width="32"
                                         Margin="4,0,0,0" Padding="0"
-                                        Background="#227C3AED" Foreground="{StaticResource AccentLight}"
+                                        Background="#227C3AED" Foreground="{StaticResource AccentText}" Style="{StaticResource SecondaryButton}"
                                         BorderThickness="1" BorderBrush="#447C3AED"
                                         FontFamily="Segoe UI" FontSize="14" Cursor="Hand"
                                         Command="{Binding BrowseCommand}" />
@@ -141,7 +141,7 @@
                             <TextBlock Text="Full path preview:" Foreground="{StaticResource TextMuted}"
                                        FontFamily="Segoe UI" FontSize="10" Margin="0,10,0,2" />
                             <TextBlock x:Name="TxtFullPath" Text="{Binding FullPathText}"
-                                       Foreground="{StaticResource AccentLight}"
+                                       Foreground="{StaticResource AccentText}"
                                        FontFamily="Segoe UI" FontSize="10"
                                        TextWrapping="Wrap" />
                         </StackPanel>
@@ -173,7 +173,7 @@
                                             </Border>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="Bd" Property="Background" Value="#9F67F5" />
+                                                    <Setter TargetName="Bd" Property="Background" Value="#6D28D9" />
                                                 </Trigger>
                                                 <Trigger Property="IsEnabled" Value="False">
                                                     <Setter TargetName="Bd" Property="Background" Value="#443C3AED" />

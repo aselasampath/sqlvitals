@@ -157,7 +157,7 @@ public partial class ExecutionPlanView : UserControl
                           "Check existing indexes before creating it. Right-click to copy.",
                 ContextMenu = CopyMenu("Copy CREATE INDEX statement", index.CreateStatement),
             };
-            hint.SetResourceReference(TextBlock.ForegroundProperty, "Success");
+            hint.SetResourceReference(TextBlock.ForegroundProperty, "SuccessText");
             section.Children.Add(hint);
         }
 
@@ -243,7 +243,7 @@ public partial class ExecutionPlanView : UserControl
             var estimate = op.EstimatedRowsAllExecutions;
             var pct = estimate > 0 ? op.ActualRows!.Value / estimate * 100 : 0;
             var rows = NodeText($"{op.ActualRows!.Value:N0} of {estimate:N0} ({pct:N0}%)", bold: op.IsBadEstimate);
-            if (op.IsBadEstimate) rows.SetResourceReference(TextBlock.ForegroundProperty, "Danger");
+            if (op.IsBadEstimate) rows.SetResourceReference(TextBlock.ForegroundProperty, "DangerText");
             panel.Children.Add(rows);
         }
 
@@ -481,7 +481,7 @@ public partial class ExecutionPlanView : UserControl
                        "parameter sniffing or complex predicates are common causes.",
                 TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), FontWeight = FontWeights.SemiBold,
             };
-            note.SetResourceReference(TextBlock.ForegroundProperty, "Danger");
+            note.SetResourceReference(TextBlock.ForegroundProperty, "DangerText");
             panel.Children.Add(note);
         }
 
@@ -497,7 +497,7 @@ public partial class ExecutionPlanView : UserControl
             {
                 var line = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 1) };
                 var glyph = new Run("▲ ");
-                glyph.SetResourceReference(TextElement.ForegroundProperty, "Warning");
+                glyph.SetResourceReference(TextElement.ForegroundProperty, "WarningText");
                 line.Inlines.Add(glyph);
                 line.Inlines.Add(new Run(warning.Message));
                 panel.Children.Add(line);

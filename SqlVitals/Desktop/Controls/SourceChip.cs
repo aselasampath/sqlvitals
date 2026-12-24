@@ -119,18 +119,18 @@ public sealed class SourceChip : Decorator
         _text.Text = source?.Text ?? string.Empty;
         _text.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
 
-        var (glyph, accent, background) = source?.State switch
+        var (glyph, icon, accent, background) = source?.State switch
         {
-            PageSourceState.LiveReadFailed => (WarningGlyph, "HealthWarningText", "HealthWarningTint"),
-            PageSourceState.GettingLive    => (SyncGlyph, "Accent", "BgCard"),
-            PageSourceState.Live           => (LiveGlyph, "Success", "BgCard"),
-            _                              => (ClockGlyph, "Accent", "BgCard"),
+            PageSourceState.LiveReadFailed => (WarningGlyph, "HealthWarningText", "HealthWarningText", "HealthWarningTint"),
+            PageSourceState.GettingLive    => (SyncGlyph, "AccentText", "Accent", "BgCard"),
+            PageSourceState.Live           => (LiveGlyph, "SuccessText", "Border", "BgCard"),
+            _                              => (ClockGlyph, "AccentText", "Accent", "BgCard"),
         };
         _icon.Text = glyph;
-        _icon.SetResourceReference(TextBlock.ForegroundProperty, accent);
+        _icon.SetResourceReference(TextBlock.ForegroundProperty, icon);
         foreach (var button in new[] { _main, _more })
         {
-            button.SetResourceReference(Control.BorderBrushProperty, source?.State == PageSourceState.Live ? "Border" : accent);
+            button.SetResourceReference(Control.BorderBrushProperty, accent);
             button.SetResourceReference(Control.BackgroundProperty, background);
         }
     }
