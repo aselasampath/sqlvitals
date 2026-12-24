@@ -472,4 +472,112 @@ public class TraceCallsTests
         var nested = TraceCalls.Resolve([Module("B", 0.2, 0.3, 1, "EXEC dbo.B"), Statement("A", "EXEC dbo.B", 0.2, 0.35, 2), Module("A", 0.1, 0.5, 3), Rpc("dbo.A", 0, 0.7, 4)], Everything);
         Assert.Equal(new CallNesting("dbo.A", 2), nested[0].Nesting);
     }
+
+    // ── Short calls one after the other, told apart by their batch's text (#316) ──
+
+    private static readonly CallNesting InBatch = new(CallNesting.Query, 2);
+
+    // Seen on SQL Server 2017 and 2019, with the default capture: the first read as called by the second.
+    [Fact]
+    public void TwoShortCallsInABatch_AreBothTheBatchs_WithoutTheStatements()
+    {
+        var rows = TraceCalls.Resolve(
+        [
+            Module("Inner", 0.3, 0.75, 1, "EXEC trace.[Inner] 1"), Module("Inner", 1.1, 0.72, 2, "EXEC trace.[Inner] 2"),
+            Batch("EXEC trace.[Inner] 1; EXEC trace.[Inner] 2", 0, 1.9, 3),
+        ]);
+
+        Assert.Equal([InBatch, InBatch, new(CallNesting.Client, 1)], rows.Select(r => r.Nesting));
+        Assert.Equal(["1", "2"], rows.Take(2).Select(r => r.Event.ParametersText));
+    }
+
+    [Fact]
+    public void ThreeShortCallsInABatch_AreAllTheBatchs_EachWithItsOwnValues()
+    {
+        var rows = TraceCalls.Resolve(
+        [
+            Module("A", 0.1, 0.2, 1, "EXEC dbo.A @x"), Module("A", 0.35, 0.2, 2, "EXEC dbo.A @y"), Module("A", 0.6, 0.2, 3, "EXEC dbo.A @z"),
+            Batch("DECLARE @x int = 7, @y int = 8, @z int = 9; EXEC dbo.A @x; EXEC dbo.A @y; EXEC dbo.A @z", 0, 0.9, 4),
+        ]);
+
+        Assert.All(rows.Take(3), r => Assert.Equal(InBatch, r.Nesting));
+        Assert.Equal(["7", "8", "9"], rows.Take(3).Select(r => r.Event.ParametersText));
+    }
+
+    [Fact]
+    public void ShortCallsInsideSpExecutesql_AreAllTheQuerys()
+    {
+        var rpc = Rpc("sp_executesql", 0, 0.9, 3) with { Statement = "exec sp_executesql N'EXEC dbo.A @p0; EXEC dbo.B @p0',N'@p0 int',@p0=77", Result = "OK" };
+
+        var rows = TraceCalls.Resolve([Module("A", 0.1, 0.2, 1, "EXEC dbo.A @p0"), Module("B", 0.4, 0.2, 2, "EXEC dbo.B @p0"), rpc]);
+
+        Assert.All(rows.Take(2), r => Assert.Equal(InBatch, r.Nesting));
+        Assert.Equal(["77", "77"], rows.Take(2).Select(r => r.Event.ParametersText));
+    }
+
+    [Fact]
+    public void AShortCallReallyNested_StillIs_BesideOneThatIsnt()
+    {
+        // The batch calls Inner, then Outer, which calls Inner: all in one millisecond.
+        var rows = TraceCalls.Resolve(
+        [
+            Module("Inner", 0.05, 0.1, 1, "EXEC dbo.[Inner] 1"), Module("Inner", 0.3, 0.1, 2, "EXEC dbo.[Inner] @Id = @CustId"),
+            Module("Outer", 0.2, 0.3, 3, "EXEC dbo.[Outer] 2"), Batch("EXEC dbo.[Inner] 1; EXEC dbo.[Outer] 2", 0, 0.9, 4),
+        ]);
+
+        Assert.Equal([InBatch, new("dbo.Outer", 3), InBatch], rows.Take(3).Select(r => r.Nesting));
+    }
+
+    [Fact]
+    public void ShortRecursiveCalls_StayInsideTheirOwn()
+    {
+        // Each A calls itself. The first pair ended a millisecond before the second pair began.
+        var rows = TraceCalls.Resolve(
+        [
+            Module("A", 0.3, 0.2, 1, "EXEC dbo.A @n"), Module("A", 0.1, 0.8, 2, "EXEC dbo.A 5"),
+            Module("A", 2.3, 0.2, 3, "EXEC dbo.A @n"), Module("A", 2.1, 0.8, 4, "EXEC dbo.A 6"),
+            Batch("EXEC dbo.A 5; EXEC dbo.A 6", 0, 3.5, 5),
+        ]);
+
+        Assert.Equal([new("dbo.A", 3), InBatch, new("dbo.A", 3), InBatch], rows.Take(4).Select(r => r.Nesting));
+
+        // Without a gap: the values say which call is the batch's own first one.
+        rows = TraceCalls.Resolve(
+        [
+            Module("A", 0.05, 0.1, 1, "EXEC dbo.A 5"), Module("A", 0.3, 0.1, 2, "EXEC dbo.A 1"), Module("A", 0.2, 0.3, 3, "EXEC dbo.A 6"),
+            Batch("EXEC dbo.A 5; EXEC dbo.A 6", 0, 0.9, 4),
+        ]);
+
+        Assert.Equal([InBatch, new("dbo.A", 3), InBatch], rows.Take(3).Select(r => r.Nesting));
+    }
+
+    [Theory]
+    [InlineData("EXEC dbo.B; EXEC dbo.A; EXEC dbo.C")]          // one of them wasn't captured
+    [InlineData("EXEC dbo.C; EXEC dbo.A")]                      // not those that ran
+    [InlineData("IF @f = 1 EXEC dbo.B; EXEC dbo.A")]            // which ran isn't known
+    [InlineData("EXEC dbo.A")]                                  // A is its only call, so B is A's
+    public void WhereTheTextDoesntLineUp_TheTimesDecide(string sql)
+    {
+        var rows = TraceCalls.Resolve([Module("B", 0.1, 0.2, 1), Module("A", 0.4, 0.2, 2), Batch(sql, 0, 0.9, 3)]);
+
+        Assert.Contains(rows[0].Nesting.CalledBy, new[] { "A", "dbo.A" });
+    }
+
+    [Fact]
+    public void ACallThatSurelyRanInsideAnother_IsNotMovedOut_WhateverTheTextSays()
+    {
+        // B ended 5 ms after A began, and A's second call wasn't captured.
+        var nesting = Resolve(Module("B", 3, 3, 1), Module("A", 1, 10, 2), Batch("EXEC dbo.B; EXEC dbo.A", 0, 12, 3));
+
+        Assert.Equal(new CallNesting("A", 3), nesting[0]);
+    }
+
+    [Fact]
+    public void ManyShortCallsInABatch_AreAllTheBatchs()
+    {
+        var events = Enumerable.Range(0, 300).Select(i => Module("A", i * 0.01, 0.005, i + 1, $"EXEC dbo.A {i}")).ToList();
+        events.Add(Batch(string.Join("; ", Enumerable.Range(0, 300).Select(i => $"EXEC dbo.A {i}")), 0, 3.5, 301));
+
+        Assert.All(TraceCalls.Resolve(events).Take(300), r => Assert.Equal(InBatch, r.Nesting));
+    }
 }

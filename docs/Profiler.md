@@ -124,7 +124,7 @@ A procedure that calls itself shows the outer call as its caller.
 
 **Min duration** doesn't break it: a procedure never runs longer than the one that called it, so if a call was captured, its caller was too. A function or trigger in between isn't captured, so a procedure it called shows the procedure above it as its caller.
 
-> **Known limit:** the server's event timestamps are in whole milliseconds. A call that took under a millisecond, made straight before another one, can be read as called by that next one (its level one too deep). It's still counted as nested, so **Top-level only** totals stay right. With **Statements inside procedures** ticked this doesn't happen: the `EXEC` that made a nested call is captured too.
+> **Known limit:** the server's event timestamps are in whole milliseconds. A call that took under a millisecond, made straight before another one, can be read as called by that next one (its level one too deep). It's still counted as nested, so **Top-level only** totals stay right. This doesn't happen to the calls a batch or an `sp_executesql` makes itself, when its text shows which they were: every `EXEC` in it runs (none is in an `IF`, a loop or a `TRY`), all of them were captured, and only one reading fits. With **Statements inside procedures** ticked this doesn't happen: the `EXEC` that made a nested call is captured too.
 
 ## Permissions
 
