@@ -70,7 +70,7 @@ internal static class ContrastProbe
                     tabs.SetCurrentValue(Selector.SelectedIndexProperty, tabs.Items.IndexOf(tab));
                     UiThread.Wait(Task.Delay(60));   // the tab lays out its rows
                     root.UpdateLayout();
-                    var header = string.Concat($"{tab.Header}".Split(Path.GetInvalidFileNameChars())).Trim();
+                    var header = string.Join('-', $"{tab.Header}".Split(Path.GetInvalidFileNameChars()));
                     render(root, $"{Path.ChangeExtension(picture, null)} · {header}.png");
                 }
             }
