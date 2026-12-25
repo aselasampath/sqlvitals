@@ -12,17 +12,6 @@
             <Setter Property="Margin"    Value="4,0,0,0" />
         </Style>
 
-        <!-- The theme's ScrollBar style sets Width=6, which squashes a horizontal bar; the
-             diagram is often wider than the window, so give that one a height instead. -->
-        <Style TargetType="ScrollBar" BasedOn="{StaticResource {x:Type ScrollBar}}">
-            <Style.Triggers>
-                <Trigger Property="Orientation" Value="Horizontal">
-                    <Setter Property="Width"  Value="Auto" />
-                    <Setter Property="Height" Value="8" />
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
         <Style TargetType="TreeViewItem">
             <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
             <Setter Property="Padding"    Value="2,1" />
