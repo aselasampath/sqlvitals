@@ -87,6 +87,8 @@ public partial class WaitsPage : Page, IPageContext
         }).Concat(chart.Baselines.Select(line => (ISeries)BaselineSeries.Line(line.Points, line.Name, ChartTheme.Series(line.Colour))))
           .ToList();
         TrendChart.Series = lines;
+        // With nothing to draw LiveCharts has lines of its own, across the hint. Hidden keeps its place.
+        TrendChart.Visibility = lines.Count == 0 ? Visibility.Hidden : Visibility.Visible;
         if (lines.Count == 0)
             return;
 

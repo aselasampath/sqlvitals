@@ -162,7 +162,7 @@
 
             <!-- Chart + no-data overlay -->
             <Grid Grid.Row="0">
-                <lvc:CartesianChart x:Name="TrendChart"
+                <lvc:CartesianChart x:Name="TrendChart" Visibility="Hidden"
                                     Background="Transparent"
                                     TooltipPosition="Top"
                                     LegendPosition="Bottom" />

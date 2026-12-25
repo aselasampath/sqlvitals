@@ -87,6 +87,8 @@ public partial class PerfmonPage : Page, IPageContext
             };
         }).Concat(chart.Baselines.Select(line => (ISeries)BaselineSeries.Line(line.Points, line.Name, ChartTheme.Series(line.Colour))))
           .ToList();
+        // With nothing to draw LiveCharts has lines of its own, across the hint. Hidden keeps its place.
+        PerfmonChart.Visibility = chart.Lines.Count == 0 ? Visibility.Hidden : Visibility.Visible;
         if (chart.Lines.Count == 0)
             return;
 
