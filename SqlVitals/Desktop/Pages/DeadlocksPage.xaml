@@ -62,7 +62,7 @@
             </controls:FoldSection>
         </controls:PageShell.Sections>
 
-        <TabControl x:Name="Tabs" Background="Transparent" BorderThickness="0" SelectedIndex="{Binding TabIndex}">
+        <TabControl x:Name="Tabs" SelectedIndex="{Binding TabIndex}">
 
             <!-- ── Every deadlock, newest first ───────────────────────── -->
             <TabItem x:Name="TabDeadlocks" Header="Deadlocks">

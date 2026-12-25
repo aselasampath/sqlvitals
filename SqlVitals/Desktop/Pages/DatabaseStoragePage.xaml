@@ -80,9 +80,7 @@
             </controls:FoldSection>
         </controls:PageShell.Sections>
 
-        <TabControl x:Name="Tabs" SelectedIndex="{Binding SelectedTab}" Background="{StaticResource BgDeep}"
-                    BorderBrush="{StaticResource Border}"
-                    Foreground="{StaticResource TextPrimary}">
+        <TabControl x:Name="Tabs" SelectedIndex="{Binding SelectedTab}">
             <TabItem x:Name="TabFiles" Header="Database Files">
                 <Border Style="{StaticResource KpiCard}" Margin="0,10,0,0">
                     <DockPanel>

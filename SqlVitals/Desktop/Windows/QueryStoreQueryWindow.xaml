@@ -57,13 +57,7 @@
             <TextBlock Text="Chart:" Style="{StaticResource ToolbarLabel}"/>
             <ComboBox ItemsSource="{Binding Metrics}" DisplayMemberPath="Text" SelectedValuePath="Value"
                       SelectedValue="{Binding Metric}" Width="150" Height="26" FontSize="11" Margin="0,0,16,0"
-                      Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
-                      BorderBrush="{DynamicResource Border}" VerticalContentAlignment="Center"
-                      ToolTip="Average per execution in each Query Store interval, one line per plan.">
-                <ComboBox.ItemContainerStyle>
-                    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DarkComboItem}"/>
-                </ComboBox.ItemContainerStyle>
-            </ComboBox>
+                      ToolTip="Average per execution in each Query Store interval, one line per plan."/>
             <TextBlock Text="{Binding Status}" Style="{StaticResource ToolbarLabel}"/>
         </WrapPanel>
 
@@ -104,7 +98,7 @@
                 <DataGridTextColumn Header="Forced" Binding="{Binding ForcedText}" Width="60"/>
                 <DataGridTextColumn Header="Force failures" Binding="{Binding ForceFailures, StringFormat=N0}" Width="90" ElementStyle="{StaticResource NumberCell}"/>
                 <DataGridTextColumn Header="Last force failure" Binding="{Binding LastForceFailureReason}" Width="*" MinWidth="120"/>
-                <DataGridTemplateColumn Header="" Width="85" CanUserSort="False">
+                <DataGridTemplateColumn Header="" Width="90" MinWidth="90" CanUserSort="False">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <!-- Each plan's own command: only this button is greyed, with "…", while its plan is read. -->
@@ -113,10 +107,6 @@
                                     <Style TargetType="Button" BasedOn="{StaticResource RefreshButton}">
                                         <Setter Property="Content" Value="View Plan"/>
                                         <Style.Triggers>
-                                            <!-- As bold as the rest of its row: the dark theme's button isn't by itself. -->
-                                            <DataTrigger Binding="{Binding IsForced}" Value="True">
-                                                <Setter Property="FontWeight" Value="SemiBold"/>
-                                            </DataTrigger>
                                             <DataTrigger Binding="{Binding ViewPlanCommand.IsRunning}" Value="True">
                                                 <Setter Property="Content" Value="…"/>
                                             </DataTrigger>

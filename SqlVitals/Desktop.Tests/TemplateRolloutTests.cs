@@ -49,7 +49,7 @@ public sealed class TemplateRolloutTests : IDisposable
         page.Width  = width;
         page.Height = height;
         var window = new Window { Content = page, Width = width, Height = height, Left = -20_000, Top = -20_000,
-                                  WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = false };
+                                  WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = false }.Capped();
         window.Show();
         try
         {
@@ -70,7 +70,7 @@ public sealed class TemplateRolloutTests : IDisposable
     {
         Directory.CreateDirectory(RenderDir);
         var bitmap = new RenderTargetBitmap((int)page.ActualWidth, (int)page.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(page);
+        bitmap.Render(SmallScreen.Whole(page));
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(Path.Combine(RenderDir, name));

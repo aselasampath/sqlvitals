@@ -2,7 +2,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using SqlVitals.Desktop.Controls;
-using SqlVitals.Desktop.Helpers;
 using SqlVitals.Desktop.Services;
 using SqlVitals.Desktop.ViewModels;
 using SqlVitals.Desktop.ViewModels.Pages;
@@ -13,8 +12,7 @@ namespace SqlVitals.Desktop.Pages;
 
 /// <summary>
 /// Profiler, bound to <see cref="SpTraceViewModel"/> (#149, #188): the code-behind fills the
-/// details drawer with the call selected, keeps the newest call or the slowest in view, and paints
-/// the trace button in its theme colour.
+/// details drawer with the call selected, and keeps the newest call or the slowest in view.
 /// </summary>
 public partial class SpTracePage : Page, IPageContext, IDetailsSource
 {
@@ -126,12 +124,6 @@ public partial class SpTracePage : Page, IPageContext, IDetailsSource
             ShowCall(call, open: true);
         };
         ViewModel.Cleared += ClearDetail;
-        ViewModel.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName is nameof(SpTraceViewModel.IsTracing))
-                Paint();
-        };
-        Paint();
     }
 
     // ── Reading the list while calls arrive (#308) ───────────────────────────
@@ -176,14 +168,5 @@ public partial class SpTracePage : Page, IPageContext, IDetailsSource
         if (_held is not { } held || CallsGrid.Items.IndexOf(held.Row) is not (>= 0 and var now))
             return;
         _scroller!.ScrollToVerticalOffset(Math.Max(0, held.Offset + now - held.At));
-    }
-
-    // Start is green, Stop amber.
-    private void Paint()
-    {
-        var trace = ViewModel.IsTracing ? "Warning" : "Success";
-        BtnTrace.SetResourceReference(Control.ForegroundProperty, trace);
-        BtnTrace.SetResourceReference(Control.BorderBrushProperty, trace);
-        BtnTrace.Background = ThemeResources.Wash((Color)FindResource(trace + "Color"), 0x1A);
     }
 }

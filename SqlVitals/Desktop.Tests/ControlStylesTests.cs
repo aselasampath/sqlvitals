@@ -153,6 +153,78 @@ public sealed partial class ControlStylesTests : IDisposable
         Assert.True(found.Count == 0, "Use DynamicResource for what the theme has:\n" + string.Join('\n', found));
     }
 
+    // ── What a page leaves to the shared styles ──────────────────────────
+
+    // A value on the grid beats its rows' styles: a grid with its own RowBackground never showed which row is selected.
+    [Fact]
+    public void NoGrid_SetsItsRowsBackground_OutsideTheSharedStyles()
+    {
+        var found = Files()
+            .Where(file => file != ControlsFile)
+            .SelectMany(file => Xaml(file).Descendants()
+                .SelectMany(e => e.Attributes().Where(a => IsRows(a.Name.LocalName) || a.Name.LocalName == "Property" && IsRows(a.Value)).Select(a => $"{At(file, e)}: {e.Name.LocalName} {a.Name.LocalName}={a.Value}")))
+            .ToList();
+
+        Assert.True(found.Count == 0, $"Leave the rows' colours to {ControlsFile}; a row style of the page is BasedOn the shared one.\n" + string.Join('\n', found));
+
+        static bool IsRows(string property) => property.Split('.')[^1] is "RowBackground" or "AlternatingRowBackground";
+    }
+
+    // Without BasedOn it has none of the shared rows' colours. The last trigger that applies wins, and a
+    // style's own come after those it is based on: one that colours a row says again what a selected row is, last.
+    [Fact]
+    public void ARowStyle_ColoursTheSelectedRow_AsEveryOtherGridDoes()
+    {
+        var styles = StylesOf("DataGridRow").Where(s => s.File != ControlsFile).ToList();
+        var wrong  = new List<string>();
+        foreach (var (file, style) in styles)
+        {
+            if (style.Attribute("BasedOn")?.Value is not "{StaticResource {x:Type DataGridRow}}")
+                wrong.Add($"{At(file, style)}: not BasedOn the shared row");
+            var triggers  = style.Elements().Where(e => e.Name.LocalName == "Style.Triggers").Elements().ToList();
+            var colouring = triggers.Where(t => t.Descendants().Any(e => e.Name.LocalName == "Setter" && e.Attribute("Property")?.Value == "Background")).ToList();
+            if (colouring.Count > 0 && !IsSelection(colouring[^1]))
+                wrong.Add($"{At(file, colouring[^1])}: the last trigger to colour the row isn't IsSelected with SelectionWash");
+        }
+
+        Assert.True(styles.Count >= 5, $"Only {styles.Count} found: has the search stopped working?");
+        Assert.True(wrong.Count == 0, string.Join('\n', wrong));
+
+        static bool IsSelection(XElement trigger) =>
+            trigger.Name.LocalName == "Trigger" && trigger.Attribute("Property")?.Value == "IsSelected" && trigger.Attribute("Value")?.Value == "True"
+            && trigger.Elements().Any(e => e.Attribute("Property")?.Value == "Background" && e.Attribute("Value")?.Value == "{DynamicResource SelectionWash}");
+    }
+
+    private static IEnumerable<(string File, XElement Style)> StylesOf(params string[] types) => Files()
+        .SelectMany(file => Xaml(file).Descendants()
+            .Where(e => e.Name.LocalName == "Style" && types.Contains(e.Attribute("TargetType")?.Value.Replace("{x:Type ", "").TrimEnd('}')))
+            .Select(e => (file, e)));
+
+    // Its template has the only colours that can be read in both themes: a colour on a page undoes that for one theme.
+    [Fact]
+    public void NoComboBoxTabOrListItem_HasColoursOfItsOwn()
+    {
+        static bool IsLook(string? property) => property is "Background" or "Foreground" or "BorderBrush" or "ItemContainerStyle" or "Template";
+        var found = Files()
+            .Where(file => file != ControlsFile)
+            .SelectMany(file => Xaml(file).Descendants()
+                .Where(e => e.Name.LocalName is "ComboBox" or "TabControl" or "TabItem")
+                .SelectMany(e => e.Attributes().Where(a => IsLook(a.Name.LocalName)).Select(a => $"{At(file, e)}: {e.Name.LocalName} {a.Name.LocalName}={a.Value}")))
+            .ToList();
+        var styles = StylesOf("ComboBox", "TabControl", "TabItem", "ListBoxItem", "TreeViewItem").Where(s => s.File != ControlsFile).ToList();
+        foreach (var (file, style) in styles)
+        {
+            if (style.Attribute("BasedOn") is null)
+                found.Add($"{At(file, style)}: a style not BasedOn a shared one, so Windows' look");
+            found.AddRange(style.Descendants()
+                .Where(e => e.Name.LocalName == "Setter" && IsLook(e.Attribute("Property")?.Value))
+                .Select(e => $"{At(file, e)}: a style sets {e.Attribute("Property")!.Value}"));
+        }
+
+        Assert.True(styles.Count >= 3, $"Only {styles.Count} styles found: has the search stopped working?");
+        Assert.True(found.Count == 0, $"{ControlsFile} has the look of these.\n" + string.Join('\n', found));
+    }
+
     // ── A theme switch ───────────────────────────────────────────────────
 
     [Fact]
@@ -172,7 +244,7 @@ public sealed partial class ControlStylesTests : IDisposable
         var value     = Styled<TextBlock>("KpiValue");
         var label     = Styled<TextBlock>("ToolbarLabel");
         var combo     = Styled<ComboBox>("ToolbarCombo");
-        var item      = Styled<ComboBoxItem>("DarkComboItem");
+        var item      = Styled<ComboBoxItem>("ComboItem");
         var box       = Styled<TextBox>("ToolbarNumberBox");
         var muted     = Styled<TextBlock>("MutedCell");
         var grid      = new DataGrid { ItemsSource = new[] { "a row", "another" }, Columns = { new DataGridTextColumn { Header = "Text", Binding = new Binding() } } };
@@ -217,7 +289,7 @@ public sealed partial class ControlStylesTests : IDisposable
 
             Assert.DoesNotContain(light, p => Theme(p.Key) == p.Was);   // each differs, so each has to follow
             Assert.Empty(Wrong());
-            Assert.Equal((FontWeights.Normal, new Thickness(0)), (primary.FontWeight, primary.BorderThickness));
+            Assert.Equal((FontWeights.SemiBold, new Thickness(1)), (primary.FontWeight, primary.BorderThickness));
         }
         finally
         {

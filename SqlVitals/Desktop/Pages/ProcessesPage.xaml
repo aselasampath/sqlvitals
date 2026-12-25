@@ -60,21 +60,13 @@
                 <TextBlock Text="Auto-refresh:" Foreground="{DynamicResource TextMuted}"
                            VerticalAlignment="Center" Margin="0,0,6,0" FontFamily="Segoe UI" FontSize="12"/>
                 <ComboBox x:Name="CmbInterval" Width="80" Height="26"
-                          Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
-                          BorderBrush="{DynamicResource Border}" FontFamily="Segoe UI" FontSize="12"
+                          FontFamily="Segoe UI" FontSize="12"
                           ItemsSource="{Binding Intervals}" DisplayMemberPath="Text"
-                          SelectedValuePath="Seconds" SelectedValue="{Binding IntervalSeconds}">
-                    <ComboBox.ItemContainerStyle>
-                        <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DarkComboItem}"/>
-                    </ComboBox.ItemContainerStyle>
-                </ComboBox>
+                          SelectedValuePath="Seconds" SelectedValue="{Binding IntervalSeconds}"/>
 
                 <!-- Toggle button -->
-                <ToggleButton x:Name="BtnAutoRefresh" Content="{Binding AutoRefreshText}" IsChecked="{Binding AutoRefresh}" Width="58" Height="26"
-                              Margin="6,0,0,0" Padding="6,0"
-                              Background="#1A22C55E" BorderBrush="{DynamicResource Success}"
-                              Foreground="{DynamicResource Success}"
-                              FontFamily="Segoe UI" FontSize="11" Cursor="Hand"/>
+                <ToggleButton x:Name="BtnAutoRefresh" Content="{Binding AutoRefreshText}" IsChecked="{Binding AutoRefresh}" Width="58"
+                              Margin="6,0,0,0" Style="{StaticResource StartStopToggle}"/>
 
                 <!-- Countdown indicator -->
                 <Border Margin="8,0,0,0" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource Border}"

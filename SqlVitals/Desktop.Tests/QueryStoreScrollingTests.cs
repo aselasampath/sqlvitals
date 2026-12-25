@@ -29,7 +29,7 @@ public sealed class QueryStoreScrollingTests : IDisposable
     // with the drawer pinned, wrap the Health cards to a third row above the settings checks.
     public static TheoryData<int, int> Sizes => new() { { 1060, 700 }, { 1060, 480 }, { 640, 700 }, { 640, 480 } };
 
-    private static QueryStorePage Page(ConnectionSettingsService settings, int categories, int rows, bool settingsChecks = true, string waitCapture = "ON")
+    internal static QueryStorePage Page(ConnectionSettingsService settings, int categories, int rows, bool settingsChecks = true, string waitCapture = "ON")
     {
         // Size-based cleanup OFF and capture mode ALL: two lines of settings checks.
         var health = new QueryStoreHealth("SalesDb", "READ_WRITE", "READ_WRITE", 0, 410, 1000, 41, 900, 60, 30, settingsChecks ? "OFF" : "AUTO", settingsChecks ? "ALL" : "AUTO", waitCapture,
@@ -53,7 +53,7 @@ public sealed class QueryStoreScrollingTests : IDisposable
     {
         // In a window, as in the app, placed off the screen.
         var window = new Window { Content = page, Width = width, Height = height, Left = -20_000, Top = -20_000,
-                                  WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = false };
+                                  WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = false }.Capped();
         window.Show();
         try { test(window); }
         finally { window.Close(); }
@@ -69,7 +69,7 @@ public sealed class QueryStoreScrollingTests : IDisposable
     {
         Directory.CreateDirectory(RenderDir);
         var bitmap = new RenderTargetBitmap((int)page.ActualWidth, (int)page.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(page);
+        bitmap.Render(SmallScreen.Whole(page));
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(Path.Combine(RenderDir, name));

@@ -250,7 +250,7 @@ public sealed class WindowViewModelTests : IDisposable
         Assert.Contains(UiThread.Find<TextBlock>((DependencyObject)plan.Content), t => t.Text == " — plan not available in cache" && t.Visibility == Visibility.Visible);
 
         var model = Query((_, _) => Task.FromResult(Details(Interval(0, 7, 10, 20_000), Interval(1, 9, 4, 4_000))));
-        var query = new QueryStoreQueryWindow(model);
+        var query = new QueryStoreQueryWindow(model, new FakeThemeService());
         UiThread.Wait(model.LoadAsync());
         Lay(query);
         Assert.Equal("Query 42 · Query Store · SalesDb", query.Title);

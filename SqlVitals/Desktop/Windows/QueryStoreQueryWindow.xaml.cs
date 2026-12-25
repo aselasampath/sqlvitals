@@ -5,6 +5,7 @@ using LiveChartsCore.Defaults;
 using LiveChartsCore.SkiaSharpView;
 using LiveChartsCore.SkiaSharpView.Painting;
 using SqlVitals.Desktop.Helpers;
+using SqlVitals.Desktop.Services;
 using SqlVitals.Desktop.ViewModels.Windows;
 
 namespace SqlVitals.Desktop.Windows;
@@ -16,7 +17,7 @@ namespace SqlVitals.Desktop.Windows;
 /// </summary>
 public partial class QueryStoreQueryWindow : Window
 {
-    public QueryStoreQueryWindow(QueryStoreQueryViewModel viewModel)
+    public QueryStoreQueryWindow(QueryStoreQueryViewModel viewModel, IThemeService themes)
     {
         ViewModel = viewModel;
         DataContext = viewModel;
@@ -26,11 +27,16 @@ public partial class QueryStoreQueryWindow : Window
             if (e.PropertyName == nameof(QueryStoreQueryViewModel.Chart))
                 DrawChart();
         };
+        // The window stays open over a theme switch, and the chart's colours are read as it is drawn (#320).
+        themes.Changed += OnThemeChanged;
+        Closed += (_, _) => themes.Changed -= OnThemeChanged;
     }
 
     internal QueryStoreQueryViewModel ViewModel { get; }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e) => await ViewModel.LoadAsync();
+
+    private void OnThemeChanged(object? sender, EventArgs e) => DrawChart();
 
     private void DrawChart()
     {
@@ -41,7 +47,8 @@ public partial class QueryStoreQueryWindow : Window
                 var color = ChartTheme.Series(line.Colour);
                 return (ISeries)new LineSeries<DateTimePoint>
                 {
-                    Values         = line.Points,
+                    // Copies: LiveCharts keeps a point's dot with the point, and drops it with the line drawn before.
+                    Values         = line.Points.Select(p => new DateTimePoint(p.DateTime, p.Value)).ToList(),
                     Name           = line.Name,
                     Stroke         = new SolidColorPaint(color) { StrokeThickness = line.Emphasised ? 3.5f : 1.8f },
                     Fill           = null,

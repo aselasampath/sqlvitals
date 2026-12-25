@@ -143,16 +143,10 @@
                                   BaselineChanged="RangePicker_BaselineChanged"/>
         <!-- Sample every: collection (and recording) continues while a past range is shown -->
         <ComboBox x:Name="CmbInterval" Width="110" Height="26"
-                          Background="{StaticResource BgCard}" Foreground="{StaticResource TextPrimary}"
-                          BorderBrush="{StaticResource Border}"
                           FontFamily="Segoe UI" FontSize="12"
                           AutomationProperties.Name="Sample every"
                           ToolTip="How often this connection is sampled. Collection and recording carry on in the background, also while a past range is shown."
-                          ItemsSource="{Binding IntervalNames}" SelectedIndex="{Binding IntervalIndex}">
-          <ComboBox.ItemContainerStyle>
-            <Style TargetType="{x:Type ComboBoxItem}" BasedOn="{StaticResource DarkComboItem}"/>
-          </ComboBox.ItemContainerStyle>
-        </ComboBox>
+                          ItemsSource="{Binding IntervalNames}" SelectedIndex="{Binding IntervalIndex}"/>
         <!-- Starts or stops monitoring this connection (#115); the same as ▶ / ■ in the selector -->
         <Button x:Name="BtnMonitor" Content="{Binding MonitorText}" Height="26" MinWidth="130"
                 Margin="6,0,0,0" Padding="10,0"

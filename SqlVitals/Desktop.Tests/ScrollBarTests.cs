@@ -4,6 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Media;
 using SqlVitals.Desktop.Controls;
+using SqlVitals.Desktop.Helpers;
 using SqlVitals.Engine.ExecutionPlans;
 
 namespace SqlVitals.Desktop.Tests;
@@ -18,9 +19,11 @@ public sealed class ScrollBarTests
 {
     public static TheoryData<string> Themes => new() { "DarkTheme", "LightTheme" };
 
-    // As thick as Windows' own, so its arrows show.
-    private static double Thickness(Orientation orientation) =>
-        orientation == Orientation.Vertical ? SystemParameters.VerticalScrollBarWidth : SystemParameters.HorizontalScrollBarHeight;
+    // Both directions, whatever Windows' own size is.
+    private const double Thickness = SharedSizes.ScrollBar;
+
+    // Of the thumb, in a list however long.
+    private const double Shortest = 24;
 
     private static DataGrid Grid(int columns, int rows)
     {
@@ -47,8 +50,7 @@ public sealed class ScrollBarTests
         var thumb = bar.Track.Thumb;
         Assert.True(thumb.ActualWidth > 0 && thumb.ActualHeight > 0,
             $"The {bar.Orientation} bar of {bar.ActualWidth:N0} × {bar.ActualHeight:N0} has a thumb of {thumb.ActualWidth:N0} × {thumb.ActualHeight:N0}.");
-        // Not InputHitTest: Windows' template enables the track only while the mouse is over the bar.
-        var hit = VisualTreeHelper.HitTest(bar, thumb.TranslatePoint(new Point(thumb.ActualWidth / 2, thumb.ActualHeight / 2), bar))?.VisualHit;
+        var hit = bar.InputHitTest(thumb.TranslatePoint(new Point(thumb.ActualWidth / 2, thumb.ActualHeight / 2), bar)) as DependencyObject;
         while (hit is not null and not Thumb)
             hit = VisualTreeHelper.GetParent(hit);
         Assert.Same(thumb, hit);
@@ -75,7 +77,7 @@ public sealed class ScrollBarTests
             var scroller = UiThread.Find<ScrollViewer>(grid).First();
             var bar = BarOf(scroller, Orientation.Horizontal);
             Assert.Equal(scroller.ViewportWidth, bar.ActualWidth, 1.0);
-            Assert.Equal(Thickness(bar.Orientation), bar.ActualHeight, 0.5);
+            Assert.Equal(Thickness, bar.ActualHeight, 0.5);
 
             // About a third of the columns fit, so the thumb is about a third of the bar.
             Assert.True(bar.Track.Thumb.ActualWidth > 100, $"The thumb is {bar.Track.Thumb.ActualWidth:N0} wide.");
@@ -100,10 +102,10 @@ public sealed class ScrollBarTests
         {
             var scroller = UiThread.Find<ScrollViewer>(grid).First();
             var bar = BarOf(scroller, Orientation.Vertical);
-            Assert.Equal(Thickness(bar.Orientation), bar.ActualWidth, 0.5);
+            Assert.Equal(Thickness, bar.ActualWidth, 0.5);
 
-            // In proportion it would be 1 or 2 px high: Windows keeps it at 8, enough to grab.
-            Assert.True(bar.Track.Thumb.ActualHeight >= 8, $"The thumb is {bar.Track.Thumb.ActualHeight:N1} high.");
+            // In proportion it would be 1 or 2 px high.
+            Assert.Equal(Shortest, bar.Track.Thumb.ActualHeight);
 
             Drag(bar, across: 0, down: 100);
             Assert.InRange(scroller.VerticalOffset, 1, scroller.ScrollableHeight - 1);
@@ -115,7 +117,7 @@ public sealed class ScrollBarTests
     });
 
     // Joins, each inside the one before it: 12 operators across.
-    private static string WidePlan()
+    internal static string WidePlan()
     {
         const string join = """<RelOp NodeId="0" PhysicalOp="Nested Loops" LogicalOp="Inner Join" EstimateRows="10" EstimatedTotalSubtreeCost="2"><NestedLoops>""";
         const string seek = """<RelOp NodeId="1" PhysicalOp="Index Seek" LogicalOp="Index Seek" EstimateRows="10" EstimatedTotalSubtreeCost="0.5"><IndexScan /></RelOp>""";
@@ -139,7 +141,7 @@ public sealed class ScrollBarTests
             var scroller = view.DiagramScroll;
             var bar = BarOf(scroller, Orientation.Horizontal);
             Assert.Equal(scroller.ViewportWidth, bar.ActualWidth, 1.0);
-            Assert.Equal(Thickness(bar.Orientation), bar.ActualHeight, 0.5);
+            Assert.Equal(Thickness, bar.ActualHeight, 0.5);
 
             Drag(bar, across: bar.ActualWidth, down: 0);
             Assert.True(scroller.ScrollableWidth > 0);

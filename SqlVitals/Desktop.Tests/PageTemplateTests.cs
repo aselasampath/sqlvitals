@@ -136,7 +136,7 @@ public sealed class PageTemplateTests : IDisposable
             UiThread.Layout(page, 1100, 760);
         Directory.CreateDirectory(RenderDir);
         var bitmap = new RenderTargetBitmap((int)page.ActualWidth, (int)page.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(page);
+        bitmap.Render(SmallScreen.Whole(page));
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(Path.Combine(RenderDir, name));
@@ -250,7 +250,7 @@ public sealed class PageTemplateTests : IDisposable
         // In a window, as in the app, placed off the screen: a DataGrid that isn't laid out while the
         // dispatcher runs (here, while the verdict is read) shrinks its columns to their minimum.
         var window = new Window { Content = page, Width = 1400, Height = 820, Left = -20_000, Top = -20_000,
-                                  WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = false };
+                                  WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = false }.Capped();
         window.Show();
         try
         {
