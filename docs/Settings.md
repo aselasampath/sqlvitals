@@ -60,7 +60,7 @@ A bar along the bottom saves **every tab at once**: **Discard**, **Save**, and *
 
 ### A connection's own thresholds
 
-![A connection's Health thresholds tab: its own thresholds and weights, with the preview](images/settings/connection-thresholds.png)
+![A connection's Health thresholds tab with its own thresholds off: the default ones read-only, the value of each check now, and the points it costs](images/settings/connection-thresholds.png)
 
 **Use its own health thresholds** is a switch. Off, the table shows the [default thresholds](#health-thresholds) read-only, with a link to them; on, it starts from them and you can edit them for this connection alone, e.g. for a server that always runs hot.
 

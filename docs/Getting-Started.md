@@ -18,7 +18,7 @@ From 0.78.0, with no connection saved yet, SqlVitals opens on **Welcome to SqlVi
 
 SqlVitals signs in before saving. If it can't, it tells you why and saves nothing. More options, such as encryption, certificates and timeouts, are explained in [Connections](Connections.md).
 
-![The second step, Check: two of four permissions missing, the pages each one affects, and the GRANT script](images/first-run/check.png)
+![The second step, Check: three of five permissions missing, the pages each one affects, and the GRANT script](images/first-run/check.png)
 
 **2. Check.** SqlVitals signs in again and reads which of the permissions it reads with the login holds: the server's state (`VIEW SERVER STATE`, or `VIEW DATABASE STATE` on Azure SQL Database), msdb's backup history and Agent job tables, and `VIEW ANY DEFINITION`. Each is **✓ Granted**, **✗ Missing** or *Not needed* (no msdb on Azure SQL Database, no Agent on Express), with the pages and checks that need it. For what's missing there is a **GRANT script** for the login: **Copy script**, have a DBA run it, then **Check again**. Nothing missing stops you: **Next: Start** goes on, and each page that needs a permission says so later. See [Check permissions](Connections.md#check-permissions).
 
@@ -88,7 +88,7 @@ A server's groups (from 0.48.0; from 0.57.0 Alerts is in the global part; from 0
 
 From 0.57.0 you open a server and work inside it, instead of picking one in a box at the top of the sidebar:
 
-![The sidebar with PROD-SQL01 open: the filter box, All servers, Alerts and Export / AI, the server's card with its score and verdict, the Recent chips, and every screen under its group's caption, with dots on Processes, Resource Queries and Backups](images/sidebar/server.png) ![With no server open, the server part says how to open one](images/sidebar/no-server.png) ![The filter box with "stat" typed: only Deadlocks, Stale Stats and Table Statistics are left, under their captions](images/sidebar/filter.png)
+![The sidebar with PROD-SQL01 open: the filter box, All servers, Alerts and Export / AI, the server's card with its score and verdict, the Recent chips, and every screen under its group's caption, with dots on Processes, Resource Queries and Backups](images/sidebar/server.png) ![With no server open, the server part says how to open one](images/sidebar/no-server.png) ![The filter box with "stat" typed: only Deadlocks, Profiler, Stale Stats and Table Statistics are left, under their captions](images/sidebar/filter.png)
 
 - **Open a server** from its tile on **All servers** (**Open**, or **⋯ → Open**). It opens on its **[Overview](Your-Servers.md#a-servers-overview)**: its active alerts with the evidence for each, what is costing its score points, its headline numbers, what happened since you last looked, and its charts. A Windows notification for an alert opens it too.
 - **Its screens** are in the sidebar under its name. Opening one makes that server the one SqlVitals queries (the *active connection*); a server whose password isn't saved opens Settings to ask for it first.
