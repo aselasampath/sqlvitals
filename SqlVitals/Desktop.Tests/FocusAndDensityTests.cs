@@ -127,7 +127,7 @@ public sealed class FocusAndDensityTests : IDisposable
                 Enumerable.Range(0, 30).Select(i => Wait(60 + i, i % 2 == 0 ? "OrderService" : "ReportRunner")).ToList()),
         }, Settings(), view: nameof(ProcessesView.Waiting));
         var window = new Window { Content = page, Width = 1100, Height = 700, Left = -20_000, Top = -20_000,
-                                  WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = false };
+                                  WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = false }.Capped();
         window.Show();
         try
         {
@@ -157,7 +157,7 @@ public sealed class FocusAndDensityTests : IDisposable
         window.UpdateLayout();
         Directory.CreateDirectory(RenderDir);
         var bitmap = new RenderTargetBitmap((int)page.ActualWidth, (int)page.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(page);
+        bitmap.Render(SmallScreen.Whole(page));
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using (var file = File.Create(Path.Combine(RenderDir, name)))

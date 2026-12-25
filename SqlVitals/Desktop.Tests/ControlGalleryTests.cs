@@ -400,7 +400,7 @@ internal sealed class ControlPicture
         _height = (int)root.ActualHeight;
         _pixels = new uint[_width * _height];
         var bitmap = new RenderTargetBitmap(_width, _height, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(root);
+        bitmap.Render(SmallScreen.Whole(root));
         bitmap.CopyPixels(_pixels, _width * 4, 0);
     }
 
