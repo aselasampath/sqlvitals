@@ -5,13 +5,6 @@
       Background="{StaticResource BgDeep}" Title="Security Audit">
     <Page.Resources>
         <BooleanToVisibilityConverter x:Key="Visible"/>
-        <Style x:Key="SingleLineText" TargetType="TextBlock">
-            <Setter Property="TextWrapping" Value="NoWrap"/>
-            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="MaxHeight" Value="18"/>
-            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-        </Style>
         <!-- Risk in red, Review in amber, Pass in green, Not checked muted. -->
         <Style x:Key="StatusText" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center"/>
@@ -29,18 +22,15 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="CheckName" TargetType="TextBlock" BasedOn="{StaticResource SingleLineText}">
+        <Style x:Key="CheckName" TargetType="TextBlock" BasedOn="{StaticResource TextCellWithTip}">
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
-        <Style x:Key="FindingText" TargetType="TextBlock" BasedOn="{StaticResource SingleLineText}">
+        <Style x:Key="FindingText" TargetType="TextBlock" BasedOn="{StaticResource TextCellWithTip}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Status}" Value="Risk">
                     <Setter Property="Foreground" Value="{StaticResource Danger}"/>
                 </DataTrigger>
             </Style.Triggers>
-        </Style>
-        <Style x:Key="Muted" TargetType="TextBlock" BasedOn="{StaticResource SingleLineText}">
-            <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
         </Style>
         <Style x:Key="FindingRow" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
             <Style.Triggers>
@@ -51,20 +41,6 @@
                     <Setter Property="Background" Value="#337C3AED"/>
                 </Trigger>
             </Style.Triggers>
-        </Style>
-        <Style x:Key="ToolbarCombo" TargetType="ComboBox">
-            <Setter Property="Height" Value="26"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="Background" Value="{StaticResource BgCard}"/>
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource Border}"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,16,0"/>
-            <Setter Property="ItemContainerStyle">
-                <Setter.Value>
-                    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DarkComboItem}"/>
-                </Setter.Value>
-            </Setter>
         </Style>
     </Page.Resources>
 
@@ -109,12 +85,12 @@
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Risk: widens the attack surface; fix it unless there's a reason not to. Review: not wrong in itself, but someone should know why it's there. Pass: fine. Not checked: a permission is missing, or a database couldn't be read. Sorted with risks first."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
                             <DataGridTextColumn Header="Check" Binding="{Binding Name}" Width="140" SortMemberPath="Kind" ElementStyle="{StaticResource CheckName}"/>
-                            <DataGridTextColumn Header="Scope" Binding="{Binding Scope}" Width="150" ElementStyle="{StaticResource SingleLineText}">
+                            <DataGridTextColumn Header="Scope" Binding="{Binding Scope}" Width="150" ElementStyle="{StaticResource TextCellWithTip}">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Server: a login of the whole server. Otherwise the database it's in; databases that pass are listed together."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="Login, database or user" Binding="{Binding Subject}" Width="220" ElementStyle="{StaticResource SingleLineText}"/>
+                            <DataGridTextColumn Header="Login, database or user" Binding="{Binding Subject}" Width="220" ElementStyle="{StaticResource TextCellWithTip}"/>
                             <DataGridTextColumn Header="Finding" Binding="{Binding Finding}" Width="240" ElementStyle="{StaticResource FindingText}"/>
-                            <DataGridTextColumn Header="Risk" Binding="{Binding Explanation}" Width="*" MinWidth="220" ElementStyle="{StaticResource Muted}"/>
+                            <DataGridTextColumn Header="Risk" Binding="{Binding Explanation}" Width="*" MinWidth="220" ElementStyle="{StaticResource MutedCell}"/>
                         </DataGrid.Columns>
                     </DataGrid>
                     <TextBlock x:Name="TxtNoData" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="620"

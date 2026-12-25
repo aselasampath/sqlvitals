@@ -9,13 +9,13 @@ namespace SqlVitals.Desktop.Controls;
 /// What a page's empty grids and its verdict say before it has read anything (#117), so "empty"
 /// always means "no rows": the page factory binds <see cref="StateProperty"/> on each page to its
 /// view model's <see cref="PageViewModel.LoadState"/>, and every element in the page inherits it.
-/// The themes' <c>DataGrid</c> style shows "Loading…" in an empty grid during the first read
+/// The shared <c>DataGrid</c> style shows "Loading…" in an empty grid during the first read
 /// (<see cref="GridBackgroundKey"/>); <see cref="PageShell"/> says it where the verdict will be.
 /// </summary>
 public static class LoadingPlaceholder
 {
     /// <summary>
-    /// The application resource the themes' <c>DataGrid</c> style paints an empty grid with during its
+    /// The application resource the shared <c>DataGrid</c> style paints an empty grid with during its
     /// page's first read: "Loading…" where the first row will be, on the grid's own background.
     /// </summary>
     public const string GridBackgroundKey = "GridLoadingBackground";

@@ -19,11 +19,6 @@
             <Setter Property="Margin" Value="0,0,12,6" />
             <Setter Property="ItemContainerStyle" Value="{DynamicResource DarkComboItem}" />
         </Style>
-        <Style x:Key="SingleLineText" TargetType="TextBlock">
-            <Setter Property="TextWrapping" Value="NoWrap" />
-            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
     </UserControl.Resources>
 
     <StackPanel>
@@ -47,16 +42,16 @@
                       AutomationProperties.Name="Activity log">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="Time" Binding="{Binding Time, StringFormat='{}{0:d MMM yyyy HH:mm:ss}'}" Width="135"
-                                        ElementStyle="{StaticResource SingleLineText}" />
-                    <DataGridTextColumn Header="Event" Binding="{Binding Event}" Width="130" ElementStyle="{StaticResource SingleLineText}" />
-                    <DataGridTextColumn Header="Connection" Binding="{Binding ConnectionName}" Width="120" ElementStyle="{StaticResource SingleLineText}" />
-                    <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="150" ElementStyle="{StaticResource SingleLineText}" />
-                    <DataGridTextColumn Header="Setting" Binding="{Binding Setting}" Width="150" ElementStyle="{StaticResource SingleLineText}" />
-                    <DataGridTextColumn Header="Old value" Binding="{Binding OldValue}" Width="110" ElementStyle="{StaticResource SingleLineText}" />
-                    <DataGridTextColumn Header="New value" Binding="{Binding NewValue}" Width="110" ElementStyle="{StaticResource SingleLineText}" />
-                    <DataGridTextColumn Header="Detail" Binding="{Binding Detail}" Width="220" ElementStyle="{StaticResource SingleLineText}" />
-                    <DataGridTextColumn Header="Windows user" Binding="{Binding WindowsUser}" Width="130" ElementStyle="{StaticResource SingleLineText}" />
-                    <DataGridTextColumn Header="PC" Binding="{Binding Machine}" Width="110" ElementStyle="{StaticResource SingleLineText}" />
+                                        ElementStyle="{StaticResource TextCell}" />
+                    <DataGridTextColumn Header="Event" Binding="{Binding Event}" Width="130" ElementStyle="{StaticResource TextCell}" />
+                    <DataGridTextColumn Header="Connection" Binding="{Binding ConnectionName}" Width="120" ElementStyle="{StaticResource TextCell}" />
+                    <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="150" ElementStyle="{StaticResource TextCell}" />
+                    <DataGridTextColumn Header="Setting" Binding="{Binding Setting}" Width="150" ElementStyle="{StaticResource TextCell}" />
+                    <DataGridTextColumn Header="Old value" Binding="{Binding OldValue}" Width="110" ElementStyle="{StaticResource TextCell}" />
+                    <DataGridTextColumn Header="New value" Binding="{Binding NewValue}" Width="110" ElementStyle="{StaticResource TextCell}" />
+                    <DataGridTextColumn Header="Detail" Binding="{Binding Detail}" Width="220" ElementStyle="{StaticResource TextCell}" />
+                    <DataGridTextColumn Header="Windows user" Binding="{Binding WindowsUser}" Width="130" ElementStyle="{StaticResource TextCell}" />
+                    <DataGridTextColumn Header="PC" Binding="{Binding Machine}" Width="110" ElementStyle="{StaticResource TextCell}" />
                 </DataGrid.Columns>
             </DataGrid>
             <TextBlock x:Name="TxtNoData" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="480"

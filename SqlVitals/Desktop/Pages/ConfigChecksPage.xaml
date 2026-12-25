@@ -5,13 +5,6 @@
       Background="{StaticResource BgDeep}" Title="Config Checks">
     <Page.Resources>
         <BooleanToVisibilityConverter x:Key="Visible"/>
-        <Style x:Key="SingleLineText" TargetType="TextBlock">
-            <Setter Property="TextWrapping" Value="NoWrap"/>
-            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="MaxHeight" Value="18"/>
-            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-        </Style>
         <!-- Warn in amber, Pass in green, Not checked muted. -->
         <Style x:Key="StatusText" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center"/>
@@ -26,18 +19,15 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="CheckName" TargetType="TextBlock" BasedOn="{StaticResource SingleLineText}">
+        <Style x:Key="CheckName" TargetType="TextBlock" BasedOn="{StaticResource TextCellWithTip}">
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
-        <Style x:Key="CurrentValue" TargetType="TextBlock" BasedOn="{StaticResource SingleLineText}">
+        <Style x:Key="CurrentValue" TargetType="TextBlock" BasedOn="{StaticResource TextCellWithTip}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Status}" Value="Warn">
                     <Setter Property="Foreground" Value="{StaticResource Warning}"/>
                 </DataTrigger>
             </Style.Triggers>
-        </Style>
-        <Style x:Key="Muted" TargetType="TextBlock" BasedOn="{StaticResource SingleLineText}">
-            <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
         </Style>
         <Style x:Key="CheckRow" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
             <Style.Triggers>
@@ -49,43 +39,12 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="LimitLabel" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,6,0"/>
-        </Style>
-        <Style x:Key="LimitBox" TargetType="TextBox">
-            <Setter Property="Height" Value="26"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Padding" Value="4,0"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="HorizontalContentAlignment" Value="Right"/>
-            <Setter Property="Background" Value="{StaticResource BgCard}"/>
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
-            <Setter Property="CaretBrush" Value="{StaticResource TextPrimary}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource Border}"/>
-        </Style>
         <Style x:Key="WhenSet" TargetType="TextBlock">
             <Style.Triggers>
                 <Trigger Property="Text" Value="">
                     <Setter Property="Visibility" Value="Collapsed"/>
                 </Trigger>
             </Style.Triggers>
-        </Style>
-        <Style x:Key="ToolbarCombo" TargetType="ComboBox">
-            <Setter Property="Height" Value="26"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="Background" Value="{StaticResource BgCard}"/>
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource Border}"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,16,0"/>
-            <Setter Property="ItemContainerStyle">
-                <Setter.Value>
-                    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DarkComboItem}"/>
-                </Setter.Value>
-            </Setter>
         </Style>
     </Page.Resources>
 
@@ -111,8 +70,8 @@
                 <Border Style="{StaticResource KpiCard}" Margin="0">
                     <StackPanel>
                         <WrapPanel>
-                            <TextBlock Text="Warn when the last clean CHECKDB is older than" Style="{StaticResource LimitLabel}"/>
-                            <TextBox x:Name="TxtCheckDbDays" Width="60" Style="{StaticResource LimitBox}"
+                            <TextBlock Text="Warn when the last clean CHECKDB is older than" Style="{StaticResource ToolbarLabel}"/>
+                            <TextBox x:Name="TxtCheckDbDays" Width="60" Style="{StaticResource ToolbarNumberBox}"
                                      Text="{Binding CheckDbDaysText, UpdateSourceTrigger=PropertyChanged}"
                                      AutomationProperties.Name="Days since the last clean CHECKDB"
                                      ToolTip="A whole number of days. Every online database except tempdb is checked.">
@@ -120,8 +79,8 @@
                                     <KeyBinding Key="Enter" Command="{Binding ApplyCommand}"/>
                                 </TextBox.InputBindings>
                             </TextBox>
-                            <TextBlock Text="days, or a transaction log has at least" Style="{StaticResource LimitLabel}" Margin="6,0,6,0"/>
-                            <TextBox x:Name="TxtLogFragments" Width="70" Style="{StaticResource LimitBox}"
+                            <TextBlock Text="days, or a transaction log has at least" Style="{StaticResource ToolbarLabel}" Margin="6,0,6,0"/>
+                            <TextBox x:Name="TxtLogFragments" Width="70" Style="{StaticResource ToolbarNumberBox}"
                                      Text="{Binding LogFragmentsText, UpdateSourceTrigger=PropertyChanged}"
                                      AutomationProperties.Name="Log fragments"
                                      ToolTip="Virtual log files (VLFs): the pieces SQL Server divides a log into. A log that grew in many small steps has thousands.">
@@ -129,7 +88,7 @@
                                     <KeyBinding Key="Enter" Command="{Binding ApplyCommand}"/>
                                 </TextBox.InputBindings>
                             </TextBox>
-                            <TextBlock Text="fragments (VLFs)" Style="{StaticResource LimitLabel}" Margin="6,0,16,0"/>
+                            <TextBlock Text="fragments (VLFs)" Style="{StaticResource ToolbarLabel}" Margin="6,0,16,0"/>
                             <Button x:Name="BtnApply" Content="✓ Apply" Style="{StaticResource RefreshButton}" Padding="12,4"
                                     ToolTip="Check against these limits (or press Enter in either box). They are saved for every server."
                                     Command="{Binding ApplyCommand}"/>
@@ -166,12 +125,12 @@
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Warn: not what best practice recommends. Pass: it is. Not checked: a permission is missing, or Azure manages the setting. Sorted with warnings first."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
                             <DataGridTextColumn Header="Check" Binding="{Binding Name}" Width="200" SortMemberPath="Kind" ElementStyle="{StaticResource CheckName}"/>
-                            <DataGridTextColumn Header="Scope" Binding="{Binding Scope}" Width="150" ElementStyle="{StaticResource SingleLineText}">
+                            <DataGridTextColumn Header="Scope" Binding="{Binding Scope}" Width="150" ElementStyle="{StaticResource TextCellWithTip}">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Server: a setting of the whole server. Otherwise the database it's about; databases that pass are listed together."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
                             <DataGridTextColumn Header="Current" Binding="{Binding Current}" Width="210" ElementStyle="{StaticResource CurrentValue}"/>
-                            <DataGridTextColumn Header="Recommended" Binding="{Binding Recommended}" Width="210" ElementStyle="{StaticResource SingleLineText}"/>
-                            <DataGridTextColumn Header="Explanation" Binding="{Binding Explanation}" Width="*" MinWidth="220" ElementStyle="{StaticResource Muted}"/>
+                            <DataGridTextColumn Header="Recommended" Binding="{Binding Recommended}" Width="210" ElementStyle="{StaticResource TextCellWithTip}"/>
+                            <DataGridTextColumn Header="Explanation" Binding="{Binding Explanation}" Width="*" MinWidth="220" ElementStyle="{StaticResource MutedCell}"/>
                         </DataGrid.Columns>
                     </DataGrid>
                     <TextBlock x:Name="TxtNoData" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="620"

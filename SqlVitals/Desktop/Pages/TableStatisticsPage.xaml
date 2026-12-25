@@ -30,7 +30,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="IdentityCell" TargetType="TextBlock" BasedOn="{StaticResource Number}">
+        <Style x:Key="IdentityCell" TargetType="TextBlock" BasedOn="{StaticResource NumberCell}">
             <Setter Property="ToolTip" Value="{Binding IdentityNote}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IdentityLevel}" Value="Critical">
@@ -57,7 +57,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="TotalCell" TargetType="TextBlock" BasedOn="{StaticResource Number}">
+        <Style x:Key="TotalCell" TargetType="TextBlock" BasedOn="{StaticResource NumberCell}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsLocked}" Value="True">
                     <Setter Property="Foreground" Value="{StaticResource Warning}"/>
@@ -100,8 +100,8 @@
                         Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
         <controls:PageShell.Actions>
             <StackPanel Orientation="Horizontal">
-                <TextBlock Text="Database" Style="{StaticResource ToolbarLabel}"/>
-                <ComboBox x:Name="CmbDatabase" Width="190" Style="{StaticResource ToolbarCombo}"
+                <TextBlock Text="Database" Style="{StaticResource SpacedToolbarLabel}"/>
+                <ComboBox x:Name="CmbDatabase" Width="190" Style="{StaticResource TableStatisticsCombo}"
                           ItemsSource="{Binding Databases}" SelectedItem="{Binding SelectedDatabase}"
                           Visibility="{Binding CanSwitch, Converter={StaticResource Visible}}"
                           AutomationProperties.Name="Database"
@@ -131,11 +131,11 @@
                                 Command="{Binding ClearTableFiltersCommand}" ToolTip="Turn off every filter on this grid. The table selected stays selected."/>
                         <controls:CheckListFilter x:Name="HealthFilter" DockPanel.Dock="Right" Width="110" Margin="6,0,10,0"
                                                   DataContext="{Binding Health}" AutomationProperties.Name="Statistics health filter"/>
-                        <TextBlock Text="Health" DockPanel.Dock="Right" Style="{StaticResource ToolbarLabel}" Margin="4,0,0,0"
+                        <TextBlock Text="Health" DockPanel.Dock="Right" Style="{StaticResource SpacedToolbarLabel}" Margin="4,0,0,0"
                                    ToolTip="Statistics health: tick several to see them together. A table whose health hasn't arrived shows once it has."/>
                         <controls:CheckListFilter x:Name="SchemaFilter" DockPanel.Dock="Right" Width="110" Margin="6,0,10,0"
                                                   DataContext="{Binding Schema}" AutomationProperties.Name="Schema filter"/>
-                        <TextBlock Text="Schema" DockPanel.Dock="Right" Style="{StaticResource ToolbarLabel}" Margin="10,0,0,0"/>
+                        <TextBlock Text="Schema" DockPanel.Dock="Right" Style="{StaticResource SpacedToolbarLabel}" Margin="10,0,0,0"/>
                         <controls:GridFilterBox x:Name="TablesFilter" DockPanel.Dock="Right" Target="{Binding ElementName=TablesGrid}"/>
                         <TextBlock Text="{Binding TablesHeader}" Style="{StaticResource SectionHeader}" Margin="0" VerticalAlignment="Center"/>
                     </DockPanel>
@@ -156,11 +156,11 @@
                                 <DataGridTextColumn Header="Schema" Binding="{Binding SchemaName}" Width="120"/>
                                 <DataGridTextColumn Header="Table"  Binding="{Binding TableName}"  Width="*" MinWidth="180"/>
                                 <DataGridTextColumn Header="Rows"   Binding="{Binding RowsInTable, StringFormat=N0, TargetNullValue=&#x2013;}" Width="110"
-                                                    ElementStyle="{StaticResource Number}"/>
-                                <DataGridTextColumn Header="Data size" Binding="{Binding DataText}" SortMemberPath="DataPages" Width="90" ElementStyle="{StaticResource Number}">
+                                                    ElementStyle="{StaticResource NumberCell}"/>
+                                <DataGridTextColumn Header="Data size" Binding="{Binding DataText}" SortMemberPath="DataPages" Width="90" ElementStyle="{StaticResource NumberCell}">
                                     <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Reserved space of the heap or clustered index, LOB and row-overflow included. A clustered index is the table's data."/></Style></DataGridTextColumn.HeaderStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Index size" Binding="{Binding IndexText}" SortMemberPath="IndexPages" Width="90" ElementStyle="{StaticResource Number}">
+                                <DataGridTextColumn Header="Index size" Binding="{Binding IndexText}" SortMemberPath="IndexPages" Width="90" ElementStyle="{StaticResource NumberCell}">
                                     <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Reserved space of the table's other indexes. XML and spatial indexes' internal tables aren't counted."/></Style></DataGridTextColumn.HeaderStyle>
                                 </DataGridTextColumn>
                                 <DataGridTextColumn Header="Total size" Binding="{Binding TotalText}" SortMemberPath="TotalPages" Width="90" ElementStyle="{StaticResource TotalCell}">
@@ -172,10 +172,10 @@
                                 <DataGridTextColumn Header="Statistics health" Binding="{Binding HealthText}" SortMemberPath="HealthOrder" Width="112" ElementStyle="{StaticResource HealthCell}">
                                     <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="The worst rating among the table's statistics, from each one's header: changes since its last update, and its sample rate. Opening a statistics object on the Statistics tab can rate it differently, from what only its histogram and density show. Locked: a schema change holds the table now. Sorting puts the worst first."/></Style></DataGridTextColumn.HeaderStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Most changed" Binding="{Binding MostChangedText}" SortMemberPath="MostChangedPct" Width="96" ElementStyle="{StaticResource Number}">
+                                <DataGridTextColumn Header="Most changed" Binding="{Binding MostChangedText}" SortMemberPath="MostChangedPct" Width="96" ElementStyle="{StaticResource NumberCell}">
                                     <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="The most changed of the table's statistics: changes to its leading column since its last update, as a percentage of its rows."/></Style></DataGridTextColumn.HeaderStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Oldest update" Binding="{Binding OldestUpdateText}" SortMemberPath="OldestUpdate" Width="96" ElementStyle="{StaticResource Number}">
+                                <DataGridTextColumn Header="Oldest update" Binding="{Binding OldestUpdateText}" SortMemberPath="OldestUpdate" Width="96" ElementStyle="{StaticResource NumberCell}">
                                     <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="When the least recently updated of the table's statistics was last built."/></Style></DataGridTextColumn.HeaderStyle>
                                 </DataGridTextColumn>
                                 <DataGridTemplateColumn Header="" Width="136" CanUserSort="False">
@@ -187,7 +187,7 @@
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
                                 <DataGridTextColumn Header="Identity column" Binding="{Binding IdentityText}" Width="150"/>
-                                <DataGridTextColumn Header="Last identity value" Binding="{Binding IdentityLastText}" SortMemberPath="IdentityLastOrder" Width="130" ElementStyle="{StaticResource Number}">
+                                <DataGridTextColumn Header="Last identity value" Binding="{Binding IdentityLastText}" SortMemberPath="IdentityLastOrder" Width="130" ElementStyle="{StaticResource NumberCell}">
                                     <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="The last number the identity column gave out. A dash: none yet, or the table is locked."/></Style></DataGridTextColumn.HeaderStyle>
                                 </DataGridTextColumn>
                             </DataGrid.Columns>
@@ -231,7 +231,7 @@
                                 </Grid.RowDefinitions>
 
                                 <DockPanel Grid.Row="0">
-                                    <TextBlock x:Name="TxtSelected" DockPanel.Dock="Right" Text="{Binding SelectedText}" Style="{StaticResource ToolbarLabel}" VerticalAlignment="Top" Margin="12,0,0,0"/>
+                                    <TextBlock x:Name="TxtSelected" DockPanel.Dock="Right" Text="{Binding SelectedText}" Style="{StaticResource SpacedToolbarLabel}" VerticalAlignment="Top" Margin="12,0,0,0"/>
                                     <StackPanel Orientation="Horizontal">
                                         <StackPanel Margin="0,0,28,0">
                                             <TextBlock x:Name="TxtData" Text="{Binding DataText}" Style="{StaticResource Figure}"/>
@@ -307,7 +307,7 @@
                                               ToolTip="Only large indexes that are read little and written much."/>
                                     <controls:CheckListFilter x:Name="TypeFilter" DockPanel.Dock="Right" Width="150"
                                                               DataContext="{Binding IndexType}" AutomationProperties.Name="Index type filter"/>
-                                    <TextBlock Text="Type" DockPanel.Dock="Right" Style="{StaticResource ToolbarLabel}" Margin="10,0,6,0"/>
+                                    <TextBlock Text="Type" DockPanel.Dock="Right" Style="{StaticResource SpacedToolbarLabel}" Margin="10,0,6,0"/>
                                     <controls:GridFilterBox x:Name="IndexesFilter" DockPanel.Dock="Left" HorizontalAlignment="Left" Target="{Binding ElementName=IndexesGrid}"/>
                                 </DockPanel>
 
@@ -316,16 +316,16 @@
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="Index"    Binding="{Binding Name}" Width="*" MinWidth="170"/>
                                             <DataGridTextColumn Header="Type"     Binding="{Binding Type}" Width="130"/>
-                                            <DataGridTextColumn Header="Rows"     Binding="{Binding RowsInIndex, StringFormat=N0, TargetNullValue=&#x2013;}" Width="100" ElementStyle="{StaticResource Number}"/>
-                                            <DataGridTextColumn Header="Reserved" Binding="{Binding ReservedText}" SortMemberPath="ReservedPages" Width="80" ElementStyle="{StaticResource Number}"/>
-                                            <DataGridTextColumn Header="Used"     Binding="{Binding UsedText}" SortMemberPath="UsedPages" Width="80" ElementStyle="{StaticResource Number}"/>
-                                            <DataGridTextColumn Header="Share"    Binding="{Binding ShareText}" SortMemberPath="SharePct" Width="70" ElementStyle="{StaticResource Number}">
+                                            <DataGridTextColumn Header="Rows"     Binding="{Binding RowsInIndex, StringFormat=N0, TargetNullValue=&#x2013;}" Width="100" ElementStyle="{StaticResource NumberCell}"/>
+                                            <DataGridTextColumn Header="Reserved" Binding="{Binding ReservedText}" SortMemberPath="ReservedPages" Width="80" ElementStyle="{StaticResource NumberCell}"/>
+                                            <DataGridTextColumn Header="Used"     Binding="{Binding UsedText}" SortMemberPath="UsedPages" Width="80" ElementStyle="{StaticResource NumberCell}"/>
+                                            <DataGridTextColumn Header="Share"    Binding="{Binding ShareText}" SortMemberPath="SharePct" Width="70" ElementStyle="{StaticResource NumberCell}">
                                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Its reserved space as a share of the table's total."/></Style></DataGridTextColumn.HeaderStyle>
                                             </DataGridTextColumn>
-                                            <DataGridTextColumn Header="Reads"    Binding="{Binding Reads, StringFormat=N0, TargetNullValue=&#x2013;}" Width="90" ElementStyle="{StaticResource Number}">
+                                            <DataGridTextColumn Header="Reads"    Binding="{Binding Reads, StringFormat=N0, TargetNullValue=&#x2013;}" Width="90" ElementStyle="{StaticResource NumberCell}">
                                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Seeks + scans + lookups by user queries since the server restarted."/></Style></DataGridTextColumn.HeaderStyle>
                                             </DataGridTextColumn>
-                                            <DataGridTextColumn Header="Writes"   Binding="{Binding Writes, StringFormat=N0, TargetNullValue=&#x2013;}" Width="90" ElementStyle="{StaticResource Number}">
+                                            <DataGridTextColumn Header="Writes"   Binding="{Binding Writes, StringFormat=N0, TargetNullValue=&#x2013;}" Width="90" ElementStyle="{StaticResource NumberCell}">
                                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Updates by user queries since the server restarted."/></Style></DataGridTextColumn.HeaderStyle>
                                             </DataGridTextColumn>
                                             <DataGridTextColumn Header="Note"     Binding="{Binding Note}" Width="150" ElementStyle="{StaticResource NoteCell}">

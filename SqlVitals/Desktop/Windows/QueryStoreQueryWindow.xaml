@@ -10,17 +10,6 @@
         FontFamily="Segoe UI"
         Loaded="Window_Loaded">
     <Window.Resources>
-        <Style x:Key="Number" TargetType="TextBlock">
-            <Setter Property="HorizontalAlignment" Value="Right"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,6,0"/>
-        </Style>
-        <Style x:Key="Label" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,6,0"/>
-        </Style>
         <Style x:Key="ForcedRow" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsForced}" Value="True">
@@ -65,7 +54,7 @@
 
         <!-- Metric -->
         <WrapPanel Grid.Row="2" Margin="0,0,0,6">
-            <TextBlock Text="Chart:" Style="{StaticResource Label}"/>
+            <TextBlock Text="Chart:" Style="{StaticResource ToolbarLabel}"/>
             <ComboBox ItemsSource="{Binding Metrics}" DisplayMemberPath="Text" SelectedValuePath="Value"
                       SelectedValue="{Binding Metric}" Width="150" Height="26" FontSize="11" Margin="0,0,16,0"
                       Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
@@ -75,7 +64,7 @@
                     <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DarkComboItem}"/>
                 </ComboBox.ItemContainerStyle>
             </ComboBox>
-            <TextBlock Text="{Binding Status}" Style="{StaticResource Label}"/>
+            <TextBlock Text="{Binding Status}" Style="{StaticResource ToolbarLabel}"/>
         </WrapPanel>
 
         <!-- One line per plan, one point per interval -->
@@ -104,16 +93,16 @@
         <DataGrid Grid.Row="5" ItemsSource="{Binding Plans}" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False"
                   SelectionMode="Single" MaxHeight="220" RowStyle="{StaticResource ForcedRow}">
             <DataGrid.Columns>
-                <DataGridTextColumn Header="Plan ID" Binding="{Binding PlanId}" Width="70" ElementStyle="{StaticResource Number}"/>
+                <DataGridTextColumn Header="Plan ID" Binding="{Binding PlanId}" Width="70" ElementStyle="{StaticResource NumberCell}"/>
                 <DataGridTextColumn Header="First used" Binding="{Binding FirstUsedLocal, StringFormat='yyyy-MM-dd HH:mm'}" Width="115"/>
                 <DataGridTextColumn Header="Last used" Binding="{Binding LastUsedLocal, StringFormat='yyyy-MM-dd HH:mm'}" Width="115"/>
-                <DataGridTextColumn Header="Executions" Binding="{Binding Executions, StringFormat=N0}" Width="85" ElementStyle="{StaticResource Number}"/>
-                <DataGridTextColumn Header="Avg duration ms" Binding="{Binding AvgDurationMs, StringFormat=N1}" Width="105" ElementStyle="{StaticResource Number}"/>
-                <DataGridTextColumn Header="Avg CPU ms" Binding="{Binding AvgCpuMs, StringFormat=N1}" Width="85" ElementStyle="{StaticResource Number}"/>
-                <DataGridTextColumn Header="Avg reads" Binding="{Binding AvgReads, StringFormat=N0}" Width="85" ElementStyle="{StaticResource Number}"/>
-                <DataGridTextColumn Header="Failed" Binding="{Binding Failed, StringFormat=N0}" Width="60" ElementStyle="{StaticResource Number}"/>
+                <DataGridTextColumn Header="Executions" Binding="{Binding Executions, StringFormat=N0}" Width="85" ElementStyle="{StaticResource NumberCell}"/>
+                <DataGridTextColumn Header="Avg duration ms" Binding="{Binding AvgDurationMs, StringFormat=N1}" Width="105" ElementStyle="{StaticResource NumberCell}"/>
+                <DataGridTextColumn Header="Avg CPU ms" Binding="{Binding AvgCpuMs, StringFormat=N1}" Width="85" ElementStyle="{StaticResource NumberCell}"/>
+                <DataGridTextColumn Header="Avg reads" Binding="{Binding AvgReads, StringFormat=N0}" Width="85" ElementStyle="{StaticResource NumberCell}"/>
+                <DataGridTextColumn Header="Failed" Binding="{Binding Failed, StringFormat=N0}" Width="60" ElementStyle="{StaticResource NumberCell}"/>
                 <DataGridTextColumn Header="Forced" Binding="{Binding ForcedText}" Width="60"/>
-                <DataGridTextColumn Header="Force failures" Binding="{Binding ForceFailures, StringFormat=N0}" Width="90" ElementStyle="{StaticResource Number}"/>
+                <DataGridTextColumn Header="Force failures" Binding="{Binding ForceFailures, StringFormat=N0}" Width="90" ElementStyle="{StaticResource NumberCell}"/>
                 <DataGridTextColumn Header="Last force failure" Binding="{Binding LastForceFailureReason}" Width="*" MinWidth="120"/>
                 <DataGridTemplateColumn Header="" Width="85" CanUserSort="False">
                     <DataGridTemplateColumn.CellTemplate>
@@ -124,6 +113,10 @@
                                     <Style TargetType="Button" BasedOn="{StaticResource RefreshButton}">
                                         <Setter Property="Content" Value="View Plan"/>
                                         <Style.Triggers>
+                                            <!-- As bold as the rest of its row: the dark theme's button isn't by itself. -->
+                                            <DataTrigger Binding="{Binding IsForced}" Value="True">
+                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                            </DataTrigger>
                                             <DataTrigger Binding="{Binding ViewPlanCommand.IsRunning}" Value="True">
                                                 <Setter Property="Content" Value="…"/>
                                             </DataTrigger>

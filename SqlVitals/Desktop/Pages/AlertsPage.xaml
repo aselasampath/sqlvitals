@@ -5,18 +5,8 @@
       Background="{StaticResource BgDeep}" Title="Alerts">
     <Page.Resources>
         <BooleanToVisibilityConverter x:Key="Visible"/>
-        <Style x:Key="SingleLineText" TargetType="TextBlock">
-            <Setter Property="TextWrapping" Value="NoWrap"/>
-            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-        </Style>
-        <Style x:Key="Number" TargetType="TextBlock">
-            <Setter Property="HorizontalAlignment" Value="Right"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,6,0"/>
-        </Style>
         <!-- Critical in red, warning in amber. -->
-        <Style x:Key="SeverityText" TargetType="TextBlock" BasedOn="{StaticResource SingleLineText}">
+        <Style x:Key="SeverityText" TargetType="TextBlock" BasedOn="{StaticResource TextCell}">
             <Setter Property="Foreground" Value="{StaticResource Warning}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Style.Triggers>
@@ -26,7 +16,7 @@
             </Style.Triggers>
         </Style>
         <!-- An active alert stands out; an ended one is muted. -->
-        <Style x:Key="StatusText" TargetType="TextBlock" BasedOn="{StaticResource SingleLineText}">
+        <Style x:Key="StatusText" TargetType="TextBlock" BasedOn="{StaticResource TextCell}">
             <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsActive}" Value="True">
@@ -36,14 +26,14 @@
             </Style.Triggers>
         </Style>
         <!-- Investigate (#145): an underlined link, one TextBlock per cell; the grid handles the click. -->
-        <Style x:Key="InvestigateText" TargetType="TextBlock" BasedOn="{StaticResource SingleLineText}">
+        <Style x:Key="InvestigateText" TargetType="TextBlock" BasedOn="{StaticResource TextCell}">
             <Setter Property="Foreground" Value="{StaticResource AccentLight}"/>
             <Setter Property="TextDecorations" Value="Underline"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="ToolTip" Value="{Binding InvestigateToolTip}"/>
         </Style>
         <!-- Snooze (#296): a link while the alert is active; "During maintenance" of a past one isn't. -->
-        <Style x:Key="SnoozeText" TargetType="TextBlock" BasedOn="{StaticResource SingleLineText}">
+        <Style x:Key="SnoozeText" TargetType="TextBlock" BasedOn="{StaticResource TextCell}">
             <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
             <Setter Property="ToolTip" Value="{Binding SnoozeToolTip}"/>
             <Style.Triggers>
@@ -53,26 +43,6 @@
                     <Setter Property="Cursor" Value="Hand"/>
                 </DataTrigger>
             </Style.Triggers>
-        </Style>
-        <Style x:Key="ToolbarLabel" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,6,0"/>
-        </Style>
-        <Style x:Key="ToolbarCombo" TargetType="ComboBox">
-            <Setter Property="Height" Value="26"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="Background" Value="{StaticResource BgCard}"/>
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource Border}"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,0,16,0"/>
-            <Setter Property="ItemContainerStyle">
-                <Setter.Value>
-                    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DarkComboItem}"/>
-                </Setter.Value>
-            </Setter>
         </Style>
     </Page.Resources>
 
@@ -127,8 +97,8 @@
                             <DataGridTextColumn Header="Severity" Binding="{Binding SeverityText}" Width="75" ElementStyle="{StaticResource SeverityText}" SortMemberPath="SeverityRank">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="The worst level the indicator held for long enough to alert. A warning alert becomes critical once the indicator stays past its critical threshold as long."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="Connection" Binding="{Binding ConnectionName}" Width="140" ElementStyle="{StaticResource SingleLineText}" />
-                            <DataGridTextColumn Header="Indicator" Binding="{Binding IndicatorName}" Width="150" ElementStyle="{StaticResource SingleLineText}" />
+                            <DataGridTextColumn Header="Connection" Binding="{Binding ConnectionName}" Width="140" ElementStyle="{StaticResource TextCell}" />
+                            <DataGridTextColumn Header="Indicator" Binding="{Binding IndicatorName}" Width="150" ElementStyle="{StaticResource TextCell}" />
                             <DataGridTextColumn x:Name="InvestigateColumn" Header="Evidence" Binding="{Binding InvestigateText}" Width="95"
                                                 ElementStyle="{StaticResource InvestigateText}" CanUserSort="False">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="The page that shows why, filtered to the problem and set to the alert's time. Double-click a row, or press Enter on it, to open it too."/></Style></DataGridTextColumn.HeaderStyle>
@@ -137,25 +107,25 @@
                                                 ElementStyle="{StaticResource SnoozeText}">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Snooze an active alert so it isn't notified for a while, or wake it. Click it, or press S on the row. During maintenance: it started in a maintenance window (Settings → Alerts &amp; chat), so it wasn't notified then."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="Started" Binding="{Binding Started, StringFormat='{}{0:d MMM HH:mm:ss}'}" Width="120" ElementStyle="{StaticResource SingleLineText}">
+                            <DataGridTextColumn Header="Started" Binding="{Binding Started, StringFormat='{}{0:d MMM HH:mm:ss}'}" Width="120" ElementStyle="{StaticResource TextCell}">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="The first sample past the threshold, on this PC's clock. The alert is raised a few samples later (Settings → Alerts &amp; chat)."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="Ended" Binding="{Binding Ended, StringFormat='{}{0:d MMM HH:mm:ss}'}" Width="120" ElementStyle="{StaticResource SingleLineText}">
+                            <DataGridTextColumn Header="Ended" Binding="{Binding Ended, StringFormat='{}{0:d MMM HH:mm:ss}'}" Width="120" ElementStyle="{StaticResource TextCell}">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="The first sample back to normal, on this PC's clock; or the last sample taken, when monitoring stopped. Blank while active."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="Duration" Binding="{Binding DurationText}" Width="95" ElementStyle="{StaticResource Number}" SortMemberPath="DurationSeconds">
+                            <DataGridTextColumn Header="Duration" Binding="{Binding DurationText}" Width="95" ElementStyle="{StaticResource NumberCell}" SortMemberPath="DurationSeconds">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="How long it lasted, or has lasted so far."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="Worst value" Binding="{Binding ValueText}" Width="90" ElementStyle="{StaticResource Number}" SortMemberPath="Value">
+                            <DataGridTextColumn Header="Worst value" Binding="{Binding ValueText}" Width="90" ElementStyle="{StaticResource NumberCell}" SortMemberPath="Value">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="The worst figure seen while the alert was active: the highest, or the lowest for page life expectancy."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="Threshold" Binding="{Binding ThresholdText}" Width="85" ElementStyle="{StaticResource Number}">
+                            <DataGridTextColumn Header="Threshold" Binding="{Binding ThresholdText}" Width="85" ElementStyle="{StaticResource NumberCell}">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="The threshold of its severity when it was crossed (Settings → Health thresholds, or the connection's own)."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="Ended because" Binding="{Binding EndReasonText}" Width="125" ElementStyle="{StaticResource SingleLineText}">
+                            <DataGridTextColumn Header="Ended because" Binding="{Binding EndReasonText}" Width="125" ElementStyle="{StaticResource TextCell}">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="Back to normal: the indicator stayed within its thresholds for the set number of samples. Monitoring stopped: paused, the connection edited or removed, or SqlVitals closed."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="Details" Binding="{Binding Detail}" Width="*" MinWidth="180" ElementStyle="{StaticResource SingleLineText}">
+                            <DataGridTextColumn Header="Details" Binding="{Binding Detail}" Width="*" MinWidth="180" ElementStyle="{StaticResource TextCell}">
                                 <DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="What the health dot said at the worst value, e.g. the database whose log was fullest."/></Style></DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
                         </DataGrid.Columns>
