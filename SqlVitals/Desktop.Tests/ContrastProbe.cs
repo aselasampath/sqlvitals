@@ -308,7 +308,7 @@ internal static class ContrastProbe
     {
         root.UpdateLayout();
         var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(root);
+        bitmap.Render(SmallScreen.Whole(root));
         var pixels = new uint[width * height];
         bitmap.CopyPixels(pixels, width * 4, 0);
         return pixels;
