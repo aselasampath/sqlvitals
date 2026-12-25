@@ -567,9 +567,12 @@
         </Setter>
     </Style>
 
+    <!-- No FocusVisualStyle: WPF would draw it round an open item and all inside it. Its own line has the edge. -->
     <Style TargetType="TreeViewItem">
         <Setter Property="Foreground"       Value="{DynamicResource TextPrimary}" />
-        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingVisualOfAnItem}" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="BorderBrush"      Value="Transparent" />
+        <Setter Property="BorderThickness"  Value="1" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TreeViewItem">
@@ -603,6 +606,13 @@
                         <Trigger Property="IsSelected" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SelectionWash}" />
                         </Trigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsSelected" Value="True" />
+                                <Condition Property="IsSelectionActive" Value="True" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource FocusRing}" />
+                        </MultiTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>

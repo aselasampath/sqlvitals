@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using SqlVitals.Desktop.Controls;
@@ -79,11 +80,26 @@ public sealed class SelectedItemTests
             var items = UiThread.Find<TreeViewItem>(view.PropertiesTree).ToList();
             Assert.Equal(2, items.Count);   // the nested one is closed
 
-            items[1].IsExpanded = true;
+            // Its arrow opens it; one with nothing inside has none.
+            static ToggleButton Arrow(TreeViewItem item) => (ToggleButton)item.Template.FindName("Expander", item);
+            Assert.False(Arrow(items[0]).IsVisible);
+            Assert.True(Arrow(items[1]).IsVisible);
+            TemplateRolloutTests.Click(Arrow(items[1]));
+            Assert.True(items[1].IsExpanded);
             page.UpdateLayout();
             items = UiThread.Find<TreeViewItem>(view.PropertiesTree).ToList();
             Assert.Equal(3, items.Count);
             Assert.True(items[2].IsVisible);
+
+            // The keyboard's edge is round the open item's own line, not all inside it.
+            Assert.Null(items[1].FocusVisualStyle);
+            var line = (Border)items[1].Template.FindName("Bd", items[1]);
+            Assert.True(line.ActualHeight < items[1].ActualHeight - 10);
+            Assert.Equal(new Thickness(1), line.BorderThickness);
+            items[1].Focus();
+            Assert.Equal(Theme("FocusRing"), ((SolidColorBrush)line.BorderBrush).Color);
+            Keyboard.ClearFocus();
+            Assert.NotEqual(Theme("FocusRing"), ((SolidColorBrush)line.BorderBrush).Color);
 
             items[0].IsSelected = true;
             var header = UiThread.Find<ContentPresenter>(items[0]).First();
