@@ -61,7 +61,7 @@
                                 <TextBlock Text="Execution Plan XML" Foreground="{DynamicResource TextMuted}"
                                            FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                 <TextBlock Text=" — plan not available in cache"
-                                           Foreground="{DynamicResource Warning}" FontSize="11"
+                                           Foreground="{DynamicResource WarningText}" FontSize="11"
                                            VerticalAlignment="Center">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">

@@ -86,6 +86,7 @@ public sealed class Wave4PagesTests : IDisposable
             Assert.Equal("Top wait types since the server started", page.TxtTopHeader.Text);
             Assert.Single(page.TopChart.Series);
             Assert.Equal(2, page.TrendChart.Series.Count());
+            Assert.True(page.TrendChart.IsVisible);
             Assert.Equal(Visibility.Collapsed, page.TxtNoData.Visibility);
             Assert.Equal(2, page.WaitTypeList.Items.Count);
             Assert.Equal("2 / 2 selected", page.TxtSelCount.Text);
@@ -97,10 +98,12 @@ public sealed class Wave4PagesTests : IDisposable
             // The list's buttons and boxes reach the view model, and the chart follows.
             TemplateRolloutTests.Click(page.BtnClearAll);
             Assert.Empty(page.TrendChart.Series);
+            Assert.Equal(Visibility.Hidden, page.TrendChart.Visibility);   // else its own lines cross the hint
             Assert.Equal(Visibility.Visible, page.TxtNoData.Visibility);
             Assert.Equal("0 / 2 selected", page.TxtSelCount.Text);
             TemplateRolloutTests.Click(page.BtnTopWaits);
             Assert.Equal(2, page.TrendChart.Series.Count());
+            Assert.True(page.TrendChart.IsVisible);
             page.TxtSearch.Text = "write";
             Assert.Single(page.WaitTypeList.Items);
 
@@ -156,6 +159,7 @@ public sealed class Wave4PagesTests : IDisposable
             Assert.Equal("General Throughput", page.CmbGroup.SelectedItem);
             Assert.Equal(3, page.CounterList.Items.Count);
             Assert.Equal(2, page.PerfmonChart.Series.Count());
+            Assert.True(page.PerfmonChart.IsVisible);
             Assert.Equal(Visibility.Collapsed, page.TxtNoData.Visibility);
             Assert.Equal("10s", page.CmbInterval.SelectedItem);
             Assert.StartsWith("Last refresh: ", page.TxtStatus.Text);
@@ -171,6 +175,7 @@ public sealed class Wave4PagesTests : IDisposable
             Assert.Equal(3, page.PerfmonChart.Series.Count());
             TemplateRolloutTests.Click(UiThread.Find<Button>(page).Single(b => b.Content as string == "Clear All"));
             Assert.Empty(page.PerfmonChart.Series);
+            Assert.Equal(Visibility.Hidden, page.PerfmonChart.Visibility);   // else its own lines cross the hint
             Assert.Equal(Visibility.Visible, page.TxtNoData.Visibility);
         });
     });

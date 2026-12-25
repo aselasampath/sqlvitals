@@ -162,6 +162,7 @@ public sealed class FocusAndDensityTests : IDisposable
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using (var file = File.Create(Path.Combine(RenderDir, name)))
             encoder.Save(file);
+        ContrastProbe.Check(page, name);
         return UiThread.Find<DataGridRow>(page).First().ActualHeight;
     }
 

@@ -14,7 +14,7 @@
         <DockPanel>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,0,0,0">
                 <TextBlock x:Name="ShowAllCell" VerticalAlignment="Center" FontSize="12.5">
-                    <Hyperlink x:Name="LinkShowAll" Click="ShowAll_Click" Foreground="{DynamicResource AccentLight}"
+                    <Hyperlink x:Name="LinkShowAll" Click="ShowAll_Click" Foreground="{DynamicResource AccentText}"
                                ToolTip="Clear the filter: the page as the sidebar opens it">
                         <Run x:Name="RunShowAll" Text="Show all"/>
                     </Hyperlink>
@@ -32,7 +32,7 @@
                 <TextBlock x:Name="PastLine" TextWrapping="Wrap" FontSize="12" Margin="0,3,0,0"
                            Foreground="{DynamicResource TextMuted}" Visibility="Collapsed">
                     <Run x:Name="RunPast"/><Run x:Name="RunGap" Text="  "/><Hyperlink x:Name="LinkHistory" Click="History_Click"
-                         Foreground="{DynamicResource AccentLight}"><Run x:Name="RunHistory"/></Hyperlink>
+                         Foreground="{DynamicResource AccentText}"><Run x:Name="RunHistory"/></Hyperlink>
                 </TextBlock>
             </StackPanel>
         </DockPanel>

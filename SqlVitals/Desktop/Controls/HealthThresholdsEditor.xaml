@@ -57,7 +57,7 @@
             <Style.Triggers>
                 <DataTrigger Binding="{Binding LosesPoints}" Value="True">
                     <Setter Property="FontWeight" Value="SemiBold" />
-                    <Setter Property="Foreground" Value="{Binding Grade, Converter={StaticResource HealthBrush}}" />
+                    <Setter Property="Foreground" Value="{Binding Grade, Converter={StaticResource HealthBrush}, ConverterParameter=Text}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>

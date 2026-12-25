@@ -226,7 +226,7 @@ public partial class TopBar : UserControl
         dot.Fill   = server.HealthFill;
         dot.Stroke = server.HealthStroke;
         score.Text       = server.ScoreText;
-        score.Foreground = server.ScoreBrush;
+        score.SetResourceReference(TextBlock.ForegroundProperty, server.ScoreTextKey);
         score.Visibility = server.Score is null ? Visibility.Collapsed : Visibility.Visible;
         AutomationProperties.SetName(part, server.Score is { } s ? $"{crumb.Text}, health score {s.Value}"
                                          : server.HealthText.Length > 0 ? $"{crumb.Text}, {server.HealthText}"
@@ -463,7 +463,7 @@ public partial class TopBar : UserControl
         TxtMessage.Text = text;
         TxtMessage.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
         TxtMessage.ToolTip = string.IsNullOrEmpty(text) ? null : text;
-        TxtMessage.SetResourceReference(TextBlock.ForegroundProperty, isError ? "Danger" : "TextMuted");
+        TxtMessage.SetResourceReference(TextBlock.ForegroundProperty, isError ? "DangerText" : "TextMuted");
         AutomationProperties.SetName(TxtMessage, isError ? $"Error: {text}" : text);
         // A screen reader hears an error as it arrives.
         AutomationProperties.SetLiveSetting(TxtMessage, isError ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);

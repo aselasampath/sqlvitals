@@ -203,7 +203,8 @@ public partial class QuickSwitcherOverlay : UserControl
         dock.Children.Add(enterKey);
         if (server?.Score is not null)
         {
-            var score = new TextBlock { Text = server.ScoreText, Foreground = server.ScoreBrush, FontWeight = FontWeights.Bold, Margin = new Thickness(item.Icon.Length > 0 ? 6 : 10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            var score = new TextBlock { Text = server.ScoreText, FontWeight = FontWeights.Bold, Margin = new Thickness(item.Icon.Length > 0 ? 6 : 10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            score.SetResourceReference(TextBlock.ForegroundProperty, server.ScoreTextKey);
             DockPanel.SetDock(score, Dock.Right);
             dock.Children.Add(score);
         }

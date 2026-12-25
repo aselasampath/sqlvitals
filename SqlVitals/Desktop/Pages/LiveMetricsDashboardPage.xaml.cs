@@ -293,12 +293,12 @@ public partial class LiveMetricsDashboardPage : Page, IPageContext, IFocusPage
                 TextSize        = 14,
                 Position        = LiveChartsCore.Measure.AxisPosition.Start,
             },
-            // PLE as seconds, hours or days, by its size.
+            // PLE as seconds, hours or days, by its size; purple as its line, in the shade that reads as text.
             new Axis
             {
                 Name            = "PLE (sec)",
-                NamePaint       = new SolidColorPaint(ColPle) { IsAntialias = true },
-                LabelsPaint     = new SolidColorPaint(ColPle) { IsAntialias = true },
+                NamePaint       = new SolidColorPaint(ChartTheme.OfBrush("AccentText")) { IsAntialias = true },
+                LabelsPaint     = new SolidColorPaint(ChartTheme.OfBrush("AccentText")) { IsAntialias = true },
                 SeparatorsPaint = null,   // no grid lines of its own, to avoid clutter
                 TextSize        = 14,
                 Position        = LiveChartsCore.Measure.AxisPosition.End,
@@ -399,6 +399,7 @@ public partial class LiveMetricsDashboardPage : Page, IPageContext, IFocusPage
         {
             TooltipPosition = LiveChartsCore.Measure.TooltipPosition.Top,
             LegendPosition  = LiveChartsCore.Measure.LegendPosition.Bottom,
+            LegendTextPaint = new SolidColorPaint(ChartTheme.AxisColor) { IsAntialias = true },   // else Windows' theme decides it, not the app's
             Background      = System.Windows.Media.Brushes.Transparent,
             AnimationsSpeed = TimeSpan.Zero,
         };

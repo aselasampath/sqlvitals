@@ -115,7 +115,7 @@ public sealed class Wave5PagesTests : IDisposable
             // A tile's colours are its status's.
             var hot  = page.TilesShown.Single(t => t.Tile.Name == "Hot");
             var line = UiThread.Find<TextBlock>(page).Single(t => t.DataContext == hot && t.Text == hot.Tile.Headline);
-            Assert.Equal(ColourOf(Helpers.HealthBrushes.Red), ColourOf(line.Foreground));
+            Assert.Equal(ColourOf((Brush)page.FindResource("DangerText")), ColourOf(line.Foreground));
 
             var chips = UiThread.Find<Border>(page).Where(b => b.Name == "QuietChip" && b.IsVisible).ToList();
             Assert.Same(hot, Assert.Single(chips).DataContext);
@@ -158,7 +158,7 @@ public sealed class Wave5PagesTests : IDisposable
             Assert.Equal("CRITICAL", page.TxtStatus.Text);
             Assert.Equal(ColourOf(Helpers.HealthBrushes.Red), ColourOf(page.Dot.Fill));
             Assert.Equal(ColourOf(Helpers.HealthBrushes.Red), ColourOf(page.AlertsCard.BorderBrush));
-            Assert.Equal(ColourOf(Helpers.HealthBrushes.Red), ColourOf(page.RunScore.Foreground));
+            Assert.Equal(ColourOf((Brush)page.FindResource("DangerText")), ColourOf(page.RunScore.Foreground));
             Assert.Equal(Visibility.Visible, page.ActiveChip.Visibility);
             Assert.Equal(Visibility.Collapsed, page.BtnMakeActive.Visibility);
             Assert.Equal(Visibility.Collapsed, page.TxtNoAlerts.Visibility);
@@ -271,7 +271,7 @@ public sealed class Wave5PagesTests : IDisposable
         {
             Assert.Equal(2, page.ChartGrid.Children.Count);   // waits and the process map
             Assert.Equal("86", page.RunHealthScore.Text);
-            Assert.Equal(ColourOf(Helpers.HealthBrushes.Red), ColourOf(page.RunHealthScore.Foreground));
+            Assert.Equal(ColourOf((Brush)page.FindResource("DangerText")), ColourOf(page.RunHealthScore.Foreground));
             Assert.Equal("■  Stop monitoring", page.BtnMonitor.Content);
             Assert.Equal(Visibility.Collapsed, page.MonitoringOffBanner.Visibility);
             Assert.Equal("every 10s", page.CmbInterval.SelectedItem);

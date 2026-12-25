@@ -105,7 +105,7 @@
                                             <Setter Property="VerticalAlignment" Value="Center"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding NeedsFixedGrowth}" Value="True">
-                                                    <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                                                    <Setter Property="Foreground" Value="{StaticResource WarningText}"/>
                                                     <Setter Property="ToolTip" Value="1 GB or more and growing by a percentage: each step is bigger than the last. Config Checks has the script for a fixed size."/>
                                                 </DataTrigger>
                                             </Style.Triggers>

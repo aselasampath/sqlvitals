@@ -29,7 +29,9 @@ internal static class ServerMenus
             var id   = server.Settings.Id;
             var dot  = new Ellipse { Width = 8, Height = 8, StrokeThickness = 1.5, Fill = server.HealthFill, Stroke = server.HealthStroke, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
             var name = new TextBlock { Text = server.DisplayName, VerticalAlignment = VerticalAlignment.Center };
-            var score = new TextBlock { Text = server.ScoreText, Foreground = server.ScoreBrush, FontWeight = FontWeights.Bold, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            // In the menu's own text colour: a menu is Windows' light one in either theme, where the
+            // dark theme's status colours can't be read (#320). The dot says how the server is.
+            var score = new TextBlock { Text = server.ScoreText, FontWeight = FontWeights.Bold, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             var header = new DockPanel();
             DockPanel.SetDock(dot, Dock.Left);
             DockPanel.SetDock(score, Dock.Right);

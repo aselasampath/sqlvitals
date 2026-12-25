@@ -178,7 +178,7 @@ public sealed class FirstRunTests : IDisposable
         Assert.Equal("All 5 permissions SqlVitals reads with are there.", check.Model.Status);
         Assert.False(check.Model.HasScript);
         Assert.Equal(Visibility.Collapsed, check.ScriptPanel.Visibility);
-        Assert.Equal(((SolidColorBrush)Application.Current.Resources["Success"]).Color, ((SolidColorBrush)check.TxtStatus.Foreground).Color);
+        Assert.Equal(((SolidColorBrush)Application.Current.Resources["SuccessText"]).Color, ((SolidColorBrush)check.TxtStatus.Foreground).Color);
     });
 
     [Fact]
@@ -396,10 +396,10 @@ public sealed class FirstRunTests : IDisposable
         Assert.Equal("✓", flow.Num1.Text);
         Assert.Equal(Brush("Accent"), ((SolidColorBrush)flow.Dot2.Background).Color);
         var missing = UiThread.Find<TextBlock>(flow.Check.Rows).First(t => t.Text == "✗  Missing");
-        Assert.Equal(Brush("Danger"), ((SolidColorBrush)missing.Foreground).Color);
+        Assert.Equal(Brush("DangerText"), ((SolidColorBrush)missing.Foreground).Color);
         var granted = UiThread.Find<TextBlock>(flow.Check.Rows).First(t => t.Text == "✓  Granted");
-        Assert.Equal(Brush("Success"), ((SolidColorBrush)granted.Foreground).Color);
-        Assert.Equal(Brush("Warning"), ((SolidColorBrush)flow.Check.TxtStatus.Foreground).Color);
+        Assert.Equal(Brush("SuccessText"), ((SolidColorBrush)granted.Foreground).Color);
+        Assert.Equal(Brush("WarningText"), ((SolidColorBrush)flow.Check.TxtStatus.Foreground).Color);
 
         flow.ViewModel.Show(FirstRunStep.Start);
         UiThread.Layout(page, 1200, 900);
@@ -469,6 +469,8 @@ public sealed class FirstRunTests : IDisposable
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(Path.Combine(dir, $"{name}-{theme}.png"));
         encoder.Save(file);
+        // The flow covers the settings behind it, whose texts are 20 of the 33 on the last step.
+        ContrastProbe.Check(element, $"first-run/{name}", leastShare: element is SettingsPage { FirstRun: not null } ? 0.35 : ContrastProbe.LeastShare);
     }
 
     /// <summary>Start, recorded: the app's may ask about the collector service.</summary>

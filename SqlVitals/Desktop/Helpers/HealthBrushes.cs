@@ -27,6 +27,27 @@ public static class HealthBrushes
         _                       => "HealthNone",
     };
 
+    /// <summary>
+    /// A level's theme key as text (#320): the dot's own colour is too faint to read as words, and
+    /// what reads on white and on black differs, so these aren't the same in both themes.
+    /// </summary>
+    public static string TextKeyFor(HealthLevel level) => level switch
+    {
+        HealthLevel.Healthy                             => "SuccessText",
+        HealthLevel.Warning                             => "WarningText",
+        HealthLevel.Critical or HealthLevel.Unavailable => "DangerText",
+        _                                               => "TextMuted",
+    };
+
+    /// <summary>The same for a Home tile's status.</summary>
+    public static string TextKeyFor(TileStatus status) => status switch
+    {
+        TileStatus.Unreachable or TileStatus.Critical => "DangerText",
+        TileStatus.Warning                            => "WarningText",
+        TileStatus.Healthy                            => "SuccessText",
+        _                                             => "TextMuted",
+    };
+
     /// <summary>A Home tile's status (#130), as the dot's colour for its level; grey while off or waiting.</summary>
     public static Brush For(TileStatus status) => status switch
     {

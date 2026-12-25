@@ -105,10 +105,7 @@ internal static class DrawerParts
             var label = new TextBlock { Text = row.Label, FontSize = 12, Margin = new Thickness(0, 2, 8, 2), TextWrapping = TextWrapping.Wrap };
             label.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
             var value = new TextBlock { Text = row.Value, FontSize = 12, Margin = new Thickness(0, 2, 0, 2), TextWrapping = TextWrapping.Wrap };
-            if (row.Warning)
-                value.Foreground = HealthBrushes.Amber;
-            else
-                value.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+            value.SetResourceReference(TextBlock.ForegroundProperty, row.Warning ? "WarningText" : "TextPrimary");
             Grid.SetRow(label, index);
             Grid.SetRow(value, index);
             Grid.SetColumn(value, 1);

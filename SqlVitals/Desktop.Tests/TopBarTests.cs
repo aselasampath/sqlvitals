@@ -143,7 +143,7 @@ public sealed class TopBarTests
 
         Assert.True(bar.ViewModel.MessageIsError);
         Assert.Equal(Visibility.Visible, bar.TxtMessage.Visibility);
-        Assert.Equal(Color(host, "Danger"), Brush(bar.TxtMessage.Foreground));
+        Assert.Equal(Color(host, "DangerText"), Brush(bar.TxtMessage.Foreground));
         Assert.Equal("Error: Error [WaitStatsRepository.GetBackupsAsync]: Timeout expired", AutomationProperties.GetName(bar.TxtMessage));
         Render(host, theme, "error");
 
@@ -353,6 +353,7 @@ public sealed class TopBarTests
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(Path.Combine(dir, $"{state}-{theme}.png"));
         encoder.Save(file);
+        ContrastProbe.Check(host, $"top-bar/{state}");
     }
 
     // The bar in a theme, on the Deadlocks page of PROD-SQL01 (not monitored), at the fake clock.

@@ -40,7 +40,7 @@
                     <Style.Triggers>
                         <!-- Filtering: the box stands out. -->
                         <DataTrigger Binding="{Binding IsAll}" Value="False">
-                            <Setter Property="Foreground" Value="{DynamicResource AccentLight}" />
+                            <Setter Property="Foreground" Value="{DynamicResource AccentText}" />
                         </DataTrigger>
                         <!-- Open: a click on the box is a click outside, which closes the list; it
                              mustn't open it again. -->

@@ -259,6 +259,9 @@ public sealed class WindowViewModelTests : IDisposable
         Assert.Equal("Avg Duration ms", UiThread.Find<ComboBox>((DependencyObject)query.Content).Single().Text);
 
         errors.AssertNone();
+        ContrastProbe.Check((FrameworkElement)script.Content, "windows/script");
+        ContrastProbe.Check((FrameworkElement)plan.Content, "windows/plan");
+        ContrastProbe.Check((FrameworkElement)query.Content, "windows/query");
         foreach (var window in new Window[] { script, plan, query })
             window.Close();
     });

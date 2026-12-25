@@ -533,6 +533,37 @@ public sealed class WorkspaceShellTests
         return args.Handled;
     }
 
+    // ── A switch of themes (#320) ────────────────────────────────────────
+
+    // Settings, where the theme is switched, is built anew; the shell stays, with the server's score
+    // in the sidebar, the rail, the top bar and the breakdown it opens. Each is text in a colour that
+    // differs between the themes, so a brush taken once would leave the old theme's there.
+    [Theory]
+    [InlineData("LightTheme", "DarkTheme")]
+    [InlineData("DarkTheme", "LightTheme")]
+    public void ASwitchOfThemes_RecoloursTheServersScores(string from, string to) => OnSta(from, (shell, host, bar, _) =>
+    {
+        var breakdown = new HealthScoreBreakdown();
+        shell.Children.Add(breakdown);
+        breakdown.Show("PROD-SQL01", Server().Score, "", paused: false);
+        Layout(host);
+        var scores = new (string Where, TextBlock Text)[]
+        {
+            ("the server's card", shell.Menu.ScoreText), ("its verdict", shell.Menu.ServerVerdict), ("the rail", shell.Rail.ServerScore),
+            ("the top bar", UiThread.Find<TextBlock>(bar).Single(t => t.Text == "84")), ("the breakdown's verdict", breakdown.TxtVerdict),
+        };
+        Assert.All(scores, s => Assert.Equal(Text(from), ((SolidColorBrush)s.Text.Foreground).Color));
+
+        host.Resources = (ResourceDictionary)Application.LoadComponent(new Uri($"/SqlVitals.Desktop;component/Styles/{to}.xaml", UriKind.Relative));
+
+        Assert.NotEqual(Text(from), Text(to));
+        Assert.All(scores, s => Assert.True(Text(to) == ((SolidColorBrush)s.Text.Foreground).Color, s.Where));
+        Assert.Equal(Text(to), ((SolidColorBrush)breakdown.RunScore.Foreground).Color);
+
+        static Color Text(string theme) => ((SolidColorBrush)((ResourceDictionary)Application.LoadComponent(
+            new Uri($"/SqlVitals.Desktop;component/Styles/{theme}.xaml", UriKind.Relative)))["WarningText"]).Color;
+    });
+
     private static void Layout(FrameworkElement host, double width = WindowWidth)
     {
         host.Measure(new Size(width, WindowHeight));
@@ -551,6 +582,7 @@ public sealed class WorkspaceShellTests
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(Path.Combine(dir, $"{state}-{theme}.png"));
         encoder.Save(file);
+        ContrastProbe.Check(host, $"sidebar-states/{state}");
     }
 
     // PROD-SQL01, monitored with a score of 84 and 3 active alerts, on its Processes page.

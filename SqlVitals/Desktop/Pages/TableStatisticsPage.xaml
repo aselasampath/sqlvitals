@@ -17,7 +17,7 @@
             <Setter Property="ToolTip" Value="{Binding HealthTip}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding HealthText}" Value="Poor">
-                    <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+                    <Setter Property="Foreground" Value="{StaticResource DangerText}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding HealthText}" Value="Fair">
@@ -34,7 +34,7 @@
             <Setter Property="ToolTip" Value="{Binding IdentityNote}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IdentityLevel}" Value="Critical">
-                    <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+                    <Setter Property="Foreground" Value="{StaticResource DangerText}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IdentityLevel}" Value="Warning">
@@ -50,7 +50,7 @@
             <Setter Property="Margin" Value="0,8,0,0"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IdentityLevel}" Value="Critical">
-                    <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+                    <Setter Property="Foreground" Value="{StaticResource DangerText}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IdentityLevel}" Value="Warning">
                     <Setter Property="Foreground" Value="{StaticResource StaleText}"/>
@@ -60,18 +60,18 @@
         <Style x:Key="TotalCell" TargetType="TextBlock" BasedOn="{StaticResource NumberCell}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsLocked}" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                    <Setter Property="Foreground" Value="{StaticResource WarningText}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
         <Style x:Key="NoteCell" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+            <Setter Property="Foreground" Value="{StaticResource WarningText}"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style x:Key="LinkButton" TargetType="Button">
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+            <Setter Property="Foreground" Value="{StaticResource AccentText}"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -291,7 +291,7 @@
                                 <StackPanel Grid.Row="2">
                                     <TextBlock x:Name="TxtIdentity" Text="{Binding IdentityLine}" ToolTip="{Binding IdentityNote}" Style="{StaticResource IdentityNote}"
                                                Visibility="{Binding IdentityLine, Converter={StaticResource Shown}}"/>
-                                    <TextBlock x:Name="TxtDetailProblem" Text="{Binding DetailProblem}" Foreground="{StaticResource Warning}"
+                                    <TextBlock x:Name="TxtDetailProblem" Text="{Binding DetailProblem}" Foreground="{StaticResource WarningText}"
                                                FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"
                                                Visibility="{Binding DetailProblem, Converter={StaticResource Shown}}"/>
                                 </StackPanel>

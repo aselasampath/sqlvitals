@@ -37,7 +37,7 @@
             <controls:FoldSection x:Name="FilesSection" Key="files" Header="File space — used vs free (MB)" FoldedSummary="{Binding FilesSummary}">
                 <Border Style="{StaticResource KpiCard}" Margin="0">
                     <lvc:CartesianChart x:Name="FileChart" Height="200"
-                                        TooltipPosition="Top" LegendPosition="Right" />
+                                        Background="Transparent" TooltipPosition="Top" LegendPosition="Right" />
                 </Border>
             </controls:FoldSection>
         </controls:PageShell.Sections>

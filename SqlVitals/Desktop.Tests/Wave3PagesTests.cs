@@ -165,7 +165,7 @@ public sealed class Wave3PagesTests : IDisposable
             TemplateRolloutTests.AssertLaidOut(page.Shell, page.Tabs);
             Assert.Equal("24.0 GB", page.KpiTotal.Text);
             Assert.Equal("Available physical memory is high", page.KpiMemState.Text);
-            Assert.Equal(((SolidColorBrush)page.FindResource("Success")).Color, ((SolidColorBrush)page.KpiMemState.Foreground).Color);
+            Assert.Equal(((SolidColorBrush)page.FindResource("SuccessText")).Color, ((SolidColorBrush)page.KpiMemState.Foreground).Color);
             Assert.Equal(3, page.ClerksGrid.Items.Count);
             Assert.NotNull(page.ClerksChart.Series);
             Assert.Equal(Visibility.Collapsed, page.TxtNoData.Visibility);
@@ -234,7 +234,7 @@ public sealed class Wave3PagesTests : IDisposable
             page.TxtMinFragPct.Text = "0";
             TemplateRolloutTests.Click(page.BtnRefreshFrag);
             Assert.Equal("Min Frag % must be a number greater than 0 and at most 100.", page.TxtFragStatus.Text);
-            Assert.Equal(((SolidColorBrush)page.FindResource("Danger")).Color, ((SolidColorBrush)page.TxtFragStatus.Foreground).Color);
+            Assert.Equal(((SolidColorBrush)page.FindResource("DangerText")).Color, ((SolidColorBrush)page.TxtFragStatus.Foreground).Color);
 
             // The verdict's Show it: past the search, in the drawer.
             page.MissingFilter.Text = "OrderLines";

@@ -7,7 +7,7 @@
         <BooleanToVisibilityConverter x:Key="Visible"/>
         <!-- A deadlock seen more than once in the range is the one to look at first. -->
         <Style x:Key="TimesSeen" TargetType="TextBlock" BasedOn="{StaticResource NumberCell}">
-            <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+            <Setter Property="Foreground" Value="{StaticResource WarningText}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding TimesSeen}" Value="1">
@@ -17,10 +17,10 @@
             </Style.Triggers>
         </Style>
         <Style x:Key="VictimText" TargetType="TextBlock" BasedOn="{StaticResource TextCellWithTip}">
-            <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+            <Setter Property="Foreground" Value="{StaticResource DangerText}"/>
         </Style>
         <Style x:Key="RoleText" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+            <Setter Property="Foreground" Value="{StaticResource DangerText}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
@@ -53,7 +53,7 @@
             <controls:FoldSection x:Name="SourceSection" Key="source" Header="Source" FoldedSummary="{Binding SourceSummary}">
                 <Border Style="{StaticResource KpiCard}" Margin="0">
                     <StackPanel>
-                        <TextBlock x:Name="TxtProblem" Foreground="{StaticResource Warning}" FontSize="12" Margin="0,0,0,8"
+                        <TextBlock x:Name="TxtProblem" Foreground="{StaticResource WarningText}" FontSize="12" Margin="0,0,0,8"
                                    TextWrapping="Wrap" Text="{Binding Problem}" Visibility="{Binding ShowsProblem, Converter={StaticResource Visible}}"/>
                         <TextBlock x:Name="TxtStatus" Foreground="{StaticResource TextMuted}" FontSize="12"
                                    TextWrapping="Wrap" Text="{Binding ReadNote}"/>

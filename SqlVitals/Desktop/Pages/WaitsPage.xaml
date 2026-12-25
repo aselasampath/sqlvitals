@@ -38,7 +38,7 @@
                             CornerRadius="4" Padding="10,3" Height="26" Margin="0,0,12,0"
                             ToolTip="Seconds to the next read; -- while paused">
                         <TextBlock x:Name="TxtCountdown" Text="{Binding Countdown}"
-                                   Foreground="{StaticResource Accent}" FontSize="12"
+                                   Foreground="{StaticResource AccentText}" FontSize="12"
                                    VerticalAlignment="Center" />
                     </Border>
 
@@ -93,14 +93,14 @@
                             Content="Top 20"
                             ToolTip="Tick the 20 wait types that waited the most: since the server started, or over the range picked"
                             Margin="0,0,3,0" Padding="6,5" FontSize="11"
-                            Background="#1A93C5FD" Foreground="#93C5FD"
-                            BorderBrush="#93C5FD" BorderThickness="1"
+                            Style="{StaticResource SecondaryButton}" Foreground="{StaticResource InfoText}"
+                            BorderBrush="{StaticResource Info}" BorderThickness="1"
                             Command="{Binding ChartTopWaitsCommand}" />
                     <Button x:Name="BtnClearAll" Grid.Column="1"
                             Content="Clear All"
                             Margin="3,0,0,0" Padding="6,5" FontSize="11"
-                            Background="#1A93C5FD" Foreground="#93C5FD"
-                            BorderBrush="#93C5FD" BorderThickness="1"
+                            Style="{StaticResource SecondaryButton}" Foreground="{StaticResource InfoText}"
+                            BorderBrush="{StaticResource Info}" BorderThickness="1"
                             Command="{Binding ClearAllCommand}" />
                 </Grid>
 
@@ -162,7 +162,7 @@
 
             <!-- Chart + no-data overlay -->
             <Grid Grid.Row="0">
-                <lvc:CartesianChart x:Name="TrendChart"
+                <lvc:CartesianChart x:Name="TrendChart" Visibility="Hidden"
                                     Background="Transparent"
                                     TooltipPosition="Top"
                                     LegendPosition="Bottom" />
@@ -183,7 +183,7 @@
                                Foreground="{StaticResource TextMuted}" FontSize="11"
                                VerticalAlignment="Center" />
                     <TextBlock x:Name="TxtMaxNote" DockPanel.Dock="Right"
-                               Foreground="{StaticResource Warning}" FontSize="11"
+                               Foreground="{StaticResource WarningText}" FontSize="11"
                                VerticalAlignment="Center" Text="{Binding MaxNote}" />
                 </DockPanel>
             </Border>

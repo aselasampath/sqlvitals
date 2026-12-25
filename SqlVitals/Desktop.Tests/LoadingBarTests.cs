@@ -278,6 +278,7 @@ public sealed class LoadingBarTests
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(Path.Combine(dir, $"{state}-{theme}.png"));
         encoder.Save(file);
+        ContrastProbe.Check(host, $"loading-bar/{state}", atLeast: 1);
     }
 
     // A host in a theme, on an STA thread.

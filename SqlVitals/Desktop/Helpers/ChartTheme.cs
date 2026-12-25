@@ -23,6 +23,9 @@ public static class ChartTheme
     /// <summary>A theme colour by key, e.g. <c>"WaitCpuColor"</c>: a series that means something (#164).</summary>
     public static SKColor Of(string colorKey) => ToSk(ResourceColor(colorKey));
 
+    /// <summary>A theme brush's colour by key, e.g. <c>"AccentText"</c>: words in a chart that go with a line (#320).</summary>
+    public static SKColor OfBrush(string brushKey) => ToSk(((SolidColorBrush)Application.Current.Resources[brushKey]).Color);
+
     /// <summary>How many colours the series palette has before it repeats.</summary>
     public const int SeriesCount = 12;
 

@@ -139,8 +139,9 @@
                         BorderBrush="{StaticResource Border}" BorderThickness="1"
                         CornerRadius="6">
                     <Grid>
-                        <lvc:CartesianChart x:Name="PerfmonChart"
+                        <lvc:CartesianChart x:Name="PerfmonChart" Visibility="Hidden"
                                             Margin="4"
+                                            Background="Transparent"
                                             TooltipPosition="Top"
                                             LegendPosition="Bottom"/>
                         <TextBlock x:Name="TxtNoData"

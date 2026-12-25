@@ -34,17 +34,7 @@ public sealed class ButtonTests : IDisposable
 
     public static TheoryData<string> Themes => new() { "DarkTheme", "LightTheme" };
 
-    private static Color Theme(string key) => ((SolidColorBrush)Application.Current.Resources[key]).Color;
-
     // ── Every button has a template of the app's ─────────────────────────
-
-    /// <summary>Those the text colours' pull request (#320, part 4) gives SecondaryButton. Empty it when that is merged.</summary>
-    private static readonly string[] WindowsTemplateUntilPart4 =
-    [
-        "Controls/ProcessMapControl.xaml: Show Legend",
-        "Pages/ExportPage.xaml: BtnSelectAll", "Pages/ExportPage.xaml: BtnSelectNone", "Pages/ExportPage.xaml: …",
-        "Pages/WaitsPage.xaml: BtnTopWaits", "Pages/WaitsPage.xaml: BtnClearAll",
-    ];
 
     private static readonly XNamespace X = "http://schemas.microsoft.com/winfx/2006/xaml";
 
@@ -91,10 +81,7 @@ public sealed class ButtonTests : IDisposable
             }
 
         Assert.True(all > 100, $"Only {all} buttons found: has the search stopped working?");
-        var added = without.Except(WindowsTemplateUntilPart4).ToList();
-        Assert.True(added.Count == 0, "Windows' own button is light blue under the mouse in both themes. Give it a shared style, such as SecondaryButton:\n" + string.Join('\n', added));
-        var fixedNow = WindowsTemplateUntilPart4.Except(without).ToList();
-        Assert.True(fixedNow.Count == 0, "These have a template now: take them off the list.\n" + string.Join('\n', fixedNow));
+        Assert.True(without.Count == 0, "Windows' own button is light blue under the mouse in both themes. Give it a shared style, such as SecondaryButton:\n" + string.Join('\n', without));
     }
 
     [Fact]
@@ -198,7 +185,7 @@ public sealed class ButtonTests : IDisposable
                 TemplateRolloutTests.Hosted(page, () => Task.CompletedTask, null, () =>
                 {
                     var buttons = UiThread.Find<ButtonBase>(page)
-                        .Where(b => b is { IsVisible: true, IsEnabled: true, Content: string } and (Button or ToggleButton) && !Equals(b.Content, "Show Legend"))
+                        .Where(b => b is { IsVisible: true, IsEnabled: true, Content: string } and (Button or ToggleButton))
                         .ToList();
                     var names = buttons.Select(b => (string)b.Content).ToList();
                     Assert.All(expected.Split(", "), e => Assert.Contains(e, names));
@@ -211,7 +198,7 @@ public sealed class ButtonTests : IDisposable
                         var colour = ((SolidColorBrush)text.Foreground).Color;
                         var behind = ControlPicture.Behind(page, [text])[text];
                         var ratio  = ControlPicture.Contrast(colour, behind);
-                        if (ratio < (colour == Theme("TextMuted") ? ControlGalleryTests.Muted : 4.5))
+                        if (ratio < 4.5)
                             wrong.Add($"{theme}, {button.Content} is {ratio:N2}:1, {colour} on {behind}");
                         // One that is on may be filled with the accent, as "Live" is.
                         if (button is not ToggleButton { IsChecked: true } && ControlPicture.IsLight(behind) != (theme == "LightTheme"))

@@ -126,9 +126,9 @@
                                             Background="{Binding Tile.Status, Converter={StaticResource Health}, ConverterParameter=Tint}">
                                         <TextBlock Text="{Binding Tile.StatusLabel}" Style="{StaticResource ChipText}"/>
                                     </Border>
-                                    <Border DockPanel.Dock="Right" Style="{StaticResource Chip}" Background="{StaticResource AccentLight}"
+                                    <Border DockPanel.Dock="Right" Style="{StaticResource Chip}" Background="{StaticResource Accent}"
                                             Visibility="{Binding Tile.IsActive, Converter={StaticResource Visible}}">
-                                        <TextBlock Text="ACTIVE" Style="{StaticResource ChipText}"/>
+                                        <TextBlock Text="ACTIVE" Style="{StaticResource ChipText}" Foreground="{StaticResource OnAccentText}"/>
                                     </Border>
                                     <Ellipse Width="10" Height="10" Fill="{Binding Tile.Status, Converter={StaticResource Health}}" Margin="0,0,8,0" VerticalAlignment="Center"/>
                                     <TextBlock Text="{Binding Tile.Name}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
@@ -179,7 +179,7 @@
                                 <!-- Monitored: the worst state and its reason first (#173), then the score, its last
                                      hour, why it's lower, and a bar per check -->
                                 <StackPanel DockPanel.Dock="Top" Visibility="{Binding ShowsScore, Converter={StaticResource Visible}}">
-                                    <TextBlock Text="{Binding Tile.Headline}" Foreground="{Binding Tile.Status, Converter={StaticResource Health}}" FontSize="15"
+                                    <TextBlock Text="{Binding Tile.Headline}" Foreground="{Binding Tile.Status, Converter={StaticResource Health}, ConverterParameter=Text}" FontSize="15"
                                                FontWeight="SemiBold" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                                                MaxHeight="42" ToolTip="{Binding Tile.Headline}"/>
                                     <DockPanel Margin="0,2,0,0">
@@ -195,7 +195,7 @@
                                         <TextBlock VerticalAlignment="Bottom">
                                             <Run Text="Score " FontSize="12" Foreground="{StaticResource TextMuted}"/><Run
                                                  Text="{Binding Tile.ScoreText, Mode=OneWay}" FontSize="26" FontWeight="Bold"
-                                                 Foreground="{Binding Tile.Status, Mode=OneWay, Converter={StaticResource Health}}"/><Run
+                                                 Foreground="{Binding Tile.Status, Mode=OneWay, Converter={StaticResource Health}, ConverterParameter=Text}"/><Run
                                                  Text=" / 100" FontSize="12" Foreground="{StaticResource TextMuted}"/>
                                         </TextBlock>
                                     </DockPanel>

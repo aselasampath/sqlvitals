@@ -58,8 +58,8 @@
                             <TextBlock x:Name="TxtStatus" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" Text="{Binding StatusLabel}"/>
                         </Border>
                         <Border x:Name="ActiveChip" CornerRadius="9" Padding="10,2" Margin="6,0,0,0" VerticalAlignment="Center"
-                                Background="{StaticResource AccentLight}" Visibility="{Binding ShowsActive, Converter={StaticResource Visible}}">
-                            <TextBlock Text="ACTIVE" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextPrimary}"/>
+                                Background="{StaticResource Accent}" Visibility="{Binding ShowsActive, Converter={StaticResource Visible}}">
+                            <TextBlock Text="ACTIVE" FontSize="11" FontWeight="Bold" Foreground="{StaticResource OnAccentText}"/>
                         </Border>
                     </StackPanel>
                     <TextBlock x:Name="TxtConnectionLine" Style="{StaticResource Muted}" Margin="22,4,0,0" Text="{Binding ConnectionLine}"/>
@@ -76,7 +76,7 @@
                     <StackPanel>
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Right" FontSize="12" VerticalAlignment="Center">
-                                <Hyperlink Command="{Binding AllAlertsCommand}" Foreground="{StaticResource Accent}">All alerts</Hyperlink>
+                                <Hyperlink Command="{Binding AllAlertsCommand}" Foreground="{StaticResource AccentText}">All alerts</Hyperlink>
                             </TextBlock>
                             <TextBlock x:Name="TxtAlertsTitle" Text="{Binding AlertsTitle}" Style="{StaticResource CardTitle}" Margin="0"/>
                         </DockPanel>
@@ -155,7 +155,7 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                                 <TextBlock Margin="13,4,0,0" FontSize="12">
-                                    <Hyperlink Command="{Binding EditCommand}" Foreground="{StaticResource Accent}">Edit connection</Hyperlink>
+                                    <Hyperlink Command="{Binding EditCommand}" Foreground="{StaticResource AccentText}">Edit connection</Hyperlink>
                                 </TextBlock>
                             </StackPanel>
                         </Border>
@@ -197,10 +197,10 @@
                             <TextBlock Text="Health score" Style="{StaticResource Muted}" FontWeight="SemiBold"/>
                             <!-- The worst state and its reason first, the number second (#173) -->
                             <TextBlock x:Name="TxtLevel" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,0,0"
-                                       Text="{Binding ScoreHeadline}" Foreground="{Binding ServerStatus, Converter={StaticResource Health}}"/>
+                                       Text="{Binding ScoreHeadline}" Foreground="{Binding ServerStatus, Converter={StaticResource Health}, ConverterParameter=Text}"/>
                             <TextBlock Margin="0,2,0,4">
                                 <Run x:Name="RunScore" FontSize="40" FontWeight="Bold" Text="{Binding ScoreText, Mode=OneWay}"
-                                     Foreground="{Binding ServerStatus, Mode=OneWay, Converter={StaticResource Health}}"/><Run
+                                     Foreground="{Binding ServerStatus, Mode=OneWay, Converter={StaticResource Health}, ConverterParameter=Text}"/><Run
                                      Text=" / 100" FontSize="14" Foreground="{StaticResource TextMuted}"/>
                             </TextBlock>
                             <TextBlock x:Name="TxtContext" Style="{StaticResource Muted}" Text="{Binding ContextText}"
@@ -216,7 +216,7 @@
                                     <DataTemplate>
                                         <StackPanel Margin="0,8,0,0">
                                             <DockPanel>
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Points}" Foreground="{Binding Level, Converter={StaticResource Health}}"
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Points}" Foreground="{Binding Level, Converter={StaticResource Health}, ConverterParameter=Text}"
                                                            FontSize="13" FontWeight="Bold"/>
                                                 <Ellipse DockPanel.Dock="Left" Width="8" Height="8" Fill="{Binding Level, Converter={StaticResource Health}}" Margin="0,0,8,0"
                                                          VerticalAlignment="Center"/>
@@ -225,7 +225,7 @@
                                             <TextBlock Text="{Binding Why}" Style="{StaticResource Muted}" Margin="16,2,0,0"/>
                                             <TextBlock Margin="16,2,0,0" FontSize="12">
                                                 <Hyperlink Command="{Binding DataContext.CostLinkCommand, ElementName=Root}" CommandParameter="{Binding}"
-                                                           Foreground="{StaticResource Accent}" FontWeight="SemiBold"
+                                                           Foreground="{StaticResource AccentText}" FontWeight="SemiBold"
                                                            ToolTip="{Binding LinkToolTip}">
                                                     <Run Text="{Binding LinkText, Mode=OneWay}"/>
                                                 </Hyperlink>
@@ -247,7 +247,7 @@
                                     <DataTemplate>
                                         <Border Background="{StaticResource BgDeep}" CornerRadius="9" Padding="8,2" Margin="0,4,6,0">
                                             <TextBlock FontSize="11" Foreground="{StaticResource TextPrimary}">
-                                                <Run Text="✓" Foreground="{StaticResource Success}"/>
+                                                <Run Text="✓" Foreground="{StaticResource SuccessText}"/>
                                                 <Run Text="{Binding Mode=OneWay}"/>
                                             </TextBlock>
                                         </Border>
@@ -270,7 +270,7 @@
                                         <Border Background="{StaticResource BgDeep}" CornerRadius="9" Padding="8,2" Margin="0,4,6,0"
                                                 ToolTip="The server didn't report it, so it isn't counted as passing.">
                                             <TextBlock FontSize="11" Foreground="{StaticResource TextMuted}">
-                                                <Run Text="?" Foreground="{StaticResource HealthNone}"/>
+                                                <Run Text="?" Foreground="{StaticResource TextMuted}"/>
                                                 <Run Text="{Binding Mode=OneWay}"/>
                                             </TextBlock>
                                         </Border>
@@ -280,7 +280,7 @@
 
                             <TextBlock x:Name="TxtThresholds" Style="{StaticResource Muted}" FontSize="11" Margin="0,12,0,0">
                                 <Run x:Name="RunThresholds" Text="{Binding ThresholdsText, Mode=OneWay}"/>
-                                <Hyperlink Command="{Binding ChangeThresholdsCommand}" Foreground="{StaticResource Accent}">Change</Hyperlink>
+                                <Hyperlink Command="{Binding ChangeThresholdsCommand}" Foreground="{StaticResource AccentText}">Change</Hyperlink>
                             </TextBlock>
                         </StackPanel>
                     </Border>
@@ -299,7 +299,7 @@
                                         <StackPanel>
                                             <TextBlock Text="{Binding Label}" Style="{StaticResource Muted}" FontWeight="SemiBold"/>
                                             <TextBlock Text="{Binding Value}" FontSize="24" FontWeight="Bold" Margin="0,2,0,0"
-                                                       Foreground="{Binding Level, Converter={StaticResource Health}, FallbackValue={StaticResource TextPrimary}}"/>
+                                                       Foreground="{Binding Level, Converter={StaticResource Health}, ConverterParameter=Text, FallbackValue={StaticResource TextPrimary}}"/>
                                             <controls:Sparkline Values="{Binding Trend}" Height="30"
                                                                 LineBrush="{Binding Level, Converter={StaticResource Health}, FallbackValue={x:Null}}"
                                                                 Margin="0,4,0,4"/>
@@ -315,7 +315,7 @@
                             <StackPanel>
                                 <DockPanel>
                                     <TextBlock x:Name="TxtBlockingFor" DockPanel.Dock="Right" FontSize="12" FontWeight="Bold" Text="{Binding BlockingFor}"
-                                               Foreground="{StaticResource Danger}" VerticalAlignment="Center"/>
+                                               Foreground="{StaticResource DangerText}" VerticalAlignment="Center"/>
                                     <TextBlock Text="Blocking right now" Style="{StaticResource CardTitle}" Margin="0"/>
                                 </DockPanel>
                                 <Grid x:Name="BlockingGrid" Margin="0,8,0,0" Visibility="{Binding ShowsBlockingChain, Converter={StaticResource Visible}}">
@@ -338,7 +338,7 @@
                                 </Grid>
                                 <TextBlock x:Name="TxtBlockingNote" Style="{StaticResource Muted}" Margin="0,6,0,0" Text="{Binding BlockingNote}"/>
                                 <TextBlock Margin="0,8,0,0" FontSize="12">
-                                    <Hyperlink Command="{Binding BlockingChainCommand}" Foreground="{StaticResource Accent}" FontWeight="SemiBold">See the blocking chain →</Hyperlink>
+                                    <Hyperlink Command="{Binding BlockingChainCommand}" Foreground="{StaticResource AccentText}" FontWeight="SemiBold">See the blocking chain →</Hyperlink>
                                 </TextBlock>
                             </StackPanel>
                         </Border>
@@ -353,11 +353,11 @@
                                         <DataTemplate>
                                             <DockPanel Margin="0,8,0,0">
                                                 <TextBlock DockPanel.Dock="Left" Text="{Binding Count}"
-                                                           Foreground="{Binding Level, Converter={StaticResource Health}, FallbackValue={StaticResource HealthNone}}"
+                                                           Foreground="{Binding Level, Converter={StaticResource Health}, ConverterParameter=Text, FallbackValue={StaticResource TextMuted}}"
                                                            FontSize="22" FontWeight="Bold" Width="48" VerticalAlignment="Top"/>
                                                 <TextBlock DockPanel.Dock="Right" FontSize="12" VerticalAlignment="Top" Margin="12,4,0,0">
                                                     <Hyperlink Command="{Binding DataContext.SinceLinkCommand, ElementName=Root}" CommandParameter="{Binding}"
-                                                               Foreground="{StaticResource Accent}">
+                                                               Foreground="{StaticResource AccentText}">
                                                         <Run Text="{Binding LinkText, Mode=OneWay}"/>
                                                     </Hyperlink>
                                                 </TextBlock>
@@ -379,7 +379,7 @@
                     <StackPanel>
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Right" FontSize="12" VerticalAlignment="Center">
-                                <Hyperlink Command="{Binding LiveChartsCommand}" Foreground="{StaticResource Accent}"
+                                <Hyperlink Command="{Binding LiveChartsCommand}" Foreground="{StaticResource AccentText}"
                                            ToolTip="Waits, CPU, throughput, physical I/O, memory and the process map, full size">Full-size live charts →</Hyperlink>
                             </TextBlock>
                             <TextBlock x:Name="TxtChartsTitle" Text="{Binding ChartsTitle}" Style="{StaticResource CardTitle}" Margin="0"/>

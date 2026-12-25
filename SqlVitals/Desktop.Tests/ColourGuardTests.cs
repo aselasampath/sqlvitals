@@ -1,5 +1,7 @@
 using System.IO;
 using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -19,22 +21,20 @@ public sealed class ColourGuardTests
     private static readonly Dictionary<string, int> XamlAllowed = new()
     {
         ["Controls/ExecutionPlanView.xaml"]          = 1,
-        ["Controls/ProcessMapControl.xaml"]          = 16,
+        ["Controls/ProcessMapControl.xaml"]          = 15,
         ["Controls/QuickSwitcherOverlay.xaml"]       = 1,
         ["Controls/SidebarStyles.xaml"]              = 2,
         ["Pages/ConfigChecksPage.xaml"]              = 1,
-        ["Pages/ExportPage.xaml"]                    = 11,
+        ["Pages/ExportPage.xaml"]                    = 10,
         ["Pages/FileIoPage.xaml"]                    = 2,
-        ["Pages/LiveMetricsDashboardPage.xaml"]      = 20,
-        ["Pages/MemoryPage.xaml"]                    = 5,
-        ["Pages/PlanCacheHealthPage.xaml"]           = 22,
+        ["Pages/LiveMetricsDashboardPage.xaml"]      = 19,
+        ["Pages/PlanCacheHealthPage.xaml"]           = 15,
         ["Pages/QueryStorePage.xaml"]                = 1,
         ["Pages/SecurityAuditPage.xaml"]             = 1,
         ["Pages/Settings/ConnectionEditor.xaml"]     = 1,
-        ["Pages/Settings/SettingsStyles.xaml"]       = 2,
-        ["Pages/SettingsPage.xaml"]                  = 3,
-        ["Pages/StaleStatisticsPage.xaml"]           = 3,
-        ["Pages/WaitsPage.xaml"]                     = 6,
+        ["Pages/Settings/SettingsStyles.xaml"]       = 1,
+        ["Pages/SettingsPage.xaml"]                  = 2,
+        ["Pages/StaleStatisticsPage.xaml"]           = 2,
         ["Windows/QueryExecutionPlanWindow.xaml"]    = 1,
         ["Windows/SqlScriptWindow.xaml"]             = 1,
     };
@@ -89,6 +89,85 @@ public sealed class ColourGuardTests
 
         Assert.Empty(dark.Except(light));
         Assert.Empty(light.Except(dark));
+    }
+
+    /// <summary>
+    /// Text takes a text key (#320): Success, Warning, Danger, Accent and the health, state and chart
+    /// colours are for dots, borders and lines, and too faint for words in one theme or the other.
+    /// </summary>
+    [Fact]
+    public void Text_NamesTextKeys_NotDotColours()
+    {
+        var xaml = DesktopSource.Files("*.xaml")
+            .Select(DesktopSource.Relative)
+            .SelectMany(file => ColourRules.TextColoursInXaml(File.ReadAllText(Path.Combine(DesktopSource.Dir, file)))
+                .Select(what => (Where: $"{file}: {what.Name} on {what.On}", what.Line)))
+            .ToList();
+        var code = AppTrees.SelectMany(tree => ColourRules.TextColoursInCode(tree, DesktopSource.Relative(tree.FilePath)))
+            .Select(o => (Where: $"{o.File}: {o.Name}", o.Line));
+        var found = xaml.Concat(code).Select(o => $"{o.Where} (line {o.Line})").ToList();
+
+        Assert.True(found.Count == 0,
+            "Write text in a text key: SuccessText, WarningText, DangerText, AccentText, InfoText, TextMuted; with the HealthBrush converter, " +
+            "ConverterParameter=Text (docs/Architecture.md, UI conventions).\n" + string.Join('\n', found));
+    }
+
+    /// <summary>
+    /// A chart left to itself takes its background, legend and axis names from Windows' theme (#320):
+    /// black words on the app's dark card, or a white box on it.
+    /// </summary>
+    [Fact]
+    public void Charts_TakeTheirBackgroundAndWordsFromTheAppsTheme()
+    {
+        var trees = AppTrees.ToDictionary(tree => DesktopSource.Relative(tree.FilePath));
+        var found = DesktopSource.Files("*.xaml").Select(DesktopSource.Relative)
+            .SelectMany(file => ColourRules.ChartsInXaml(File.ReadAllText(Path.Combine(DesktopSource.Dir, file)), trees.GetValueOrDefault(file + ".cs")).Select(what => $"{file}: {what}"))
+            .Concat(trees.SelectMany(tree => ColourRules.ChartsInCode(tree.Value).Select(what => $"{tree.Key}: {what}")))
+            .ToList();
+
+        Assert.True(found.Count == 0, "Give a chart a transparent background, and its legend and axes new SolidColorPaint(ChartTheme.AxisColor):\n" + string.Join('\n', found));
+    }
+
+    [Fact]
+    public void ChartRules_FindBothKindsOfChart()
+    {
+        const string ns = "xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:lvc=\"charts\"";
+        var xaml = $"""
+            <StackPanel {ns}>
+                <lvc:CartesianChart x:Name="Good" Background="Transparent" LegendPosition="Bottom"/>
+                <lvc:CartesianChart x:Name="Plain" Background="Transparent"/>
+                <lvc:CartesianChart x:Name="White" LegendPosition="Hidden"/>
+                <lvc:CartesianChart x:Name="Black" Background="Transparent" LegendPosition="Right"/>
+                <lvc:PieChart x:Name="Later" Background="Transparent"/>
+            </StackPanel>
+            """;
+        var code = DesktopSource.Parse("""
+            class Page
+            {
+                void Draw()
+                {
+                    Good.LegendTextPaint = new SolidColorPaint(ChartTheme.AxisColor);
+                    Black.LegendTextPaint = new SolidColorPaint(SKColors.Black);
+                    Later.LegendPosition = LegendPosition.Bottom;
+                    var none = new LiveChartsCore.SkiaSharpView.WPF.CartesianChart { LegendPosition = LegendPosition.Hidden, Background = Brushes.Transparent };
+                    var bare = new CartesianChart();
+                    var axes = new[]
+                    {
+                        new Axis { Name = "GB", NamePaint = new SolidColorPaint(axisColor), LabelsPaint = new SolidColorPaint(ChartTheme.OfBrush("AccentText")) },
+                        new Axis { Name = "Value", LabelsPaint = new SolidColorPaint(ChartTheme.AxisColor) { IsAntialias = true } },
+                        new DateTimeAxis(second, Label) { LabelsPaint = new SolidColorPaint(ColPle) },
+                    };
+                }
+
+                CartesianChart Make() => _all[0] = new() { Background = Brushes.Transparent, LegendPosition = LegendPosition.Bottom };
+            }
+            """);
+
+        Assert.Equal(["White: no Background=\"Transparent\"", "Black: a legend, and no LegendTextPaint from ChartTheme", "Later: a legend, and no LegendTextPaint from ChartTheme"],
+                     ColourRules.ChartsInXaml(xaml, code));
+        Assert.Equal(["line 9: no Background = Brushes.Transparent", "line 18: a legend, and no LegendTextPaint from ChartTheme",
+                      "line 13: an axis whose NamePaint isn't a text colour from ChartTheme", "line 14: an axis whose LabelsPaint isn't a text colour from ChartTheme"],
+                     ColourRules.ChartsInCode(code));
     }
 
     [Fact]
@@ -185,6 +264,61 @@ public sealed class ColourGuardTests
             </Border>
             """));
     }
+
+    [Fact]
+    public void TextColoursInXaml_FindsForegrounds_NotFillsOrText()
+    {
+        var found = ColourRules.TextColoursInXaml("""
+            <Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    BorderBrush="{DynamicResource Danger}" Background="{StaticResource Accent}">
+                <Border.Resources>
+                    <Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource Warning}"/></Style>
+                    <Style TargetType="Border"><Setter Property="TextElement.Foreground" Value="{DynamicResource Accent}"/></Style>
+                </Border.Resources>
+                <StackPanel>
+                    <TextBlock x:Name="Bad" Foreground="{DynamicResource HealthNone}"/>
+                    <TextBlock Foreground="{Binding Level, Converter={StaticResource Health}}"/>
+                    <TextBlock Foreground="{Binding Level, Converter={StaticResource HealthBrush}, ConverterParameter=Text}"/>
+                    <TextBlock Foreground="{DynamicResource DangerText}" Text="Danger"/>
+                    <ProgressBar Foreground="{StaticResource Accent}"/>
+                </StackPanel>
+            </Border>
+            """);
+
+        Assert.Equal([("Warning", "Setter"), ("Accent", "Setter"), ("HealthNone", "Bad"), ("Health, no ConverterParameter=Text,", "TextBlock")],
+                     found.Select(f => (f.Name, f.On)));
+    }
+
+    [Fact]
+    public void TextColoursInCode_FindsKeysAndBrushes_NotTheDotBesideAWord()
+    {
+        var code = """
+            class Page
+            {
+                void Show(TextBlock text, Border box, bool ok)
+                {
+                    text.SetResourceReference(TextBlock.ForegroundProperty, "Accent");                      // ✗
+                    text.SetResourceReference(TextBlock.ForegroundProperty, ok ? "TextMuted" : "Danger");   // ✗
+                    text.SetResourceReference(TextBlock.ForegroundProperty, "DangerText");
+                    box.SetResourceReference(Border.BorderBrushProperty, "Danger");
+                    text.Foreground = HealthBrushes.For(level);                                             // ✗
+                    var head = new TextBlock { Foreground = ProcessStates.BrushOf("Blocked") };             // ✗
+                    text.SetResourceReference(TextBlock.ForegroundProperty, "Info");                        // ✗
+                    title.WithForeground("ChartSeries3");                                                   // ✗
+                    title.WithForeground("TextMuted");
+                    text.Foreground = ok ? ThemeResources.BrushOf("InfoText") : ThemeResources.BrushOf("HistogramEq");   // ✗
+                    text.Foreground = (Brush)FindResource("Danger");                                        // ✗
+                    text.Foreground = Application.Current.Resources["Accent"] as Brush;                     // ✗
+                    text.Foreground = (Brush)FindResource("DangerText");
+                    var dot  = new Run("● ") { Foreground = HealthBrushes.For(level) };
+                    text.Foreground = Brushes.White;
+                }
+            }
+            """;
+
+        var expected = code.Split('\n').Select((line, i) => (line, i + 1)).Where(l => l.line.Contains("// ✗")).Select(l => l.Item2);
+        Assert.Equal(expected, ColourRules.TextColoursInCode(DesktopSource.Parse(code), "Snippet.cs").Select(o => o.Line));
+    }
 }
 
 /// <summary>Where code writes a colour instead of naming a theme key.</summary>
@@ -244,6 +378,142 @@ internal static partial class ColourRules
                 yield return new Offence(file, literal.GetLocation().GetLineSpan().StartLinePosition.Line + 1, literal.Token.ValueText, "key");
         }
     }
+
+    // Colours to be seen, not read (#320): a dot, a border, a line.
+    [GeneratedRegex("^(Success|Warning|Danger|Accent|AccentLight|Info|ChartSeries[0-9]+|Histogram[A-Z][a-zA-Z]+|Health(Good|Warning|Critical|None)|Process[A-Z][a-zA-Z]+|Wait[A-Z][a-zA-Z]+|Metric[A-Z][a-zA-Z]+)$")]
+    private static partial Regex DotColour();
+
+    [GeneratedRegex(@"^\{(?:Static|Dynamic)Resource (\w+)\}$")]
+    private static partial Regex ResourceNamed();
+
+    /// <summary>A XAML file's foregrounds in such a colour, by its key or by the health converter without its Text parameter; a progress bar's is its fill.</summary>
+    public static IEnumerable<(string Name, string On, int Line)> TextColoursInXaml(string xaml)
+    {
+        XName named = XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml");
+        foreach (var element in XDocument.Parse(xaml, LoadOptions.SetLineInfo).Descendants().Where(e => e.Name.LocalName != "ProgressBar"))
+        {
+            var value = element.Name.LocalName == "Setter" && ((string?)element.Attribute("Property"))?.EndsWith("Foreground", StringComparison.Ordinal) == true
+                ? (string?)element.Attribute("Value")
+                : element.Attributes().FirstOrDefault(a => a.Name.LocalName is "Foreground" or "TextElement.Foreground" or "TextBlock.Foreground")?.Value;
+            var what = value is null ? null
+                : ResourceNamed().Match(value) is { Success: true } key && DotColour().IsMatch(key.Groups[1].Value) ? key.Groups[1].Value
+                : Regex.IsMatch(value, @"Converter=\{StaticResource Health(Brush)?\}") && !value.Contains("ConverterParameter=Text", StringComparison.Ordinal)
+                    ? "Health, no ConverterParameter=Text," : null;
+            if (what is not null)
+                yield return (what, (string?)element.Attribute(named) ?? element.Name.LocalName, ((IXmlLineInfo)element).LineNumber);
+        }
+    }
+
+    /// <summary>The same in code: such a key for a ForegroundProperty, or a Foreground set to a health or state brush. The dot beside a word keeps it.</summary>
+    public static IEnumerable<Offence> TextColoursInCode(SyntaxTree tree, string file)
+    {
+        foreach (var node in tree.GetRoot().DescendantNodes())
+        {
+            var what = node switch
+            {
+                InvocationExpressionSyntax { ArgumentList.Arguments: { Count: 2 } args } call
+                    when Name(call.Expression) == "SetResourceReference" && Name(args[0].Expression) == "ForegroundProperty"
+                    => Results(args[1].Expression).Select(l => l.Token.ValueText).FirstOrDefault(key => DotColour().IsMatch(key)),
+                InvocationExpressionSyntax { ArgumentList.Arguments: { Count: > 0 } args } call when Name(call.Expression) == "WithForeground"
+                    => Results(args[^1].Expression).Select(l => l.Token.ValueText).FirstOrDefault(key => DotColour().IsMatch(key)),
+                AssignmentExpressionSyntax set
+                    when Name(set.Left) == "Foreground" && !IsDotRun(set) && LookedUp(set.Right).FirstOrDefault(key => DotColour().IsMatch(key)) is { } key
+                    => key,
+                AssignmentExpressionSyntax set
+                    when Name(set.Left) == "Foreground" && set.Right.ToString() is var right
+                         && (right.Contains("HealthBrushes.", StringComparison.Ordinal) || right.Contains("ProcessStates.", StringComparison.Ordinal))
+                         && !IsDotRun(set)
+                    => right,
+                _ => null,
+            };
+            if (what is not null)
+                yield return new Offence(file, node.GetLocation().GetLineSpan().StartLinePosition.Line + 1, what, "text colour");
+        }
+    }
+
+    // A new Run("● ") { Foreground = … }: the dot beside a word.
+    private static bool IsDotRun(AssignmentExpressionSyntax set) =>
+        set.Parent?.Parent is BaseObjectCreationExpressionSyntax { ArgumentList: { } made } && made.ToString().Contains('●');
+
+    // The keys a brush is looked up by: ThemeResources.BrushOf("…"), FindResource("…") and Resources["…"], in either arm of ?: or a switch's.
+    private static IEnumerable<string> LookedUp(ExpressionSyntax e) => e switch
+    {
+        CastExpressionSyntax c          => LookedUp(c.Expression),
+        ParenthesizedExpressionSyntax p => LookedUp(p.Expression),
+        BinaryExpressionSyntax b        => LookedUp(b.Left).Concat(LookedUp(b.Right)),   // as Brush, ?? another
+        PostfixUnaryExpressionSyntax u  => LookedUp(u.Operand),
+        ConditionalExpressionSyntax c   => LookedUp(c.WhenTrue).Concat(LookedUp(c.WhenFalse)),
+        SwitchExpressionSyntax s        => s.Arms.SelectMany(arm => LookedUp(arm.Expression)),
+        InvocationExpressionSyntax { ArgumentList.Arguments: { Count: > 0 } args } call when Name(call.Expression) is "BrushOf" or "FindResource" or "TryFindResource"
+                                        => Results(args[0].Expression).Select(l => l.Token.ValueText),
+        ElementAccessExpressionSyntax { ArgumentList.Arguments: { Count: 1 } args }
+                                        => Results(args[0].Expression).Select(l => l.Token.ValueText),
+        _                               => [],
+    };
+
+    /// <summary>
+    /// Charts that LiveCharts would colour by Windows' theme rather than the app's (#320): no transparent
+    /// Background, or a legend without a LegendTextPaint. A XAML chart's paint is set in its code-behind,
+    /// which may show the legend too; a legend is hidden until something shows it.
+    /// </summary>
+    public static IEnumerable<string> ChartsInXaml(string xaml, SyntaxTree? codeBehind)
+    {
+        XName named = XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml");
+        var set = codeBehind?.GetRoot().DescendantNodes().OfType<AssignmentExpressionSyntax>().ToList() ?? [];
+        foreach (var chart in XDocument.Parse(xaml).Descendants().Where(e => IsChart(e.Name.LocalName)))
+        {
+            var name = (string?)chart.Attribute(named) ?? chart.Name.LocalName;
+            var mine = set.Where(a => a.Left is MemberAccessExpressionSyntax m && m.Expression.ToString() == name).ToList();
+            if ((string?)chart.Attribute("Background") != "Transparent")
+                yield return $"{name}: no Background=\"Transparent\"";
+            if (((string?)chart.Attribute("LegendPosition") is { } at && at != "Hidden"
+                 || mine.Any(a => Name(a.Left) == "LegendPosition" && Name(a.Right) != "Hidden"))
+                && !mine.Any(a => Name(a.Left) == "LegendTextPaint" && a.Right.ToString().Contains("ChartTheme.", StringComparison.Ordinal)))
+                yield return $"{name}: a legend, and no LegendTextPaint from ChartTheme";
+        }
+    }
+
+    /// <summary>The same for charts built in code, which say it all in their initializer, and the words of every axis: its labels and its name.</summary>
+    public static IEnumerable<string> ChartsInCode(SyntaxTree tree)
+    {
+        foreach (var made in tree.GetRoot().DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>().Where(m => IsChart(TypeOf(m))))
+        {
+            var line = made.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+            var set  = made.Initializer?.Expressions.OfType<AssignmentExpressionSyntax>().ToDictionary(a => a.Left.ToString(), a => a.Right) ?? [];
+            if (!set.TryGetValue("Background", out var background) || Name(background) != "Transparent")
+                yield return $"line {line}: no Background = Brushes.Transparent";
+            if (set.TryGetValue("LegendPosition", out var legend) && Name(legend) != "Hidden"
+                && !(set.TryGetValue("LegendTextPaint", out var paint) && paint.ToString().Contains("ChartTheme.", StringComparison.Ordinal)))
+                yield return $"line {line}: a legend, and no LegendTextPaint from ChartTheme";
+        }
+
+        foreach (var made in tree.GetRoot().DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>().Where(m => TypeOf(m) is "Axis" or "DateTimeAxis"))
+        {
+            var line = made.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+            var set  = made.Initializer?.Expressions.OfType<AssignmentExpressionSyntax>().ToDictionary(a => a.Left.ToString(), a => a.Right.ToString()) ?? [];
+            if (!AxisText().IsMatch(set.GetValueOrDefault("LabelsPaint", "")))
+                yield return $"line {line}: an axis whose LabelsPaint isn't a text colour from ChartTheme";
+            if (set.ContainsKey("Name") && !AxisText().IsMatch(set.GetValueOrDefault("NamePaint", "")))
+                yield return $"line {line}: an axis whose NamePaint isn't a text colour from ChartTheme";
+        }
+    }
+
+    // The two axis colours, by a local of that name too, or a text key; not a line's colour.
+    [GeneratedRegex("""^new SolidColorPaint\((ChartTheme\.(Muted)?AxisColor|axisColor|ChartTheme\.OfBrush\("\w+Text"\))\)""")]
+    private static partial Regex AxisText();
+
+    // The type's name, a target-typed new()'s from what it is returned as or assigned to the declaration of.
+    private static string TypeOf(BaseObjectCreationExpressionSyntax made) => made is ObjectCreationExpressionSyntax named
+        ? named.Type.ToString().Split('.')[^1]
+        : (made.Ancestors().Select(a => a switch
+          {
+              MethodDeclarationSyntax m   => m.ReturnType,
+              PropertyDeclarationSyntax p => p.Type,
+              VariableDeclarationSyntax v => v.Type,
+              _                           => null,
+          }).FirstOrDefault(type => type is not null)?.ToString() ?? "").Split('.')[^1];
+
+    private static bool IsChart(string type) => type is "CartesianChart" or "PieChart" or "PolarChart";
 
     // The string literals an expression can evaluate to: itself, either arm of ?:, a switch's arms.
     // Not a condition's strings, and not a key built with + (that one is only known at run time).

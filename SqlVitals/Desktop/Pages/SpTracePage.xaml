@@ -16,7 +16,7 @@
             <Setter Property="ToolTip" Value="{Binding Event.Error}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Event.Failed}" Value="True">
-                    <Setter Property="Foreground" Value="{DynamicResource Danger}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource DangerText}"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>

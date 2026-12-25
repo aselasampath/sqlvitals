@@ -87,6 +87,8 @@ public partial class PerfmonPage : Page, IPageContext
             };
         }).Concat(chart.Baselines.Select(line => (ISeries)BaselineSeries.Line(line.Points, line.Name, ChartTheme.Series(line.Colour))))
           .ToList();
+        // With nothing to draw LiveCharts has lines of its own, across the hint. Hidden keeps its place.
+        PerfmonChart.Visibility = chart.Lines.Count == 0 ? Visibility.Hidden : Visibility.Visible;
         if (chart.Lines.Count == 0)
             return;
 
@@ -106,6 +108,7 @@ public partial class PerfmonPage : Page, IPageContext
             new Axis
             {
                 Name            = chart.ValueName,
+                NamePaint       = new SolidColorPaint(ChartTheme.AxisColor) { IsAntialias = true },
                 LabelsPaint     = new SolidColorPaint(ChartTheme.AxisColor) { IsAntialias = true },
                 SeparatorsPaint = new SolidColorPaint(ChartTheme.GridColor) { StrokeThickness = 1 },
                 TextSize        = 11,
@@ -113,6 +116,7 @@ public partial class PerfmonPage : Page, IPageContext
             },
         ];
         PerfmonChart.LegendPosition = LiveChartsCore.Measure.LegendPosition.Bottom;
+        PerfmonChart.LegendTextPaint = new SolidColorPaint(ChartTheme.AxisColor) { IsAntialias = true };
         Repaint();
     }
 

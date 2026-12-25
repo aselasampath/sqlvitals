@@ -45,7 +45,7 @@
             <controls:FoldSection x:Name="ChartSection" Key="chart" Header="Connections by application" FoldedSummary="{Binding ChartSummary}">
                 <Border Style="{StaticResource KpiCard}" Margin="0">
                     <lvc:CartesianChart x:Name="ConnectionsChart" Height="220"
-                                        TooltipPosition="Top" LegendPosition="Hidden" />
+                                        Background="Transparent" TooltipPosition="Top" LegendPosition="Hidden" />
                 </Border>
             </controls:FoldSection>
         </controls:PageShell.Sections>

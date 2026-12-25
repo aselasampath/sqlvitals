@@ -31,8 +31,8 @@
                                 <Setter TargetName="Bd" Property="Background" Value="#18000000" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#337C3AED" />
-                                <Setter Property="Foreground" Value="{StaticResource AccentLight}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource NavActiveFill}" />
+                                <Setter Property="Foreground" Value="{StaticResource NavActiveText}" />
                                 <Setter Property="FontWeight" Value="SemiBold" />
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">

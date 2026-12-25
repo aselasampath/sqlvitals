@@ -7,11 +7,11 @@
         <BooleanToVisibilityConverter x:Key="Visible"/>
         <!-- Critical in red, warning in amber. -->
         <Style x:Key="SeverityText" TargetType="TextBlock" BasedOn="{StaticResource TextCell}">
-            <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+            <Setter Property="Foreground" Value="{StaticResource WarningText}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsCritical}" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+                    <Setter Property="Foreground" Value="{StaticResource DangerText}"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -20,14 +20,14 @@
             <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsActive}" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+                    <Setter Property="Foreground" Value="{StaticResource DangerText}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
         <!-- Investigate (#145): an underlined link, one TextBlock per cell; the grid handles the click. -->
         <Style x:Key="InvestigateText" TargetType="TextBlock" BasedOn="{StaticResource TextCell}">
-            <Setter Property="Foreground" Value="{StaticResource AccentLight}"/>
+            <Setter Property="Foreground" Value="{StaticResource AccentText}"/>
             <Setter Property="TextDecorations" Value="Underline"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="ToolTip" Value="{Binding InvestigateToolTip}"/>
@@ -38,7 +38,7 @@
             <Setter Property="ToolTip" Value="{Binding SnoozeToolTip}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsActive}" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource AccentLight}"/>
+                    <Setter Property="Foreground" Value="{StaticResource AccentText}"/>
                     <Setter Property="TextDecorations" Value="Underline"/>
                     <Setter Property="Cursor" Value="Hand"/>
                 </DataTrigger>

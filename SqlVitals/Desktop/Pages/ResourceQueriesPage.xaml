@@ -6,7 +6,7 @@
       Background="{StaticResource BgDeep}" Title="Resource-Intensive Queries">
     <Page.Resources>
         <Style x:Key="TypeBadge" TargetType="TextBlock" BasedOn="{StaticResource TextCell}">
-            <Setter Property="Foreground" Value="{StaticResource AccentLight}"/>
+            <Setter Property="Foreground" Value="{StaticResource AccentText}"/>
             <Setter Property="FontSize" Value="11"/>
         </Style>
         <!-- Query text (#232): one line in the grid (the shared QueryTextCell), View for all of it. -->
@@ -37,7 +37,7 @@
                                                            Foreground="{DynamicResource TextPrimary}"/>
                                                 <TextBlock DockPanel.Dock="Left" Text="{Binding Name.Type}" Margin="0,0,10,0"
                                                            VerticalAlignment="Center" FontFamily="Segoe UI" FontSize="11"
-                                                           Foreground="{DynamicResource AccentLight}"/>
+                                                           Foreground="{DynamicResource AccentText}"/>
                                                 <TextBlock Text="{Binding Name.Summary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                                            FontFamily="Segoe UI" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
                                             </DockPanel>

@@ -12,18 +12,18 @@
             <Setter Property="ToolTip" Value="{Binding StatusDetail}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Status}" Value="RunningLong">
-                    <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                    <Setter Property="Foreground" Value="{StaticResource WarningText}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Status}" Value="Failed">
-                    <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+                    <Setter Property="Foreground" Value="{StaticResource DangerText}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Status}" Value="Running">
-                    <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                    <Setter Property="Foreground" Value="{StaticResource AccentText}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Status}" Value="Canceled">
-                    <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                    <Setter Property="Foreground" Value="{StaticResource WarningText}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Status}" Value="NeverRun">
                     <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
@@ -43,7 +43,7 @@
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding LastRunFailed}" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+                    <Setter Property="Foreground" Value="{StaticResource DangerText}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
             </Style.Triggers>
@@ -51,7 +51,7 @@
         <Style x:Key="Duration" TargetType="TextBlock" BasedOn="{StaticResource NumberCell}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsRunningLong}" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                    <Setter Property="Foreground" Value="{StaticResource WarningText}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
             </Style.Triggers>
@@ -61,7 +61,7 @@
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsFailed}" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+                    <Setter Property="Foreground" Value="{StaticResource DangerText}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                 </DataTrigger>
             </Style.Triggers>
@@ -88,7 +88,7 @@
             <!-- Agent's state, the times, and anything that makes the list less than it seems -->
             <controls:FoldSection x:Name="SourceSection" Key="source" Header="SQL Server Agent" FoldedSummary="{Binding SourceSummary}">
                 <StackPanel>
-                    <TextBlock x:Name="TxtProblem" Foreground="{StaticResource Warning}" FontSize="12" Margin="0,0,0,6"
+                    <TextBlock x:Name="TxtProblem" Foreground="{StaticResource WarningText}" FontSize="12" Margin="0,0,0,6"
                                TextWrapping="Wrap" Text="{Binding Problem}" Visibility="{Binding ShowsProblem, Converter={StaticResource Visible}}"/>
                     <TextBlock x:Name="TxtStatus" Foreground="{StaticResource TextMuted}" FontSize="12"
                                TextWrapping="Wrap" Text="{Binding ReadNote}"/>
@@ -173,7 +173,7 @@
                         <TextBlock x:Name="TxtDetailHeader" Text="{Binding DetailHeader}"
                                    Foreground="{StaticResource TextPrimary}" FontSize="13" FontWeight="SemiBold"
                                    TextTrimming="CharacterEllipsis"/>
-                        <TextBlock x:Name="TxtDetailSub" Foreground="{StaticResource Warning}" FontSize="12" Margin="0,3,0,0"
+                        <TextBlock x:Name="TxtDetailSub" Foreground="{StaticResource WarningText}" FontSize="12" Margin="0,3,0,0"
                                    TextWrapping="Wrap" Text="{Binding RunsProblem}" Visibility="{Binding ShowsRunsProblem, Converter={StaticResource Visible}}"/>
                     </StackPanel>
 

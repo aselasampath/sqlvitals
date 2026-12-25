@@ -66,6 +66,7 @@ public partial class TempDbPage : System.Windows.Controls.Page, IPageContext
                 Padding     = 4,
             },
         };
+        FileChart.LegendTextPaint = new SolidColorPaint(ChartTheme.AxisColor) { IsAntialias = true };
         FileChart.XAxes = new[] { new Axis
         {
             Labels          = files.Select(f => f.FileName).ToArray(),

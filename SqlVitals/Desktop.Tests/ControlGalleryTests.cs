@@ -23,9 +23,6 @@ public sealed class ControlGalleryTests
     private const double ToRead = 4.5;
     private const double ToSee  = 3;
 
-    // The light theme's TextMuted is 4.2:1 on the page and 4.0:1 on a grid's header.
-    internal const double Muted = 3.9;
-
     public static TheoryData<string> Themes => new() { "DarkTheme", "LightTheme" };
 
     public static TheoryData<string, string> Grounds => new()
@@ -122,7 +119,7 @@ public sealed class ControlGalleryTests
         });
 
         static double Least(FrameworkElement text) =>
-            !text.IsEnabled ? ToSee : ColourOf(text) == Theme("TextMuted") ? Muted : ToRead;
+            !text.IsEnabled ? ToSee : ToRead;
     }
 
     private static List<FrameworkElement> Texts(DependencyObject root) => UiThread.Find<FrameworkElement>(root)
@@ -351,7 +348,7 @@ public sealed class ControlGalleryTests
         [
             new ScrollViewer { Height = 300, Width = 300, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Content = new Border { Width = 900, Height = 900 } },
         ];
-        Shown(theme, ground, Scroller, $"gallery-scrollbars-{ground}-{theme}.png", page =>
+        Shown(theme, ground, Scroller, png: null, page =>   // no text in it for ContrastProbe to read
         {
             var scroller = UiThread.Find<ScrollViewer>(page).First();
             var picture  = new ControlPicture(page);

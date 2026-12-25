@@ -67,7 +67,7 @@ public sealed class TableStatisticsPageTests : IDisposable
             // Its identity column is running out (#291): the grid, the details and the verdict say so.
             Assert.True(page.TxtIdentity.IsVisible);
             Assert.StartsWith("Identity column OrderID (int): last value ", page.TxtIdentity.Text);
-            Assert.Same(page.FindResource("Danger"), page.TxtIdentity.Foreground);
+            Assert.Same(page.FindResource("DangerText"), page.TxtIdentity.Foreground);
             Assert.StartsWith("dbo.Orders in SalesDb has used 96", model.Verdict!.Headline);
             Assert.Equal(3, page.IndexesGrid.Items.Count);
             Assert.True(page.CmbDatabase.IsVisible);

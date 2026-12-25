@@ -26,7 +26,7 @@
             <!-- Explanatory banner -->
             <Border Background="#1A7C3AED" BorderBrush="#7C3AED" BorderThickness="1"
                     CornerRadius="6" Padding="12,8" Margin="0,0,0,14">
-                <TextBlock TextWrapping="Wrap" Foreground="#94A3B8" FontFamily="Segoe UI" FontSize="11">
+                <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" FontFamily="Segoe UI" FontSize="11">
                     Diagnoses plan cache health: parameterization failures, Key/RID Lookups in hot plans,
                     active cardinality misestimates and skewed parallelism, frozen plan guides, and implicit conversions.
                     Live-query tabs (Cardinality, Parallelism) are empty when no queries are running with
@@ -39,7 +39,7 @@
                     Background="#1AEF4444" BorderBrush="#EF4444" BorderThickness="1"
                     CornerRadius="6" Padding="12,8" Margin="0,0,0,14" Visibility="{Binding CacheErased, Converter={StaticResource Visible}}">
                 <TextBlock x:Name="TxtCacheErasedMsg" TextWrapping="Wrap"
-                           Foreground="#EF4444" FontFamily="Segoe UI" FontSize="11" FontWeight="SemiBold">
+                           Foreground="{StaticResource DangerText}" FontFamily="Segoe UI" FontSize="11" FontWeight="SemiBold">
                     ⚠  Plan cache was erased recently (DBCC FREEPROCCACHE or server restart).
                     Historical plan data may be incomplete. Wait for plans to repopulate before drawing conclusions.
                 </TextBlock>
@@ -84,7 +84,7 @@
                                        Text="Queries with Many Cached Plans (Parameterisation Failures)" />
                             <Border DockPanel.Dock="Top" Background="#1AFBBF24" BorderBrush="#FBBF24" BorderThickness="1"
                                     CornerRadius="4" Padding="10,6" Margin="0,4,0,10">
-                                <TextBlock TextWrapping="Wrap" Foreground="#FBBF24" FontSize="11">
+                                <TextBlock TextWrapping="Wrap" Foreground="{StaticResource WarningText}" FontSize="11">
                                     Each row is a unique query hash that has > 5 distinct cached plans.
                                     This usually means the query is using literal values rather than parameters,
                                     causing a new plan to be compiled for every unique value.
@@ -129,7 +129,7 @@
                                        Text="Key and RID Lookups in High-Execution Plans" />
                             <Border DockPanel.Dock="Top" Background="#1AFBBF24" BorderBrush="#FBBF24" BorderThickness="1"
                                     CornerRadius="4" Padding="10,6" Margin="0,4,0,10">
-                                <TextBlock TextWrapping="Wrap" Foreground="#FBBF24" FontSize="11">
+                                <TextBlock TextWrapping="Wrap" Foreground="{StaticResource WarningText}" FontSize="11">
                                     Key Lookups (clustered index) and RID Lookups (heap) occur when a nonclustered
                                     index seek is used but additional columns must be fetched from the base table.
                                     Under heavy load these become a major I/O bottleneck.
@@ -176,7 +176,7 @@
                                        Text="Active Queries with Large Cardinality Misestimates ( ≥ 1 000 × )" />
                             <Border DockPanel.Dock="Top" Background="#1A7C3AED" BorderBrush="#7C3AED" BorderThickness="1"
                                     CornerRadius="4" Padding="10,6" Margin="0,4,0,10">
-                                <TextBlock TextWrapping="Wrap" Foreground="#94A3B8" FontSize="11">
+                                <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" FontSize="11">
                                     Requires Query Profiling Infrastructure (sys.dm_exec_query_profiles).
                                     Only populated while queries are actively executing with STATISTICS PROFILE or
                                     the lightweight profiling feature enabled (TraceFlag 7412 or database-scoped config).
@@ -227,7 +227,7 @@
                                        Text="Active Parallel Queries with Unbalanced Thread Distribution ( ≥ 5 × )" />
                             <Border DockPanel.Dock="Top" Background="#1A7C3AED" BorderBrush="#7C3AED" BorderThickness="1"
                                     CornerRadius="4" Padding="10,6" Margin="0,4,0,10">
-                                <TextBlock TextWrapping="Wrap" Foreground="#94A3B8" FontSize="11">
+                                <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" FontSize="11">
                                     Requires Query Profiling Infrastructure (sys.dm_exec_query_profiles).
                                     Skew ratio = max thread rows ÷ min thread rows across all parallel workers
                                     at a single plan node.  A ratio ≥ 5 means one thread is doing 5× more work
@@ -278,7 +278,7 @@
                                        Text="Plan Guides — Frozen Query Plans" />
                             <Border DockPanel.Dock="Top" Background="#1AFBBF24" BorderBrush="#FBBF24" BorderThickness="1"
                                     CornerRadius="4" Padding="10,6" Margin="0,4,0,10">
-                                <TextBlock TextWrapping="Wrap" Foreground="#FBBF24" FontSize="11">
+                                <TextBlock TextWrapping="Wrap" Foreground="{StaticResource WarningText}" FontSize="11">
                                     Plan guides force the optimizer to use a specific execution plan regardless
                                     of current statistics, schema changes, or new SQL Server versions.
                                     Disabled guides are shown in red — they are still registered but ignored,
@@ -325,7 +325,7 @@
                                        Text="Cached plans containing CONVERT_IMPLICIT — sorted by execution count" />
                             <Border DockPanel.Dock="Top" Background="#1AFBBF24" BorderBrush="{DynamicResource Warning}" BorderThickness="1"
                                     CornerRadius="4" Padding="10,6" Margin="0,4,0,10">
-                                <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Warning}" FontSize="11">
+                                <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource WarningText}" FontSize="11">
                                     Implicit conversions occur when SQL Server must cast one type to another at runtime.
                                     A converted column can't be sought in its index, so they often force scans. Common causes: VARCHAR vs NVARCHAR mismatches,
                                     INT vs DECIMAL comparisons, or application code sending incorrect parameter types.
@@ -335,7 +335,7 @@
                             <!-- Why the tab is empty, when its read failed and the rest of the page didn't (#178) -->
                             <TextBlock x:Name="TxtConvProblem" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8"
                                        Text="{Binding ConversionsProblem}" Visibility="{Binding ShowsConversionsProblem, Converter={StaticResource Visible}}"
-                                       Foreground="{DynamicResource Danger}" FontSize="12" />
+                                       Foreground="{DynamicResource DangerText}" FontSize="12" />
                             <DataGrid x:Name="ConvGrid" ItemsSource="{Binding Conversions}" SelectedItem="{Binding SelectedConversion}" IsReadOnly="True"
                                       CanUserAddRows="False" ClipboardCopyMode="IncludeHeader"
                                       SelectionMode="Extended" SelectionUnit="FullRow"

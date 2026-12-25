@@ -37,12 +37,15 @@ public sealed class ConnectionSelectorItem : INotifyPropertyChanged
     /// <summary>The worst state and its reason, shown before the number (#173): "Critical: blocking for 4 min".</summary>
     public string Verdict => Score?.Verdict ?? string.Empty;
 
-    public Brush ScoreBrush => Score is { } score ? HealthBrushes.For(score.Level) : HealthBrushes.Grey;
+    /// <summary>
+    /// The score's colour as text, by its theme key: what shows it follows a switch of themes
+    /// (SetResourceReference). Muted while paused: the score is the last one taken, not a current one.
+    /// </summary>
+    public string ScoreTextKey => Score is { } score && !_isPaused ? HealthBrushes.TextKeyFor(score.Level) : "TextMuted";
+
+    private bool _isPaused;
 
     public Visibility ScoreVisibility => Score is null ? Visibility.Collapsed : Visibility.Visible;
-
-    /// <summary>Dimmed while paused: the score is the last one taken, not a current one.</summary>
-    public double ScoreOpacity { get; private set; } = 1;
 
     public string ToolTipText => Score is { } score
         ? $"{Settings.Summary}\n{score.Summary()}\n{HealthText}\nClick the score to see which checks lowered it."
@@ -86,13 +89,13 @@ public sealed class ConnectionSelectorItem : INotifyPropertyChanged
                          : session.Health == HealthLevel.Unavailable ? session.HealthText   // "Monitoring failed at…"
                          : "Monitoring · " + session.HealthText;
             Score        = session.Score;
-            ScoreOpacity = session.IsRunning ? 1 : 0.5;
         }
+        _isPaused    = session is { IsRunning: false };
         IsMonitoring = session is { IsRunning: true };
         CanToggle    = IsMonitoring || monitoring.CanStart(Settings.Id);
 
         foreach (var name in new[] { nameof(HealthFill), nameof(HealthStroke), nameof(HealthText), nameof(Score),
-                                     nameof(ScoreText), nameof(Verdict), nameof(ScoreBrush), nameof(ScoreVisibility), nameof(ScoreOpacity),
+                                     nameof(ScoreText), nameof(Verdict), nameof(ScoreTextKey), nameof(ScoreVisibility),
                                      nameof(ToolTipText), nameof(IsMonitoring), nameof(CanToggle), nameof(ToggleGlyph),
                                      nameof(ToggleName), nameof(ToggleToolTip) })
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
